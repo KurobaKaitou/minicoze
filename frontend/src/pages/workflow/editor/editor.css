@@ -1,0 +1,279 @@
+/* ---------- 工作流编辑器 ---------- */
+.wf-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.wf-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--mc-border);
+  background: var(--mc-bg-container);
+  z-index: 10;
+}
+
+.wf-header-back {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mc-text-secondary);
+}
+
+.wf-header-back:hover {
+  background: var(--mc-fill-quaternary);
+  color: var(--mc-text);
+}
+
+.wf-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+
+.wf-canvas {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+/* 左侧节点面板 */
+.wf-palette {
+  width: 148px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--mc-border);
+  background: var(--mc-bg-container);
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  z-index: 5;
+}
+
+.wf-palette-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mc-text-tertiary);
+  padding: 0 6px 8px;
+}
+
+.wf-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--mc-text-secondary);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.wf-palette-item:hover {
+  background: var(--mc-primary-bg);
+  color: var(--mc-primary);
+}
+
+.wf-palette-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+/* ---------- 节点样式 ---------- */
+.mc-node {
+  width: 100%;
+  height: 100%;
+  background: var(--mc-bg-container);
+  border: 1px solid var(--mc-border);
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgb(20 20 40 / 6%);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  cursor: grab;
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+
+.mc-node:hover {
+  border-color: var(--mc-primary);
+}
+
+.mc-node.selected {
+  border-color: var(--mc-primary);
+  box-shadow: 0 0 0 2px var(--mc-primary-bg), 0 4px 12px rgb(81 71 229 / 18%);
+}
+
+.mc-form-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--mc-border);
+  background: var(--mc-fill-quaternary);
+}
+
+.mc-form-header-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.mc-form-title-input {
+  font-weight: 600;
+  padding: 0 !important;
+}
+
+.mc-form-content {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  font-size: 12px;
+}
+
+.mc-form-item-label {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+  margin-bottom: 4px;
+}
+
+.mc-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mc-kv-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mc-kv-row .ant-checkbox-wrapper {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.mc-code-input textarea {
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px !important;
+}
+
+.mc-node-hint {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mc-node-hint-id {
+  margin-left: auto;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  opacity: 0.7;
+}
+
+/* ---------- 试运行抽屉 ---------- */
+.testrun-section {
+  margin-bottom: 20px;
+}
+
+.testrun-section-title {
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.testrun-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.testrun-input-name {
+  width: 90px;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.text-danger {
+  color: var(--mc-error);
+}
+
+.testrun-node-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.testrun-node {
+  border: 1px solid var(--mc-border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--mc-bg-container);
+}
+
+.testrun-node.running {
+  border-color: var(--mc-primary);
+}
+
+.testrun-node-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.testrun-node-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.testrun-node-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.testrun-node-outputs,
+.testrun-final {
+  margin: 8px 0 0;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--mc-fill-quaternary);
+  font-size: 11px;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}

@@ -1,4 +1,11 @@
-import type { Bot, BotConfig, ModelInfo, Space, User } from '@/service/types';
+import type {
+  Bot,
+  BotConfig,
+  ModelInfo,
+  Space,
+  User,
+  Workflow,
+} from '@/service/types';
 
 /**
  * mock 数据库（内存态）：刷新页面即重置。
@@ -66,6 +73,7 @@ export const db = {
   spaces: [] as Space[],
   bots: [] as Bot[],
   models: [] as ModelInfo[],
+  workflows: [] as Workflow[],
 };
 
 // ---------- 种子数据 ----------

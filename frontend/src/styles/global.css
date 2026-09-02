@@ -610,6 +610,45 @@ body {
   text-align: right;
 }
 
+/* 工作流执行过程卡片（verbose） */
+.msg-with-verbose {
+  max-width: 78%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.verbose-card {
+  background: var(--mc-bg-container);
+  border: 1px solid var(--mc-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+.verbose-card-title {
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: var(--mc-text-secondary);
+}
+
+.verbose-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  color: var(--mc-text-secondary);
+}
+
+.verbose-step-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mc-primary);
+  animation: blink 0.9s infinite;
+  flex-shrink: 0;
+}
+
 /* ---------- Markdown 正文 ---------- */
 .md-body {
   font-size: 14px;

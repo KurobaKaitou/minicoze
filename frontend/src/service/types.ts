@@ -106,3 +106,43 @@ export interface SkillResources {
   knowledge: SkillResource[];
   database: SkillResource[];
 }
+
+// ---------- 工作流 ----------
+
+export type WorkflowStatus = 'draft' | 'published';
+
+/** FlowGram 自由布局文档 JSON 中的节点 */
+export interface WorkflowNodeJSON {
+  id: string;
+  type: string;
+  position: { x: number; y: number };
+  /** 表单值（title/model/prompt 等，由节点 formMeta 定义） */
+  data: Record<string, unknown>;
+}
+
+/** FlowGram 文档 JSON：节点 + 连线 */
+export interface WorkflowGraphJSON {
+  nodes: WorkflowNodeJSON[];
+  edges: { sourceNodeID: string; targetNodeID: string }[];
+}
+
+export interface Workflow {
+  workflow_id: number;
+  space_id: number;
+  name: string;
+  description: string;
+  status: WorkflowStatus;
+  /** 画布文档（FlowGram JSON） */
+  graph: WorkflowGraphJSON;
+  created_at: number;
+  updated_at: number;
+}
+
+/** 工作流试运行中单个节点的执行状态 */
+export interface WorkflowRunNodeState {
+  nodeId: string;
+  title: string;
+  type: string;
+  status: 'running' | 'succeeded' | 'failed';
+  outputs?: Record<string, unknown>;
+}

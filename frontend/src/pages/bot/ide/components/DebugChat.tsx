@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { App, Button, Input, Tooltip } from 'antd';
-import { ClearOutlined, SendOutlined } from '@ant-design/icons';
+import { App, Button, Input, Tag, Tooltip } from 'antd';
+import { CheckCircleOutlined, ClearOutlined, SendOutlined } from '@ant-design/icons';
 import { SSE_EVENTS, streamChat, appendDelta } from '@/service/chat';
 import { genId } from '@/utils/format';
 import type { BotConfig, ChatMessage } from '@/service/types';
@@ -13,10 +13,19 @@ interface Props {
   config: BotConfig;
 }
 
-/** 右侧「预览与调试」聊天面板：SSE 流式输出 */
+/** 工作流执行过程步骤（verbose 事件） */
+interface VerboseStep {
+  nodeId: string;
+  title: string;
+  workflow: string;
+  status: 'running' | 'succeeded';
+}
+
+/** 右侧「预览与调试」聊天面板：SSE 流式输出 + 工作流执行过程卡片 */
 export function DebugChat({ botId, botName, emoji, config }: Props) {
   const { message } = App.useApp();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [verboseSteps, setVerboseSteps] = useState<VerboseStep[]>([]);
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
   const chatIdRef = useRef(genId());
@@ -26,7 +35,7 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
   useEffect(() => {
     const el = bodyRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages]);
+  }, [messages, verboseSteps]);
 
   const send = async (text: string) => {
     const content = text.trim();
@@ -51,15 +60,37 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
         status: 'streaming',
       },
     ]);
+    setVerboseSteps([]);
     setStreaming(true);
 
     try {
       await streamChat(
         { bot_id: botId, chat_id: chatIdRef.current, content },
         (event, data) => {
-          const d = data as { content?: string };
+          const d = data as {
+            content?: string;
+            node_id?: string;
+            title?: string;
+            workflow?: string;
+          };
           if (event === SSE_EVENTS.MESSAGE_DELTA && d.content) {
             setMessages((prev) => appendDelta(prev, asstId, d.content ?? ''));
+          } else if (event === 'workflow.node.started') {
+            setVerboseSteps((prev) => [
+              ...prev.filter((s) => s.nodeId !== d.node_id),
+              {
+                nodeId: d.node_id ?? '',
+                title: d.title ?? '',
+                workflow: d.workflow ?? '',
+                status: 'running',
+              },
+            ]);
+          } else if (event === 'workflow.node.succeeded') {
+            setVerboseSteps((prev) =>
+              prev.map((s) =>
+                s.nodeId === d.node_id ? { ...s, status: 'succeeded' } : s,
+              ),
+            );
           } else if (event === SSE_EVENTS.MESSAGE_COMPLETED) {
             setMessages((prev) =>
               prev.map((m) =>
@@ -102,11 +133,13 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
   const clearContext = () => {
     if (streaming) return;
     setMessages([]);
+    setVerboseSteps([]);
     chatIdRef.current = genId();
   };
 
   const showGreeting = messages.length === 0;
   const canSend = input.trim().length > 0 && !streaming;
+  const showVerbose = verboseSteps.length > 0;
 
   return (
     <div className="debug-chat">
@@ -163,18 +196,46 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
           ) : (
             <div className="msg-row assistant" key={m.id}>
               <div className="msg-avatar">{emoji}</div>
-              <div
-                className={`msg-bubble${
-                  m.status === 'streaming' ? ' streaming-cursor' : ''
-                }${m.status === 'failed' ? ' msg-failed' : ''}`}
-              >
-                {m.content ? (
-                  <MarkdownMessage content={m.content} />
-                ) : m.status === 'streaming' ? (
-                  '思考中…'
-                ) : (
-                  <span className="msg-failed">回复失败，请重试</span>
+              <div className="msg-with-verbose">
+                {showVerbose && (
+                  <div className="verbose-card">
+                    <div className="verbose-card-title">
+                      工作流执行过程 · {verboseSteps[0]?.workflow}
+                    </div>
+                    {verboseSteps.map((s) => (
+                      <div key={s.nodeId} className="verbose-step">
+                        {s.status === 'succeeded' ? (
+                          <CheckCircleOutlined style={{ color: 'var(--mc-primary)' }} />
+                        ) : (
+                          <span className="verbose-step-dot" />
+                        )}
+                        <span>{s.title}</span>
+                        {s.status === 'running' && (
+                          <Tag color="processing" style={{ marginLeft: 'auto' }}>
+                            执行中
+                          </Tag>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 )}
+                <div
+                  className={`msg-bubble${
+                    m.status === 'streaming' ? ' streaming-cursor' : ''
+                  }${m.status === 'failed' ? ' msg-failed' : ''}`}
+                >
+                  {m.content ? (
+                    <MarkdownMessage content={m.content} />
+                  ) : m.status === 'streaming' ? (
+                    verboseSteps.length > 0 ? (
+                      '执行工作流中…'
+                    ) : (
+                      '思考中…'
+                    )
+                  ) : (
+                    <span className="msg-failed">回复失败，请重试</span>
+                  )}
+                </div>
               </div>
             </div>
           ),

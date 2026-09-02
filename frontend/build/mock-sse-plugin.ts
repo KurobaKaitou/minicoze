@@ -1,17 +1,20 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { loadEnv } from 'vite';
 
 /**
- * SSE 流式对话的 dev mock。
+ * SSE 流式接口的 dev mock（对话 + 工作流试运行）。
  *
  * 为什么不放进 MSW：MSW 的 Service Worker 桥接对流式 ReadableStream 的支持
  * 不稳定（流中途停摆）。这里用 Vite 中间件直接以标准 Node HTTP 流式返回，
  * 与真实后端的 SSE 语义完全一致；关闭 mock（VITE_ENABLE_MOCK=false）时本
- * 中间件不生效，/api/chat/stream 走 proxy 到 Go 后端。
+ * 中间件不生效，/api/* 走 proxy 到 Go 后端。
  *
  * 事件契约（与后端一致）：
- *   conversation.chat.created → conversation.message.delta×N
+ * - 对话：conversation.chat.created → conversation.message.delta×N
  *   → conversation.message.completed → conversation.chat.completed → done
+ * - 试运行：workflow.run.started → (workflow.node.started → workflow.node.succeeded)×N
+ *   → workflow.run.succeeded → done
  */
 
 const SSE_EVENTS = {
@@ -31,6 +34,11 @@ const BOT_NAMES: Record<number, string> = {
   4: '产品手册问答',
 };
 
+/** 挂载了工作流的 bot（mock 简化：id -> 工作流节点序列） */
+const BOT_WORKFLOWS: Record<number, { title: string; nodes: string[] }> = {
+  2: { title: '周报生成工作流', nodes: ['清洗文本', '校验内容', '生成周报'] },
+};
+
 function buildAnswer(botId: number, content: string): string {
   const name = BOT_NAMES[botId] ?? '智能体';
   let answer =
@@ -46,6 +54,78 @@ function buildAnswer(botId: number, content: string): string {
   return answer;
 }
 
+/** 试运行请求里的节点（graph.nodes 的最小子集） */
+interface TestRunNode {
+  id: string;
+  type: string;
+  data?: Record<string, unknown>;
+}
+
+/** 按节点类型生成一份"执行输出"，语义上贴近真实节点的产物 */
+function fakeNodeOutputs(type: string, data: Record<string, unknown>) {
+  switch (type) {
+    case 'start':
+      return { ...(data.inputs as Record<string, unknown>) };
+    case 'llm':
+      return {
+        answer: `（Mock LLM）已按提示词处理输入：${String(data.prompt ?? '').slice(0, 40)}…`,
+      };
+    case 'code':
+      return { lines: 3, stdout: '（Mock 代码节点）执行成功' };
+    case 'condition':
+      return { result: true, branch: 'if' };
+    case 'knowledge':
+      return {
+        chunks: [
+          { content: '（Mock 命中片段 1）' },
+          { content: '（Mock 命中片段 2）' },
+        ],
+      };
+    case 'database':
+      return { rows: 5 };
+    case 'plugin':
+      return { result: '（Mock 插件返回）ok' };
+    case 'end':
+      return { report: '（Mock 工作流最终输出）一切正常 ✅' };
+    default:
+      return {};
+  }
+}
+
+/** 按文档顺序模拟执行，返回 nodeId -> outputs */
+function simulateNodes(
+  nodes: TestRunNode[],
+  inputs: Record<string, unknown>,
+): Record<string, Record<string, unknown>> {
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const n of nodes) {
+    const base = fakeNodeOutputs(n.type, n.data ?? {});
+    out[n.id] = n.type === 'start' ? { ...base, ...inputs } : base;
+  }
+  return out;
+}
+
+/** 读取请求体 JSON 的公共函数 */
+function readBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (chunk: Buffer) => (raw += chunk.toString('utf-8')));
+    req.on('end', () => resolve(raw));
+    req.on('error', () => resolve(''));
+  });
+}
+
+/** 建立标准 SSE 响应头与 send 函数 */
+function createSse(res: ServerResponse) {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+  });
+  return (event: string, data: unknown) => {
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+}
+
 export function mockSsePlugin(): Plugin {
   return {
     name: 'minicoze-mock-sse',
@@ -55,10 +135,7 @@ export function mockSsePlugin(): Plugin {
       if (env.VITE_ENABLE_MOCK !== 'true') return;
 
       server.middlewares.use('/api/chat/stream', (req, res) => {
-        let raw = '';
-        req.on('data', (chunk: Buffer) => (raw += chunk.toString('utf-8')));
-        req.on('error', () => res.destroy());
-        req.on('end', () => {
+        void readBody(req).then(async (raw) => {
           let botId = 0;
           let content = '';
           try {
@@ -72,51 +149,117 @@ export function mockSsePlugin(): Plugin {
             // 非法请求体也按空内容处理，保持 mock 宽容
           }
 
-          res.writeHead(200, {
-            'Content-Type': 'text/event-stream',
-            'Cache-Control': 'no-cache',
-          });
-
-          const send = (event: string, data: unknown) => {
-            res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-          };
-
+          const send = createSse(res);
           const chatId = `chat_${Date.now().toString(36)}`;
           const msgId = `msg_${Date.now().toString(36)}`;
           const answer = buildAnswer(botId, content);
           const chunks = answer.match(/[\s\S]{1,10}/g) ?? [];
+          let aborted = false;
+          res.on('close', () => {
+            aborted = true;
+          });
+          const sleep = (ms: number) =>
+            new Promise<void>((r) => setTimeout(r, ms));
 
           send(SSE_EVENTS.CHAT_CREATED, { chat_id: chatId });
 
-          let i = 0;
-          const timer = setInterval(() => {
-            if (i >= chunks.length) {
-              clearInterval(timer);
-              send(SSE_EVENTS.MESSAGE_COMPLETED, {
-                id: msgId,
-                role: 'assistant',
-                type: 'answer',
-                content: answer,
+          // 挂载了工作流的 bot：先流式下发节点执行过程（verbose 事件）
+          const wf = BOT_WORKFLOWS[botId];
+          if (wf) {
+            for (const nodeName of wf.nodes) {
+              if (aborted) return;
+              send('workflow.node.started', {
+                node_id: nodeName,
+                title: nodeName,
+                workflow: wf.title,
               });
-              send(SSE_EVENTS.CHAT_COMPLETED, {
-                chat_id: chatId,
-                status: 'completed',
+              await sleep(350);
+              if (aborted) return;
+              send('workflow.node.succeeded', {
+                node_id: nodeName,
+                title: nodeName,
+                workflow: wf.title,
+                outputs: { ok: true },
               });
-              send(SSE_EVENTS.DONE, '[DONE]');
-              res.end();
-              return;
+              await sleep(150);
             }
+          }
+
+          for (let i = 0; i < chunks.length; i++) {
+            if (aborted) return;
             send(SSE_EVENTS.MESSAGE_DELTA, {
               id: msgId,
               role: 'assistant',
               type: 'answer',
               content: chunks[i],
             });
-            i += 1;
-          }, 24);
+            await sleep(24);
+          }
+          if (aborted) return;
 
-          // 客户端断开时停止推送（注意：req 的 close 在 body 读完即触发，
-          // 必须监听 res 的 close，否则定时器会在第一个事件后被清掉）
+          send(SSE_EVENTS.MESSAGE_COMPLETED, {
+            id: msgId,
+            role: 'assistant',
+            type: 'answer',
+            content: answer,
+          });
+          send(SSE_EVENTS.CHAT_COMPLETED, {
+            chat_id: chatId,
+            status: 'completed',
+          });
+          send(SSE_EVENTS.DONE, '[DONE]');
+          res.end();
+        });
+      });
+
+      // 工作流试运行：按文档顺序模拟逐节点执行。
+      // 前端把画布 JSON（graph）与开始节点输入一并传上来。
+      server.middlewares.use('/api/workflow/test-run', (req, res) => {
+        void readBody(req).then((raw) => {
+          let nodes: TestRunNode[] = [];
+          let inputs: Record<string, unknown> = {};
+          try {
+            const parsed = JSON.parse(raw) as {
+              graph?: { nodes?: TestRunNode[] };
+              inputs?: Record<string, unknown>;
+            };
+            nodes = parsed.graph?.nodes ?? [];
+            inputs = parsed.inputs ?? {};
+          } catch {
+            // 空图按空跑处理
+          }
+
+          const send = createSse(res);
+          const runId = `run_${Date.now().toString(36)}`;
+          send('workflow.run.started', { run_id: runId });
+
+          const outputs = simulateNodes(nodes, inputs);
+          let i = 0;
+          const timer = setInterval(() => {
+            if (i >= nodes.length) {
+              clearInterval(timer);
+              send('workflow.run.succeeded', { run_id: runId, outputs });
+              send(SSE_EVENTS.DONE, '[DONE]');
+              res.end();
+              return;
+            }
+            const node = nodes[i];
+            send('workflow.node.started', {
+              node_id: node.id,
+              title: node.data?.title ?? node.type,
+              type: node.type,
+            });
+            setTimeout(() => {
+              send('workflow.node.succeeded', {
+                node_id: node.id,
+                title: node.data?.title ?? node.type,
+                type: node.type,
+                outputs: outputs[node.id] ?? {},
+              });
+            }, 60);
+            i += 1;
+          }, 420);
+
           res.on('close', () => clearInterval(timer));
         });
       });
