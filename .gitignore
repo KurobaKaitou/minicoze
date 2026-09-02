@@ -1,0 +1,14 @@
+# 数据库文件（bind mount 落盘的数据，绝不进 git）
+docker/data/
+
+# 环境配置（含密码，模板见 docker/.env.example）
+docker/.env
+
+# IDE / 系统
+.idea/
+.vscode/
+.DS_Store
+
+# Go 构建产物
+backend/server
+*.test

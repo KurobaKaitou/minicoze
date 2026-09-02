@@ -1,0 +1,51 @@
+name: minicoze
+
+x-env-file: &env_file
+  - .env
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    container_name: minicoze-postgres
+    restart: always
+    env_file: *env_file
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-minicoze}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-minicoze}
+      POSTGRES_DB: ${POSTGRES_DB:-minicoze}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      # PG18 镜像挂载点变了：挂 /var/lib/postgresql（不再是 .../data）
+      - ./data/postgres:/var/lib/postgresql
+      - ./init:/docker-entrypoint-initdb.d:ro # 首次初始化（数据目录为空时）自动执行
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-minicoze} -d ${POSTGRES_DB:-minicoze}" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - minicoze-net
+
+  redis:
+    image: redis:8.10
+    container_name: minicoze-redis
+    restart: always
+    env_file: *env_file
+    # 开启 AOF 持久化：重启容器不丢数据（会话、工作流断点都在这里）
+    command: redis-server --appendonly yes
+    ports:
+      - "${REDIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - ./data/redis:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - minicoze-net
+
+networks:
+  minicoze-net:
+    driver: bridge
