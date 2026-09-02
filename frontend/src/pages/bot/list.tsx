@@ -1,28 +1,32 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  App,
-  Button,
-  Empty,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Spin,
-  Tag,
-  Tooltip,
-} from 'antd';
+import { App, Button, Form, Input, Modal, Popconfirm, Spin, Tag, Tooltip } from 'antd';
 import {
   DeleteOutlined,
   EditOutlined,
   PlusOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
+import { EmptyState } from '@/components/EmptyState';
+import { PageHeader } from '@/components/PageHeader';
 import { botApi } from '@/service/bot';
 import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
 import type { Bot } from '@/service/types';
+
+/** 按 bot_id 取一组固定的渐变，让头像有层次又不喧宾夺主 */
+const AVATAR_GRADIENTS = [
+  'linear-gradient(135deg, #6a8dff 0%, #5147e5 100%)',
+  'linear-gradient(135deg, #4fd1c5 0%, #2b9d8f 100%)',
+  'linear-gradient(135deg, #f6ad55 0%, #ed8936 100%)',
+  'linear-gradient(135deg, #f687b3 0%, #d53f8c 100%)',
+  'linear-gradient(135deg, #9f7aea 0%, #6b46c1 100%)',
+];
+
+function avatarGradient(botId: number) {
+  return AVATAR_GRADIENTS[botId % AVATAR_GRADIENTS.length];
+}
 
 export function BotListPage() {
   const navigate = useNavigate();
@@ -80,47 +84,42 @@ export function BotListPage() {
 
   return (
     <div className="page">
-      <div className="page-header">
-        <div>
-          <h2 className="page-title">
-            {space?.name ?? '工作空间'} · 智能体
-            <span className="page-title-count">{bots.length}</span>
-          </h2>
-          <div className="page-subtitle">
-            创建并编排智能体，配置人设、模型与技能后发布
-          </div>
-        </div>
-        <div className="page-header-actions">
+      <PageHeader
+        title={`${space?.name ?? '工作空间'} · 智能体`}
+        extraTitle={bots.length}
+        subtitle="创建并编排智能体，配置人设、模型与技能后发布"
+        extra={[
           <Input
+            key="search"
             prefix={<SearchOutlined />}
             placeholder="搜索智能体"
             allowClear
             style={{ width: 220 }}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-          />
+          />,
           <Button
+            key="create"
             type="primary"
             icon={<PlusOutlined />}
             onClick={() => setCreateVisible(true)}
           >
             创建智能体
-          </Button>
-        </div>
-      </div>
+          </Button>,
+        ]}
+      />
 
       {isLoading ? (
         <div className="page-loading">
           <Spin size="large" />
         </div>
       ) : filtered.length === 0 ? (
-        <Empty
+        <EmptyState
           description={
             keyword
               ? '没有匹配的智能体，换个关键词试试'
-              : '还没有智能体，点击右上角「创建智能体」开始'
+              : '还没有智能体，创建第一个开始你的 AI 应用之旅'
           }
-          style={{ padding: 80 }}
         >
           {!keyword && (
             <Button
@@ -131,7 +130,7 @@ export function BotListPage() {
               创建智能体
             </Button>
           )}
-        </Empty>
+        </EmptyState>
       ) : (
         <div className="bot-grid">
           {filtered.map((bot) => (
@@ -205,7 +204,9 @@ function BotCard({
   return (
     <div className="bot-card" onClick={onOpen}>
       <div className="bot-card-top">
-        <div className="bot-card-emoji">{bot.emoji}</div>
+        <div className="bot-card-emoji" style={{ background: avatarGradient(bot.bot_id) }}>
+          {bot.emoji}
+        </div>
         <div className="bot-card-head">
           <div className="bot-card-name">
             <span className="bot-card-name-text">{bot.name}</span>
@@ -213,9 +214,7 @@ function BotCard({
               {bot.status === 'published' ? '已发布' : '草稿'}
             </Tag>
           </div>
-          <div className="bot-card-time">
-            更新于 {formatTime(bot.updated_at)}
-          </div>
+          <div className="bot-card-time">更新于 {formatTime(bot.updated_at)}</div>
         </div>
       </div>
 
@@ -255,3 +254,5 @@ function BotCard({
     </div>
   );
 }
+
+export default BotListPage;

@@ -1,15 +1,19 @@
+import { lazy, Suspense } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { App as AntApp, ConfigProvider, theme as antdTheme } from 'antd';
+import { App as AntApp, ConfigProvider, Spin, theme as antdTheme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { AuthGuard } from './AuthGuard';
 import { BasicLayout } from '@/layouts/BasicLayout';
-import { LoginPage } from '@/pages/login';
-import { BotListPage } from '@/pages/bot/list';
-import { AgentIdePage } from '@/pages/bot/ide';
-import { ModelPage } from '@/pages/model';
-import { LibraryPage } from '@/pages/library';
 import { useThemeStore } from '@/stores/theme';
+import { BRAND } from '@/styles/brand';
+
+// 路由级代码分割：FlowGram 等重型依赖进场后不会拖累首屏
+const LoginPage = lazy(() => import('@/pages/login'));
+const BotListPage = lazy(() => import('@/pages/bot/list'));
+const AgentIdePage = lazy(() => import('@/pages/bot/ide'));
+const ModelPage = lazy(() => import('@/pages/model'));
+const LibraryPage = lazy(() => import('@/pages/library'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -21,11 +25,26 @@ const queryClient = new QueryClient({
   },
 });
 
-/** 全局设计 token：统一色板与圆角，后续视觉优化在此调整 */
+/**
+ * 全局设计 token。品牌色与 global.css 的 --mc-* token 保持一致
+ * （两处需同步修改，品牌色收敛到 styles/brand.ts）。
+ */
 const GLOBAL_TOKENS = {
-  borderRadius: 8,
+  colorPrimary: BRAND.primary,
+  colorInfo: BRAND.primary,
+  colorLink: BRAND.primary,
+  borderRadius: 10,
   fontSize: 14,
+  colorBgLayout: '#f7f8fa',
 };
+
+function RouteFallback() {
+  return (
+    <div className="page-loading">
+      <Spin size="large" />
+    </div>
+  );
+}
 
 export default function App() {
   const mode = useThemeStore((s) => s.mode);
@@ -44,23 +63,25 @@ export default function App() {
       <AntApp>
         <QueryClientProvider client={queryClient}>
           <BrowserRouter>
-            <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route
-                element={
-                  <AuthGuard>
-                    <BasicLayout />
-                  </AuthGuard>
-                }
-              >
-                <Route path="/" element={<Navigate to="/bot" replace />} />
-                <Route path="/bot" element={<BotListPage />} />
-                <Route path="/bot/:botId" element={<AgentIdePage />} />
-                <Route path="/models" element={<ModelPage />} />
-                <Route path="/library" element={<LibraryPage />} />
-              </Route>
-              <Route path="*" element={<Navigate to="/bot" replace />} />
-            </Routes>
+            <Suspense fallback={<RouteFallback />}>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+                <Route
+                  element={
+                    <AuthGuard>
+                      <BasicLayout />
+                    </AuthGuard>
+                  }
+                >
+                  <Route path="/" element={<Navigate to="/bot" replace />} />
+                  <Route path="/bot" element={<BotListPage />} />
+                  <Route path="/bot/:botId" element={<AgentIdePage />} />
+                  <Route path="/models" element={<ModelPage />} />
+                  <Route path="/library" element={<LibraryPage />} />
+                </Route>
+                <Route path="*" element={<Navigate to="/bot" replace />} />
+              </Routes>
+            </Suspense>
           </BrowserRouter>
         </QueryClientProvider>
       </AntApp>

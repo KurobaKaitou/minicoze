@@ -1,4 +1,4 @@
-import { Empty } from 'antd';
+import { EmptyState } from '@/components/EmptyState';
 
 /**
  * 资源库占位页：P1/P2 将在此聚合
@@ -6,13 +6,19 @@ import { Empty } from 'antd';
  */
 export function LibraryPage() {
   return (
-    <div className="placeholder-wrap">
-      <Empty
+    <div className="page">
+      <div className="page-header">
+        <div>
+          <h2 className="page-title">资源库</h2>
+          <div className="page-subtitle">
+            工作流、知识库、插件等可复用资源的统一管理入口
+          </div>
+        </div>
+      </div>
+      <EmptyState
         description={
           <div style={{ lineHeight: 2, textAlign: 'left', fontSize: 13 }}>
-            <b>资源库 · 建设中</b>
-            <br />
-            规划中的资源类型：
+            <b>建设中</b>，规划中的资源类型：
             <br />
             · 工作流（P1，FlowGram 可视化画布）
             <br />
@@ -28,3 +34,5 @@ export function LibraryPage() {
     </div>
   );
 }
+
+export default LibraryPage;

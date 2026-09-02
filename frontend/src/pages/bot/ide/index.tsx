@@ -295,3 +295,5 @@ export function AgentIdePage() {
     </div>
   );
 }
+
+export default AgentIdePage;

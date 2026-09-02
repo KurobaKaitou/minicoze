@@ -21,4 +21,27 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // 三方库分包：页面代码改动时不重新下载 vendor
+        manualChunks: {
+          react: [
+            'react',
+            'react-dom',
+            'react-router-dom',
+            '@tanstack/react-query',
+            'zustand',
+          ],
+          antd: ['antd', '@ant-design/icons'],
+          markdown: [
+            'react-markdown',
+            'remark-gfm',
+            'rehype-highlight',
+            'highlight.js',
+          ],
+        },
+      },
+    },
+  },
 });

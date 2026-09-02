@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   App,
   Button,
-  Empty,
   Flex,
   Form,
   Input,
@@ -18,6 +17,8 @@ import {
 } from 'antd';
 import type { TableProps } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { EmptyState } from '@/components/EmptyState';
+import { PageHeader } from '@/components/PageHeader';
 import { modelApi } from '@/service/model';
 import { formatTokens } from '@/utils/format';
 import type { ModelDraft, ModelInfo, ModelProvider } from '@/service/types';
@@ -208,33 +209,32 @@ export function ModelPage() {
 
   return (
     <div className="page">
-      <div className="page-header">
-        <div>
-          <h2 className="page-title">模型服务</h2>
-          <div className="page-subtitle">
-            管理可用的模型接入（OpenAI / 火山方舟 / Ollama / 自定义），
-            智能体只能选择「已启用」的模型
-          </div>
-        </div>
-        <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-          添加模型
-        </Button>
-      </div>
+      <PageHeader
+        title="模型服务"
+        subtitle="管理可用的模型接入（OpenAI / 火山方舟 / Ollama / 自定义），智能体只能选择「已启用」的模型"
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            添加模型
+          </Button>
+        }
+      />
 
       {isLoading ? (
         <div className="page-loading">
           <Spin size="large" />
         </div>
       ) : (
-        <Table
-          columns={columns}
-          dataSource={models}
-          rowKey="model_id"
-          pagination={false}
-          locale={{
-            emptyText: <Empty description="还没有模型，先添加一个吧" />,
-          }}
-        />
+        <div className="table-card">
+          <Table
+            columns={columns}
+            dataSource={models}
+            rowKey="model_id"
+            pagination={false}
+            locale={{
+              emptyText: <EmptyState description="还没有模型，先添加一个吧" />,
+            }}
+          />
+        </div>
       )}
 
       <Modal
@@ -316,3 +316,5 @@ export function ModelPage() {
     </div>
   );
 }
+
+export default ModelPage;
