@@ -1,0 +1,362 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  App,
+  Button,
+  Checkbox,
+  Empty,
+  Flex,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Spin,
+  Table,
+  Tag,
+} from 'antd';
+import type { TableProps } from 'antd';
+import { ArrowLeftOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { PageHeader } from '@/components/PageHeader';
+import { databaseApi } from '@/service/database';
+import type { DatabaseTable } from '@/service/types';
+
+export function DatabaseDetailPage() {
+  const { databaseId } = useParams();
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
+
+  const tableQuery = useQuery({
+    queryKey: ['database', databaseId],
+    queryFn: () => databaseApi.detail(Number(databaseId)),
+    enabled: !!databaseId,
+    retry: false,
+  });
+
+  const [fieldsModal, setFieldsModal] = useState(false);
+  const [rowModal, setRowModal] = useState<'insert' | { index: number } | null>(null);
+
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ['database'] });
+    queryClient.invalidateQueries({ queryKey: ['databases'] });
+  };
+
+  if (tableQuery.isLoading) {
+    return (
+      <div className="page-loading">
+        <Spin size="large" />
+      </div>
+    );
+  }
+  if (tableQuery.isError || !tableQuery.data) {
+    return (
+      <div className="placeholder-wrap">
+        <Empty description="数据表不存在">
+          <Link to="/library">
+            <Button type="primary">返回资源库</Button>
+          </Link>
+        </Empty>
+      </div>
+    );
+  }
+
+  const table = tableQuery.data;
+
+  const columns: TableProps<Record<string, unknown>>['columns'] = [
+    ...table.fields.map((f) => ({
+      title: (
+        <span>
+          {f.name} <Tag style={{ marginLeft: 4 }}>{f.type}</Tag>
+        </span>
+      ),
+      dataIndex: f.name,
+      render: (v: unknown) => (v === undefined || v === null ? '-' : String(v)),
+    })),
+    {
+      title: '操作',
+      width: 130,
+      render: (_, _r, index) => (
+        <>
+          <Button size="small" type="text" onClick={() => setRowModal({ index })}>
+            编辑
+          </Button>
+          <Popconfirm
+            title="删除该行"
+            okText="删除"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => {
+              databaseApi
+                .deleteRow({ database_id: table.database_id, row_index: index })
+                .then(() => {
+                  invalidate();
+                  message.success('已删除');
+                })
+                .catch((e: Error) => message.error(e.message));
+            }}
+          >
+            <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+          </Popconfirm>
+        </>
+      ),
+    },
+  ];
+
+  return (
+    <div className="page">
+      <PageHeader
+        title={
+          <>
+            <Link to="/library" className="wf-header-back" style={{ marginRight: 10 }}>
+              <ArrowLeftOutlined />
+            </Link>
+            {table.name}
+          </>
+        }
+        subtitle={`${table.description || '暂无描述'} · ${table.fields.length} 字段 · ${table.rows.length} 行`}
+        extra={
+          <>
+            <Button onClick={() => setFieldsModal(true)}>管理字段</Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setRowModal('insert')}>
+              添加记录
+            </Button>
+          </>
+        }
+      />
+
+      <div className="table-card">
+        <Table
+          columns={columns}
+          dataSource={table.rows}
+          rowKey={(_, i) => String(i)}
+          pagination={false}
+          locale={{ emptyText: <Empty description="还没有记录" /> }}
+        />
+      </div>
+
+      <FieldsModal
+        open={fieldsModal}
+        table={table}
+        onClose={() => setFieldsModal(false)}
+        onSaved={() => {
+          setFieldsModal(false);
+          invalidate();
+          message.success('字段已更新');
+        }}
+      />
+
+      <RowModal
+        open={rowModal !== null}
+        table={table}
+        editingRow={rowModal === 'insert' ? null : rowModal && typeof rowModal === 'object' ? rowModal.index : null}
+        onClose={() => setRowModal(null)}
+        onSaved={(action) => {
+          setRowModal(null);
+          invalidate();
+          message.success(action === 'insert' ? '记录已添加' : '记录已更新');
+        }}
+      />
+    </div>
+  );
+}
+
+/** 字段管理弹窗 */
+function FieldsModal({
+  open,
+  table,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  table: DatabaseTable;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { message } = App.useApp();
+  const [form] = Form.useForm<{ fields: DatabaseTable['fields'] }>();
+
+  const mutation = useMutation({
+    mutationFn: databaseApi.updateFields,
+    onSuccess: onSaved,
+    onError: (e) => message.error(e.message),
+  });
+
+  return (
+    <Modal
+      title="管理字段"
+      open={open}
+      onCancel={onClose}
+      footer={null}
+      destroyOnHidden
+      width={640}
+    >
+      <Form
+        form={form}
+        layout="vertical"
+        initialValues={{ fields: table.fields }}
+        onFinish={(values) => mutation.mutate({ database_id: table.database_id, fields: values.fields })}
+      >
+        <Form.List name="fields">
+          {(fields, { add, remove }) => (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {fields.map((field) => (
+                <div key={field.key} className="mc-kv-row" style={{ alignItems: 'flex-end' }}>
+                  <Form.Item
+                    name={[field.name, 'name']}
+                    rules={[{ required: true, message: '必填' }]}
+                    style={{ flex: 1, marginBottom: 0 }}
+                  >
+                    <Input size="small" placeholder="字段名" />
+                  </Form.Item>
+                  <Form.Item
+                    name={[field.name, 'type']}
+                    style={{ width: 120, marginBottom: 0 }}
+                  >
+                    <Select
+                      size="small"
+                      options={[
+                        { value: 'string', label: 'string' },
+                        { value: 'integer', label: 'integer' },
+                        { value: 'number', label: 'number' },
+                        { value: 'boolean', label: 'boolean' },
+                        { value: 'time', label: 'time' },
+                      ]}
+                    />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'description']} style={{ flex: 1.4, marginBottom: 0 }}>
+                    <Input size="small" placeholder="描述" />
+                  </Form.Item>
+                  <Form.Item
+                    name={[field.name, 'required']}
+                    valuePropName="checked"
+                    style={{ marginBottom: 0 }}
+                  >
+                    <Checkbox style={{ fontSize: 12 }}>必填</Checkbox>
+                  </Form.Item>
+                  <Button
+                    size="small"
+                    type="text"
+                    danger
+                    icon={<DeleteOutlined />}
+                    disabled={fields.length <= 1}
+                    onClick={() => remove(field.name)}
+                  />
+                </div>
+              ))}
+              <Button size="small" type="dashed" block icon={<PlusOutlined />} onClick={() => add()}>
+                添加字段
+              </Button>
+            </div>
+          )}
+        </Form.List>
+        <Button type="primary" htmlType="submit" block style={{ marginTop: 16 }} loading={mutation.isPending}>
+          保存字段
+        </Button>
+      </Form>
+    </Modal>
+  );
+}
+
+/** 记录新增/编辑弹窗（按字段动态渲染） */
+function RowModal({
+  open,
+  table,
+  editingRow,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  table: DatabaseTable;
+  editingRow: number | null;
+  onClose: () => void;
+  onSaved: (action: 'insert' | 'update') => void;
+}) {
+  const { message } = App.useApp();
+  const [form] = Form.useForm();
+  const isEdit = editingRow !== null;
+  const initialValues = isEdit ? (table.rows[editingRow] ?? {}) : {};
+
+  const save = async (values: Record<string, unknown>) => {
+    const row: Record<string, unknown> = {};
+    for (const f of table.fields) {
+      const raw = values[f.name];
+      row[f.name] =
+        f.type === 'integer' || f.type === 'number'
+          ? raw === undefined || raw === null || raw === ''
+            ? undefined
+            : Number(raw)
+          : f.type === 'boolean'
+            ? Boolean(raw)
+            : raw;
+    }
+    try {
+      if (isEdit) {
+        await databaseApi.updateRow({
+          database_id: table.database_id,
+          row_index: editingRow ?? 0,
+          row,
+        });
+        onSaved('update');
+      } else {
+        await databaseApi.insertRow({ database_id: table.database_id, row });
+        onSaved('insert');
+      }
+      form.resetFields();
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '保存失败');
+    }
+  };
+
+  return (
+    <Modal
+      title={isEdit ? '编辑记录' : '添加记录'}
+      open={open}
+      onCancel={() => {
+        onClose();
+        form.resetFields();
+      }}
+      footer={null}
+      destroyOnHidden
+    >
+      <Form
+        key={editingRow ?? 'insert'}
+        form={form}
+        layout="vertical"
+        initialValues={initialValues}
+        onFinish={save}
+      >
+        {table.fields.map((f) => (
+          <Form.Item
+            key={f.name}
+            name={f.name}
+            label={
+              <Flex gap={6}>
+                {f.name} <Tag>{f.type}</Tag>
+                {f.description && (
+                  <span className="text-tertiary" style={{ fontWeight: 400 }}>
+                    {f.description}
+                  </span>
+                )}
+              </Flex>
+            }
+            rules={f.required ? [{ required: true, message: `${f.name} 必填` }] : []}
+            valuePropName={f.type === 'boolean' ? 'checked' : 'value'}
+          >
+            {f.type === 'boolean' ? (
+              <Checkbox />
+            ) : f.type === 'integer' || f.type === 'number' ? (
+              <Input type="number" />
+            ) : (
+              <Input placeholder={f.type === 'time' ? '如 2026-09-03' : undefined} />
+            )}
+          </Form.Item>
+        ))}
+        <Button type="primary" htmlType="submit" block>
+          {isEdit ? '保存' : '添加'}
+        </Button>
+      </Form>
+    </Modal>
+  );
+}
+
+export default DatabaseDetailPage;

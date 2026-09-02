@@ -1,7 +1,11 @@
 import type {
   Bot,
   BotConfig,
+  DatabaseTable,
+  Knowledge,
   ModelInfo,
+  Plugin,
+  Prompt,
   Space,
   User,
   Workflow,
@@ -74,6 +78,10 @@ export const db = {
   bots: [] as Bot[],
   models: [] as ModelInfo[],
   workflows: [] as Workflow[],
+  knowledges: [] as Knowledge[],
+  plugins: [] as Plugin[],
+  databases: [] as DatabaseTable[],
+  prompts: [] as Prompt[],
 };
 
 // ---------- 种子数据 ----------

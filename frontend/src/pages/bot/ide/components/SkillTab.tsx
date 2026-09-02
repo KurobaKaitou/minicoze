@@ -1,9 +1,12 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQueries } from '@tanstack/react-query';
 import { Button, Empty, Flex, Spin, Typography } from 'antd';
 import { CloseOutlined, PlusOutlined } from '@ant-design/icons';
-import { skillApi } from '@/service/skill';
-import type { BotConfig } from '@/service/types';
+import { workflowApi } from '@/service/workflow';
+import { knowledgeApi } from '@/service/knowledge';
+import { pluginApi } from '@/service/plugin';
+import { databaseApi } from '@/service/database';
+import type { BotConfig, SkillResource } from '@/service/types';
 import { SkillPickerModal } from './SkillPickerModal';
 
 interface Props {
@@ -47,10 +50,22 @@ const SECTIONS: {
 ];
 
 export function SkillTab({ config, onChange }: Props) {
-  const { data: resources, isLoading } = useQuery({
-    queryKey: ['skills'],
-    queryFn: skillApi.resources,
+  // 四类技能资源来自真实域数据（资源库）
+  const results = useQueries({
+    queries: [
+      { queryKey: ['plugins'], queryFn: () => pluginApi.list(1) },
+      { queryKey: ['workflows'], queryFn: () => workflowApi.list(1) },
+      { queryKey: ['knowledges'], queryFn: () => knowledgeApi.list(1) },
+      { queryKey: ['databases'], queryFn: () => databaseApi.list(1) },
+    ],
   });
+  const isLoading = results.some((r) => r.isLoading);
+  const resources = mapResources(
+    results[0].data,
+    results[1].data,
+    results[2].data,
+    results[3].data,
+  );
 
   const [picker, setPicker] = useState<{
     section: (typeof SECTIONS)[number];
@@ -153,4 +168,47 @@ export function SkillTab({ config, onChange }: Props) {
       )}
     </>
   );
+}
+
+/** 把四个域的真实数据映射为技能选择器的统一资源结构 */
+function mapResources(
+  plugins:
+    | { plugin_id: number; name: string; description: string; tools: unknown[] }[]
+    | undefined,
+  workflows:
+    | { workflow_id: number; name: string; description: string; status: string }[]
+    | undefined,
+  knowledges:
+    | { knowledge_id: number; name: string; description: string; doc_count: number }[]
+    | undefined,
+  databases:
+    | { database_id: number; name: string; description: string; fields: unknown[] }[]
+    | undefined,
+): Record<SectionKey, SkillResource[]> {
+  return {
+    plugin: (plugins ?? []).map((p) => ({
+      id: p.plugin_id,
+      name: p.name,
+      description: p.description,
+      meta: `${p.tools.length} 个工具`,
+    })),
+    workflow: (workflows ?? []).map((w) => ({
+      id: w.workflow_id,
+      name: w.name,
+      description: w.description,
+      meta: w.status === 'published' ? '已发布' : '草稿',
+    })),
+    knowledge: (knowledges ?? []).map((k) => ({
+      id: k.knowledge_id,
+      name: k.name,
+      description: k.description,
+      meta: `${k.doc_count} 文档`,
+    })),
+    database: (databases ?? []).map((d) => ({
+      id: d.database_id,
+      name: d.name,
+      description: d.description,
+      meta: `${d.fields.length} 字段`,
+    })),
+  };
 }

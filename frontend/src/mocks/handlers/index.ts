@@ -1,7 +1,11 @@
 import { authHandlers } from './auth';
 import { botHandlers } from './bot';
+import { databaseHandlers } from './database';
+import { knowledgeHandlers } from './knowledge';
 import { miscHandlers } from './misc';
 import { modelHandlers } from './model';
+import { pluginHandlers } from './plugin';
+import { promptHandlers } from './prompt';
 import { workflowHandlers } from './workflow';
 
 // 对话/试运行 SSE 不在这里 mock：ReadableStream 经 MSW SW 桥接会中途停摆，
@@ -12,4 +16,8 @@ export const handlers = [
   ...botHandlers,
   ...modelHandlers,
   ...workflowHandlers,
+  ...knowledgeHandlers,
+  ...pluginHandlers,
+  ...databaseHandlers,
+  ...promptHandlers,
 ];

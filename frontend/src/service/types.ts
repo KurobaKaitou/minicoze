@@ -146,3 +146,102 @@ export interface WorkflowRunNodeState {
   status: 'running' | 'succeeded' | 'failed';
   outputs?: Record<string, unknown>;
 }
+
+// ---------- 知识库 ----------
+
+export type KnowledgeType = 'text' | 'table';
+export type DocStatus = 'queued' | 'indexing' | 'completed' | 'failed';
+
+export interface Knowledge {
+  knowledge_id: number;
+  space_id: number;
+  name: string;
+  description: string;
+  type: KnowledgeType;
+  doc_count: number;
+  chunk_count: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface KnowledgeDoc {
+  doc_id: number;
+  knowledge_id: number;
+  name: string;
+  chunk_count: number;
+  status: DocStatus;
+  size: string;
+  created_at: number;
+}
+
+export interface KnowledgeChunk {
+  chunk_id: number;
+  doc_id: number;
+  content: string;
+  enabled: boolean;
+}
+
+export interface SearchHit {
+  chunk_id: number;
+  doc_name: string;
+  content: string;
+  score: number;
+}
+
+// ---------- 插件 ----------
+
+export type PluginSource = 'openapi' | 'curl' | 'manual';
+
+export interface PluginTool {
+  tool_id: number;
+  plugin_id: number;
+  name: string;
+  description: string;
+  /** 参数摘要，如 city:string, date?:string */
+  params: string;
+}
+
+export interface Plugin {
+  plugin_id: number;
+  space_id: number;
+  name: string;
+  description: string;
+  source: PluginSource;
+  tools: PluginTool[];
+  created_at: number;
+  updated_at: number;
+}
+
+// ---------- 数据库 ----------
+
+export type FieldType = 'string' | 'integer' | 'number' | 'boolean' | 'time';
+
+export interface DatabaseField {
+  name: string;
+  type: FieldType;
+  description: string;
+  required: boolean;
+}
+
+export interface DatabaseTable {
+  database_id: number;
+  space_id: number;
+  name: string;
+  description: string;
+  fields: DatabaseField[];
+  rows: Record<string, unknown>[];
+  created_at: number;
+  updated_at: number;
+}
+
+// ---------- 提示词 ----------
+
+export interface Prompt {
+  prompt_id: number;
+  space_id: number;
+  name: string;
+  description: string;
+  content: string;
+  created_at: number;
+  updated_at: number;
+}

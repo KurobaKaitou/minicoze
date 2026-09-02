@@ -8,10 +8,12 @@ import {
   InputNumber,
   Select,
   Slider,
+  Space,
   Typography,
 } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { CopyOutlined, PlusOutlined } from '@ant-design/icons';
 import { modelApi } from '@/service/model';
+import { promptApi } from '@/service/prompt';
 import type { BotConfig } from '@/service/types';
 
 interface Props {
@@ -34,27 +36,61 @@ export function OrchestrateTab({ config, onChange }: Props) {
   });
   const enabledModels = models.filter((m) => m.enabled);
 
+  // 提示词库：一键引用
+  const { data: prompts = [] } = useQuery({
+    queryKey: ['prompts', 1],
+    queryFn: () => promptApi.list(1),
+  });
+
   return (
     <>
       <section className="ide-panel-section">
         <div className="section-head">
           <h3>人设与回复逻辑</h3>
-          <Dropdown
-            trigger={['click']}
-            placement="bottomRight"
-            menu={{
-              items: PROMPT_VARIABLES.map((v) => ({
-                key: v.value,
-                label: `${v.label}（${v.value}）`,
-                onClick: () =>
-                  onChange({ prompt: `${config.prompt}${v.value}` }),
-              })),
-            }}
-          >
-            <Button size="small" type="text" icon={<PlusOutlined />}>
-              插入变量
-            </Button>
-          </Dropdown>
+          <Space size={4}>
+            <Dropdown
+              trigger={['click']}
+              placement="bottomRight"
+              menu={{
+                items:
+                  prompts.length > 0
+                    ? prompts.map((p) => ({
+                        key: String(p.prompt_id),
+                        label: (
+                          <div style={{ maxWidth: 260 }}>
+                            <b>{p.name}</b>
+                            <div style={{ fontSize: 11, opacity: 0.7 }}>
+                              {p.description || p.content.slice(0, 40)}
+                            </div>
+                          </div>
+                        ),
+                        onClick: () =>
+                          onChange({ prompt: `${config.prompt}${p.content}` }),
+                      }))
+                    : [{ key: 'empty', label: '暂无提示词，去资源库创建', disabled: true }],
+              }}
+            >
+              <Button size="small" type="text" icon={<CopyOutlined />}>
+                引用提示词
+              </Button>
+            </Dropdown>
+            <Dropdown
+              trigger={['click']}
+              placement="bottomRight"
+              menu={{
+                items: PROMPT_VARIABLES.map((v) => ({
+                  key: v.value,
+                  label: `${v.label}（${v.value}）`,
+                  onClick: () =>
+                    onChange({ prompt: `${config.prompt}${v.value}` }),
+                })),
+              }}
+            >
+              <Button size="small" type="text" icon={<PlusOutlined />}>
+                插入变量
+              </Button>
+            </Dropdown>
+          </Space>
         </div>
         <p className="section-desc">
           用自然语言描述智能体的身份、能力边界与回答风格。变量会被运行时替换。
