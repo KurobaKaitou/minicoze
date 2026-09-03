@@ -1,5 +1,6 @@
 import { authHandlers } from './auth';
 import { botHandlers } from './bot';
+import { developHandlers } from './develop';
 import { databaseHandlers } from './database';
 import { knowledgeHandlers } from './knowledge';
 import { miscHandlers } from './misc';
@@ -20,4 +21,5 @@ export const handlers = [
   ...pluginHandlers,
   ...databaseHandlers,
   ...promptHandlers,
+  ...developHandlers,
 ];

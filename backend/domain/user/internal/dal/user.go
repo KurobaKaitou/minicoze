@@ -3,6 +3,7 @@ package dal
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/user/internal/dal/model"
 	"github.com/KurobaKaitou/minicoze/backend/domain/user/internal/dal/query"
@@ -17,6 +18,36 @@ func NewUserDAO(db *gorm.DB) *UserDAO {
 
 type UserDAO struct {
 	query *query.Query
+}
+
+func (dao *UserDAO) GetUserBySessionKey(ctx context.Context, sessionKey string) (*model.User, bool, error) {
+	user, err := dao.query.User.WithContext(ctx).Where(dao.query.User.SessionKey.Eq(sessionKey)).First()
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return user, true, nil
+}
+
+func (dao *UserDAO) GetUserByID(ctx context.Context, userID int64) (*model.User, error) {
+	return dao.query.User.WithContext(ctx).Where(dao.query.User.ID.Eq(userID)).First()
+}
+
+func (dao *UserDAO) ClearSessionKey(ctx context.Context, userID int64) error {
+	_, err := dao.query.User.WithContext(ctx).Where(dao.query.User.ID.Eq(userID)).UpdateColumn(dao.query.User.SessionKey, "")
+	return err
+}
+
+func (dao *UserDAO) UpdateSessionKey(ctx context.Context, userID int64, sessionKey string) error {
+	_, err := dao.query.User.WithContext(ctx).Where(dao.query.User.ID.Eq(userID)).Updates(
+		map[string]interface{}{
+			"session_key": sessionKey,
+			"updated_at":  time.Now().UnixMilli(),
+		},
+	)
+	return err
 }
 
 func (dao *UserDAO) CheckUniqueNameExist(ctx context.Context, uniqueName string) (bool, error) {

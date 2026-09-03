@@ -141,6 +141,14 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
   const canSend = input.trim().length > 0 && !streaming;
   const showVerbose = verboseSteps.length > 0;
 
+  // 输入 / 唤起快捷指令
+  const commands = (config.shortcut_commands ?? []).filter((c) => c.name.trim());
+  const showCommandMenu = input.startsWith('/') && commands.length > 0;
+  const commandKeyword = input.slice(1).toLowerCase();
+  const filteredCommands = commands.filter((c) =>
+    c.name.toLowerCase().includes(commandKeyword),
+  );
+
   return (
     <div className="debug-chat">
       <div className="debug-chat-header">
@@ -243,6 +251,26 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
       </div>
 
       <div className="debug-chat-footer">
+        {showCommandMenu && filteredCommands.length > 0 && (
+          <div className="command-menu">
+            {filteredCommands.map((c) => (
+              <div
+                key={c.name}
+                className="command-menu-item"
+                onClick={() => {
+                  const text = c.content.trim() || `/${c.name}`;
+                  setInput('');
+                  send(text);
+                }}
+              >
+                <b>/{c.name}</b>
+                <span className="command-menu-desc">
+                  {c.description || c.content.slice(0, 40)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="debug-chat-input">
           <Input.TextArea
             rows={2}

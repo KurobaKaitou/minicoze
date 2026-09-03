@@ -1,9 +1,12 @@
 import type {
+  App,
   Bot,
   BotConfig,
+  BotTemplate,
   DatabaseTable,
   Knowledge,
   ModelInfo,
+  PatToken,
   Plugin,
   Prompt,
   Space,
@@ -69,6 +72,10 @@ export function defaultBotConfig(): BotConfig {
     database_ids: [],
     opening_statement: '',
     suggested_questions: [],
+    shortcut_commands: [],
+    variables: [],
+    long_term_memory_enabled: false,
+    long_term_memory_window: 10,
   };
 }
 
@@ -82,6 +89,9 @@ export const db = {
   plugins: [] as Plugin[],
   databases: [] as DatabaseTable[],
   prompts: [] as Prompt[],
+  apps: [] as App[],
+  patTokens: [] as PatToken[],
+  templates: [] as BotTemplate[],
 };
 
 // ---------- 种子数据 ----------

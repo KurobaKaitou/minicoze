@@ -20,21 +20,24 @@ import {
   EditOutlined,
   SettingOutlined,
   ThunderboltOutlined,
+  DatabaseOutlined,
 } from '@ant-design/icons';
 import { botApi } from '@/service/bot';
 import { OrchestrateTab } from './components/OrchestrateTab';
 import { SkillTab } from './components/SkillTab';
 import { ExperienceTab } from './components/ExperienceTab';
+import { MemoryTab } from './components/MemoryTab';
 import { DebugChat } from './components/DebugChat';
 import type { BotConfig } from '@/service/types';
 
-type RailTab = 'orchestrate' | 'skills' | 'experience';
+type RailTab = 'orchestrate' | 'skills' | 'experience' | 'memory';
 
 const RAIL_TABS: { key: RailTab; label: string; icon: typeof EditOutlined }[] =
   [
     { key: 'orchestrate', label: '编排', icon: EditOutlined },
     { key: 'skills', label: '技能', icon: ThunderboltOutlined },
     { key: 'experience', label: '对话体验', icon: CommentOutlined },
+    { key: 'memory', label: '记忆', icon: DatabaseOutlined },
   ];
 
 const EMOJI_OPTIONS = [
@@ -175,12 +178,7 @@ export function AgentIdePage() {
             <span>{label}</span>
           </div>
         ))}
-        <Tooltip title="记忆 · P3 规划中" placement="right">
-          <div className="ide-rail-item" style={{ opacity: 0.4 }}>
-            <CommentOutlined />
-            <span>记忆</span>
-          </div>
-        </Tooltip>
+
       </div>
 
       {/* 中间编排面板 */}
@@ -231,6 +229,14 @@ export function AgentIdePage() {
           )}
           {tab === 'experience' && (
             <ExperienceTab
+              config={config}
+              onChange={(patch) =>
+                setConfig((prev) => (prev ? { ...prev, ...patch } : prev))
+              }
+            />
+          )}
+          {tab === 'memory' && (
+            <MemoryTab
               config={config}
               onChange={(patch) =>
                 setConfig((prev) => (prev ? { ...prev, ...patch } : prev))

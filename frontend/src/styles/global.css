@@ -649,6 +649,41 @@ body {
   flex-shrink: 0;
 }
 
+/* 快捷指令菜单 */
+.command-menu {
+  border: 1px solid var(--mc-border);
+  border-radius: 10px;
+  background: var(--mc-bg-container);
+  box-shadow: var(--mc-shadow);
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+
+.command-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.command-menu-item:hover {
+  background: var(--mc-primary-bg);
+}
+
+.command-menu-item b {
+  color: var(--mc-primary);
+}
+
+.command-menu-desc {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---------- Markdown 正文 ---------- */
 .md-body {
   font-size: 14px;

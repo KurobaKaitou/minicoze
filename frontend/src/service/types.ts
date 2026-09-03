@@ -23,6 +23,21 @@ export interface Space {
 
 export type BotStatus = 'draft' | 'published';
 
+/** 智能体变量（P3 记忆体系，运行时可在 Prompt 中以 {{name}} 引用） */
+export interface BotVariable {
+  name: string;
+  default_value: string;
+  description: string;
+}
+
+/** 快捷指令：用户在聊天框输入 /name 触发 */
+export interface ShortcutCommand {
+  name: string;
+  description: string;
+  /** 触发后实际发送的内容 */
+  content: string;
+}
+
 /** 智能体草稿配置（Agent IDE 里编辑的全部内容） */
 export interface BotConfig {
   prompt: string; // 人设与回复逻辑
@@ -37,6 +52,10 @@ export interface BotConfig {
   database_ids: number[];
   opening_statement: string; // 开场白
   suggested_questions: string[]; // 建议问题
+  shortcut_commands: ShortcutCommand[]; // 快捷指令
+  variables: BotVariable[]; // 自定义变量
+  long_term_memory_enabled: boolean; // 长期记忆开关
+  long_term_memory_window: number; // 记忆保留轮数
 }
 
 export interface Bot {
@@ -244,4 +263,40 @@ export interface Prompt {
   content: string;
   created_at: number;
   updated_at: number;
+}
+
+// ---------- 应用 ----------
+
+export interface App {
+  app_id: number;
+  space_id: number;
+  name: string;
+  description: string;
+  workflow_ids: number[];
+  status: 'draft' | 'published';
+  created_at: number;
+  updated_at: number;
+}
+
+// ---------- 个人访问令牌（PAT） ----------
+
+export interface PatToken {
+  token_id: number;
+  name: string;
+  /** 列表中脱敏；创建响应里返回一次完整值 */
+  token: string;
+  created_at: number;
+  last_used_at: number | null;
+}
+
+// ---------- 模板商店 ----------
+
+export interface BotTemplate {
+  template_id: number;
+  name: string;
+  description: string;
+  emoji: string;
+  category: string;
+  /** 模板预设的智能体配置 */
+  config: Partial<import('./types').BotConfig>;
 }

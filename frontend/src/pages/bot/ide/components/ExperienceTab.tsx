@@ -84,13 +84,6 @@ export function ExperienceTab({ config, onChange }: Props) {
         )}
       </section>
 
-      <section className="ide-panel-section">
-        <h3>快捷指令</h3>
-        <p className="section-desc">P2 接入：输入 / 快速唤起预设指令</p>
-        <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-          敬请期待
-        </Typography.Text>
-      </section>
     </>
   );
 }
