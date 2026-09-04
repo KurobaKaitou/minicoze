@@ -100,7 +100,7 @@ export function PluginTab() {
                   className="bot-card-emoji"
                   style={{
                     background:
-                      'linear-gradient(135deg, #ed8936 0%, #c05621 100%)',
+                      '#c05621',
                   }}
                 >
                   🔌

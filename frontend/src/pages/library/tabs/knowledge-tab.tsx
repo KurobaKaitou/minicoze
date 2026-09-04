@@ -98,7 +98,7 @@ export function KnowledgeTab() {
                   className="bot-card-emoji"
                   style={{
                     background:
-                      'linear-gradient(135deg, #805ad5 0%, #553c9a 100%)',
+                      '#553c9a',
                   }}
                 >
                   📚

@@ -174,7 +174,7 @@ function WorkflowCard({
         <div
           className="bot-card-emoji"
           style={{
-            background: 'linear-gradient(135deg, #6a8dff 0%, #5147e5 100%)',
+            background: '#5147e5',
           }}
         >
           🧩

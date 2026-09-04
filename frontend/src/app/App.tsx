@@ -39,7 +39,7 @@ const GLOBAL_TOKENS = {
   colorPrimary: BRAND.primary,
   colorInfo: BRAND.primary,
   colorLink: BRAND.primary,
-  borderRadius: 10,
+  borderRadius: 4,
   fontSize: 14,
   colorBgLayout: '#f7f8fa',
 };

@@ -100,7 +100,7 @@ export function PromptTab() {
                   className="bot-card-emoji"
                   style={{
                     background:
-                      'linear-gradient(135deg, #9f7aea 0%, #6b46c1 100%)',
+                      '#6b46c1',
                   }}
                 >
                   ✨

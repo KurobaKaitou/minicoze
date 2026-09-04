@@ -110,7 +110,7 @@ export function AppsPage() {
                   className="bot-card-emoji"
                   style={{
                     background:
-                      'linear-gradient(135deg, #f6ad55 0%, #ed8936 100%)',
+                      '#ed8936',
                   }}
                 >
                   🚀

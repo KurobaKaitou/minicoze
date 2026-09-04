@@ -25,17 +25,11 @@ import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
 import type { Bot } from '@/service/types';
 
-/** 按 bot_id 取一组固定的渐变，让头像有层次又不喧宾夺主 */
-const AVATAR_GRADIENTS = [
-  'linear-gradient(135deg, #6a8dff 0%, #5147e5 100%)',
-  'linear-gradient(135deg, #4fd1c5 0%, #2b9d8f 100%)',
-  'linear-gradient(135deg, #f6ad55 0%, #ed8936 100%)',
-  'linear-gradient(135deg, #f687b3 0%, #d53f8c 100%)',
-  'linear-gradient(135deg, #9f7aea 0%, #6b46c1 100%)',
-];
+/** 按 bot_id 取一组固定的纯色（扁平化），让头像有层次又不喧宾夺主 */
+const AVATAR_COLORS = ['#5147e5', '#2b9d8f', '#ed8936', '#d53f8c', '#6b46c1'];
 
-function avatarGradient(botId: number) {
-  return AVATAR_GRADIENTS[botId % AVATAR_GRADIENTS.length];
+function avatarColor(botId: number) {
+  return AVATAR_COLORS[botId % AVATAR_COLORS.length];
 }
 
 export function BotListPage() {
@@ -216,7 +210,7 @@ function BotCard({
       <div className="bot-card-top">
         <div
           className="bot-card-emoji"
-          style={{ background: avatarGradient(bot.bot_id) }}
+          style={{ background: avatarColor(bot.bot_id) }}
         >
           {bot.emoji}
         </div>

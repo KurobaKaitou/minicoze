@@ -96,7 +96,7 @@ function TemplateCard({
         <div
           className="bot-card-emoji"
           style={{
-            background: 'linear-gradient(135deg, #4fd1c5 0%, #2b9d8f 100%)',
+            background: '#2b9d8f',
           }}
         >
           {tpl.emoji}

@@ -99,7 +99,7 @@ export function DatabaseTab() {
                   className="bot-card-emoji"
                   style={{
                     background:
-                      'linear-gradient(135deg, #3182ce 0%, #2b6cb0 100%)',
+                      '#2b6cb0',
                   }}
                 >
                   🗄️

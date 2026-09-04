@@ -18,7 +18,7 @@
 .wf-header-back {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -69,7 +69,7 @@
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 4px;
   font-size: 13px;
   color: var(--mc-text-secondary);
   cursor: pointer;
@@ -84,7 +84,7 @@
 .wf-palette-icon {
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: 3px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -132,7 +132,7 @@
 .mc-form-header-icon {
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: 3px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -236,7 +236,7 @@
 
 .testrun-node {
   border: 1px solid var(--mc-border);
-  border-radius: 10px;
+  border-radius: 4px;
   padding: 8px 10px;
   background: var(--mc-bg-container);
 }
@@ -254,7 +254,7 @@
 .testrun-node-icon {
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: 3px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -272,7 +272,7 @@
 .testrun-final {
   margin: 8px 0 0;
   padding: 8px;
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--mc-fill-quaternary);
   font-size: 11px;
   font-family: 'SF Mono', Menlo, Consolas, monospace;

@@ -127,7 +127,7 @@ export function SkillTab({ config, onChange }: Props) {
                       justifyContent: 'space-between',
                       padding: '8px 12px',
                       border: '1px solid var(--mc-border)',
-                      borderRadius: 8,
+                      borderRadius: 4,
                       background: 'var(--mc-bg-container)',
                     }}
                   >
