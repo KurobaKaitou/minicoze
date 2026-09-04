@@ -99,8 +99,7 @@ export function PluginTab() {
                 <div
                   className="bot-card-emoji"
                   style={{
-                    background:
-                      '#c05621',
+                    background: '#c05621',
                   }}
                 >
                   🔌

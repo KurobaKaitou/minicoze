@@ -3,6 +3,7 @@ import { createFreeLinesPlugin } from '@flowgram.ai/free-lines-plugin';
 import { createFreeSnapPlugin } from '@flowgram.ai/free-snap-plugin';
 import { createFreeHistoryPlugin } from '@flowgram.ai/free-history-plugin';
 import { createMinimapPlugin } from '@flowgram.ai/minimap-plugin';
+import { createFreeNodePanelPlugin } from '@flowgram.ai/free-node-panel-plugin';
 import {
   type FreeLayoutProps,
   type WorkflowNodeEntity,
@@ -10,8 +11,18 @@ import {
 } from '@flowgram.ai/free-layout-editor';
 import { BaseNode } from './base-node';
 import { defaultFormMeta, nodeRegistries } from './nodes';
+import { NodeAddPanel } from './node-add-panel';
 import type { WorkflowGraphJSON } from '@/service/types';
 import { debounce } from '@/utils/debounce';
+
+/** React 层注入的桥接回调（onDragLineEnd 回调没有 ctx，需由 Provider 内组件填充） */
+export interface EditorBridge {
+  /** 拖线松手未连到目标时：唤起「添加节点」面板并自动连线 */
+  onDragLineEnd: (params: {
+    mousePos: { x: number; y: number };
+    fromPort?: unknown;
+  }) => Promise<void>;
+}
 
 /**
  * 构造 FlowGram 自由布局编辑器 props。
@@ -20,6 +31,7 @@ import { debounce } from '@/utils/debounce';
 export function useEditorProps(
   initialData: WorkflowGraphJSON,
   onSave: (graph: WorkflowGraphJSON) => void,
+  bridgeRef: { current: EditorBridge | null },
 ): FreeLayoutProps {
   return useMemo<FreeLayoutProps>(
     () => ({
@@ -55,8 +67,19 @@ export function useEditorProps(
         },
         600,
       ),
+
       onAllLayersRendered(ctx) {
         ctx.tools.fitView(false);
+      },
+      /**
+       * 从节点输出锚点拖出连线、松手未连接目标时：
+       * 唤起「添加节点」面板，选中后由 NodePanelService 创建节点并自动连线。
+       */
+      onDragLineEnd: async (_ctx, params) => {
+        await bridgeRef.current?.onDragLineEnd({
+          mousePos: params.mousePos,
+          fromPort: params.fromPort,
+        });
       },
       lineColor: {
         hidden: 'transparent',
@@ -72,8 +95,9 @@ export function useEditorProps(
         createFreeSnapPlugin({}),
         createFreeHistoryPlugin({}),
         createMinimapPlugin({}),
+        createFreeNodePanelPlugin({ renderer: NodeAddPanel }),
       ],
     }),
-    [initialData, onSave],
+    [initialData, onSave, bridgeRef],
   );
 }

@@ -1,7 +1,18 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Empty, Flex, Spin, Tag, Tooltip, Typography } from 'antd';
+import {
+  App,
+  Button,
+  Drawer,
+  Empty,
+  Flex,
+  Modal,
+  Spin,
+  Tag,
+  Tooltip,
+  Typography,
+} from 'antd';
 import {
   ArrowLeftOutlined,
   CaretRightOutlined,
@@ -12,9 +23,17 @@ import {
   FreeLayoutEditorProvider,
   useClientContext,
   usePlaygroundTools,
+  useService,
 } from '@flowgram.ai/free-layout-editor';
+import { WorkflowNodePanelService } from '@flowgram.ai/free-node-panel-plugin';
+import { useUndoRedo } from '@flowgram.ai/free-history-plugin';
+import { useAutoLayout } from '@flowgram.ai/free-layout-editor';
+import type { EditorBridge } from './editor-props';
+import { NodePanelProvider } from './node-panel-context';
 import '@flowgram.ai/free-layout-editor/index.css';
-import { workflowApi } from '@/service/workflow';
+import { validateGraph, workflowApi } from '@/service/workflow';
+import { formatTime } from '@/utils/format';
+import type { WorkflowPublishRecord } from '@/service/types';
 import { NODE_KIND_META, ADDABLE_NODE_TYPES } from './nodes/constants';
 import { useEditorProps } from './editor-props';
 import { TestRunDrawer } from './test-run';
@@ -41,6 +60,13 @@ export function WorkflowEditorPage() {
     'idle',
   );
   const [testRunOpen, setTestRunOpen] = useState(false);
+  const [publishIssues, setPublishIssues] = useState<
+    { nodeId: string; nodeTitle: string; message: string }[] | null
+  >(null);
+  const [historyVisible, setHistoryVisible] = useState(false);
+  const [historyRecords, setHistoryRecords] = useState<WorkflowPublishRecord[]>(
+    [],
+  );
 
   // 切换工作流时同步文档数据（渲染期重置模式）
   const [syncedId, setSyncedId] = useState<number | null>(null);
@@ -49,8 +75,10 @@ export function WorkflowEditorPage() {
     setInitialData(wfQuery.data.graph);
   }
 
+  const latestGraphRef = useRef<WorkflowGraphJSON | null>(null);
   const handleSave = useCallback(
     async (graph: WorkflowGraphJSON) => {
+      latestGraphRef.current = graph;
       setSaveState('saving');
       try {
         await workflowApi.update({ workflow_id: Number(workflowId), graph });
@@ -62,6 +90,15 @@ export function WorkflowEditorPage() {
     [workflowId],
   );
 
+  const historyMutation = useMutation({
+    mutationFn: () => workflowApi.publishHistory(Number(workflowId)),
+    onSuccess: (records) => {
+      setHistoryRecords(records);
+      setHistoryVisible(true);
+    },
+    onError: (e) => message.error(e.message),
+  });
+
   const publishMutation = useMutation({
     mutationFn: () => workflowApi.publish(Number(workflowId)),
     onSuccess: (wf) => {
@@ -72,9 +109,12 @@ export function WorkflowEditorPage() {
     onError: (e) => message.error(e.message),
   });
 
+  // 拖线松手未连接目标 → 由 React 层唤起「添加节点」面板（onDragLineEnd 无 ctx）
+  const dragLineEndRef = useRef<EditorBridge | null>(null);
   const editorProps = useEditorProps(
     initialData ?? { nodes: [], edges: [] },
     handleSave,
+    dragLineEndRef,
   );
 
   if (wfQuery.isLoading) {
@@ -123,14 +163,24 @@ export function WorkflowEditorPage() {
         <Flex gap={8} style={{ marginLeft: 'auto' }} align="center">
           <Button
             icon={<CaretRightOutlined />}
-            onClick={() => setTestRunOpen(true)}
+            onClick={() => setTestRunOpen((v) => !v)}
           >
             试运行
           </Button>
+          <Button onClick={() => historyMutation.mutate()}>历史</Button>
           <Button
             type="primary"
             loading={publishMutation.isPending}
-            onClick={() => publishMutation.mutate()}
+            onClick={() => {
+              const issues = validateGraph(
+                latestGraphRef.current ?? { nodes: [], edges: [] },
+              );
+              if (issues.length > 0) {
+                setPublishIssues(issues);
+                return;
+              }
+              publishMutation.mutate();
+            }}
           >
             发布
           </Button>
@@ -138,32 +188,164 @@ export function WorkflowEditorPage() {
       </div>
 
       <FreeLayoutEditorProvider {...editorProps}>
-        <div className="wf-body">
-          <NodePalette />
-          <EditorRenderer className="wf-canvas" />
-          <TestRunDrawer
-            open={testRunOpen}
-            onClose={() => setTestRunOpen(false)}
-          />
-        </div>
+        <NodePanelProvider>
+          <EditorServicesBridge bridgeRef={dragLineEndRef} />
+          <div className="wf-body">
+            <NodePalette />
+            <CanvasDropArea>
+              <EditorRenderer className="wf-canvas" />
+              <CanvasToolbar />
+            </CanvasDropArea>
+            <TestRunDrawer
+              open={testRunOpen}
+              onClose={() => setTestRunOpen(false)}
+            />
+          </div>
+
+          <Modal
+            title="发布校验未通过"
+            open={!!publishIssues}
+            onCancel={() => setPublishIssues(null)}
+            footer={
+              <Button type="primary" onClick={() => setPublishIssues(null)}>
+                知道了
+              </Button>
+            }
+            width={460}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {(publishIssues ?? []).map((issue, i) => (
+                <div
+                  key={i}
+                  style={{
+                    border: '1px solid var(--mc-border)',
+                    borderRadius: 4,
+                    padding: '8px 12px',
+                  }}
+                >
+                  <b>{issue.nodeTitle}</b>
+                  <div
+                    style={{ fontSize: 12, color: 'var(--mc-text-tertiary)' }}
+                  >
+                    {issue.message}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Modal>
+
+          <Drawer
+            title="发布历史"
+            placement="right"
+            width={380}
+            open={historyVisible}
+            onClose={() => setHistoryVisible(false)}
+            destroyOnHidden
+          >
+            {historyRecords.length === 0 ? (
+              <Empty
+                description="还没有发布记录"
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+              />
+            ) : (
+              <div
+                style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+              >
+                {historyRecords.map((r) => (
+                  <div
+                    key={r.record_id}
+                    style={{
+                      border: '1px solid var(--mc-border)',
+                      borderRadius: 4,
+                      padding: '8px 12px',
+                    }}
+                  >
+                    <Flex justify="space-between">
+                      <b>{r.version}</b>
+                      <span
+                        style={{
+                          fontSize: 12,
+                          color: 'var(--mc-text-tertiary)',
+                        }}
+                      >
+                        {formatTime(r.published_at)}
+                      </span>
+                    </Flex>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: 'var(--mc-text-secondary)',
+                      }}
+                    >
+                      {r.operator} · {r.remark}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Drawer>
+        </NodePanelProvider>
       </FreeLayoutEditorProvider>
     </div>
   );
 }
 
-/** 左侧节点面板：点击往画布添加节点（需在 Provider 内使用 useClientContext） */
+/** 画布拖放区：接收左侧面板拖入的节点（client 坐标 → 画布坐标后创建） */
+function CanvasDropArea({ children }: { children: React.ReactNode }) {
+  const ctx = useClientContext();
+
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const type = e.dataTransfer.getData(
+      'application/minicoze-node',
+    ) as (typeof ADDABLE_NODE_TYPES)[number];
+    if (!type || !ADDABLE_NODE_TYPES.includes(type)) return;
+    const config = (
+      ctx.playground as unknown as {
+        config: {
+          getPosFromMouseEvent: (e: MouseEvent) => { x: number; y: number };
+        };
+      }
+    ).config;
+    const pos = config.getPosFromMouseEvent(e.nativeEvent);
+    ctx.document.createWorkflowNodeByType(type, pos, {
+      data: { title: NODE_KIND_META[type].title },
+    });
+  };
+
+  return (
+    <div
+      className="wf-canvas-wrap"
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+      }}
+      onDrop={onDrop}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** 左侧节点面板：拖拽入画布添加节点（点击为兜底），需在 Provider 内使用 useClientContext */
 function NodePalette() {
   const ctx = useClientContext();
   const tools = usePlaygroundTools();
   const [added, setAdded] = useState(0);
 
-  const addNode = (type: (typeof ADDABLE_NODE_TYPES)[number]) => {
+  const createNodeAt = (
+    type: (typeof ADDABLE_NODE_TYPES)[number],
+    position: { x: number; y: number },
+  ) => {
     const meta = NODE_KIND_META[type];
-    const pos = { x: 420 + (added % 5) * 48, y: 160 + added * 40 };
-    ctx.document.createWorkflowNodeByType(type, pos, {
+    ctx.document.createWorkflowNodeByType(type, position, {
       data: { title: meta.title },
     });
     setAdded((n) => n + 1);
+  };
+
+  const addNodeFallback = (type: (typeof ADDABLE_NODE_TYPES)[number]) => {
+    createNodeAt(type, { x: 420 + (added % 5) * 48, y: 160 + added * 40 });
     tools.fitView(false);
   };
 
@@ -176,7 +358,15 @@ function NodePalette() {
         const meta = NODE_KIND_META[type];
         return (
           <Tooltip key={type} title={meta.description} placement="right">
-            <div className="wf-palette-item" onClick={() => addNode(type)}>
+            <div
+              className="wf-palette-item"
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData('application/minicoze-node', type);
+                e.dataTransfer.effectAllowed = 'copy';
+              }}
+              onClick={() => addNodeFallback(type)}
+            >
               <span
                 className="wf-palette-icon"
                 style={{ background: meta.color }}
@@ -188,6 +378,94 @@ function NodePalette() {
           </Tooltip>
         );
       })}
+    </div>
+  );
+}
+
+/** 把 Provider 内的服务桥接给 editorProps 的回调（onDragLineEnd 无 ctx 参数） */
+function EditorServicesBridge({
+  bridgeRef,
+}: {
+  bridgeRef: { current: EditorBridge | null };
+}) {
+  const panelService = useService<WorkflowNodePanelService>(
+    WorkflowNodePanelService,
+  );
+  useEffect(() => {
+    bridgeRef.current = {
+      async onDragLineEnd(params: {
+        mousePos: { x: number; y: number };
+        fromPort?: unknown;
+      }) {
+        if (!params.fromPort) return;
+        await panelService.call({
+          panelPosition: params.mousePos,
+          fromPort: params.fromPort as never,
+          enableBuildLine: true,
+        });
+      },
+    };
+  }, [panelService, bridgeRef]);
+  return null;
+}
+
+/** 画布工具条：缩放 / 适应画布 / 撤销重做 / 自动布局（原版同款交互） */
+function CanvasToolbar() {
+  const tools = usePlaygroundTools();
+  const autoLayout = useAutoLayout();
+  const { canUndo, canRedo, undo, redo } = useUndoRedo();
+  const [zoom, setZoom] = useState(1);
+
+  // 缩放值变化不会主动推事件，轮询最低成本同步展示
+  useEffect(() => {
+    const timer = setInterval(() => setZoom(Math.round(tools.zoom * 100)), 500);
+    return () => clearInterval(timer);
+  }, [tools]);
+
+  return (
+    <div className="canvas-toolbar">
+      <Button
+        size="small"
+        type="text"
+        onClick={() => tools.zoomout()}
+        disabled={tools.zoom <= 0.25}
+      >
+        -
+      </Button>
+      <span className="canvas-toolbar-zoom">{zoom}%</span>
+      <Button
+        size="small"
+        type="text"
+        onClick={() => tools.zoomin()}
+        disabled={tools.zoom >= 2}
+      >
+        +
+      </Button>
+      <span className="canvas-toolbar-divider" />
+      <Button size="small" type="text" onClick={() => tools.fitView(false)}>
+        适应画布
+      </Button>
+      <span className="canvas-toolbar-divider" />
+      <Button
+        size="small"
+        type="text"
+        disabled={!canUndo}
+        onClick={() => undo()}
+      >
+        撤销
+      </Button>
+      <Button
+        size="small"
+        type="text"
+        disabled={!canRedo}
+        onClick={() => redo()}
+      >
+        重做
+      </Button>
+      <span className="canvas-toolbar-divider" />
+      <Button size="small" type="text" onClick={() => autoLayout()}>
+        自动布局
+      </Button>
     </div>
   );
 }

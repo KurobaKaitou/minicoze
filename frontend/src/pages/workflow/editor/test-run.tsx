@@ -1,6 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
-import { Button, Drawer, Empty, Input, Tag, App } from 'antd';
-import { CaretRightOutlined, CheckCircleOutlined } from '@ant-design/icons';
+import { Button, Empty, Input, Tag, App } from 'antd';
+import {
+  CaretRightOutlined,
+  CheckCircleOutlined,
+  CloseOutlined,
+  ExclamationCircleFilled,
+  RedoOutlined,
+} from '@ant-design/icons';
 import { useClientContext } from '@flowgram.ai/free-layout-editor';
 import { streamSSE } from '@/service/sse';
 import { formatTime } from '@/utils/format';
@@ -14,6 +20,7 @@ interface Props {
 
 interface RunResult {
   outputs: Record<string, Record<string, unknown>>;
+  total_duration_ms?: number;
 }
 
 interface InputDef {
@@ -22,26 +29,29 @@ interface InputDef {
 }
 
 /**
- * 工作流试运行抽屉：填开始节点输入 → SSE 逐节点执行 → 状态与输出。
- * 内容组件在每次打开时重挂载（Drawer destroyOnHidden），
- * 因此用 useState 初始化器在挂载瞬间对画布 JSON 做快照，无需 effect 同步。
+ * 工作流试运行面板（常驻右侧，可关闭）：
+ * 填开始节点输入 → SSE 逐节点执行 → 状态/耗时/输入输出，失败节点可重试。
+ * 每次打开时对画布 JSON 做快照（组件挂载即快照）。
  */
 export function TestRunDrawer({ open, onClose }: Props) {
+  if (!open) return null;
   return (
-    <Drawer
-      title={
+    <div className="testrun-panel">
+      <div className="testrun-panel-head">
         <span>
           <CaretRightOutlined style={{ color: 'var(--mc-primary)' }} /> 试运行
         </span>
-      }
-      placement="right"
-      width={440}
-      open={open}
-      onClose={onClose}
-      destroyOnHidden
-    >
-      {open && <TestRunContent />}
-    </Drawer>
+        <Button
+          type="text"
+          size="small"
+          icon={<CloseOutlined />}
+          onClick={onClose}
+        />
+      </div>
+      <div className="testrun-panel-body">
+        <TestRunContent />
+      </div>
+    </div>
   );
 }
 
@@ -71,6 +81,7 @@ function TestRunContent() {
   const [finalOutputs, setFinalOutputs] = useState<RunResult['outputs'] | null>(
     null,
   );
+  const [totalDuration, setTotalDuration] = useState<number | null>(null);
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
 
   const upsert = (state: WorkflowRunNodeState) =>
@@ -104,6 +115,9 @@ function TestRunContent() {
             title?: string;
             type?: string;
             outputs?: Record<string, Record<string, unknown>>;
+            duration_ms?: number;
+            error?: string;
+            total_duration_ms?: number;
           };
           if (event === 'workflow.node.started') {
             upsert({
@@ -119,12 +133,24 @@ function TestRunContent() {
               type: d.type ?? '',
               status: 'succeeded',
               outputs: d.outputs,
+              durationMs: d.duration_ms,
+            });
+          } else if (event === 'workflow.node.failed') {
+            upsert({
+              nodeId: d.node_id ?? '',
+              title: d.title ?? '',
+              type: d.type ?? '',
+              status: 'failed',
+              error: d.error,
+              durationMs: d.duration_ms,
             });
           } else if (event === 'workflow.run.succeeded') {
             setFinalOutputs(d.outputs ?? null);
+            setTotalDuration(d.total_duration_ms ?? null);
             setFinishedAt(Date.now());
           } else if (event === 'workflow.run.failed') {
-            message.error('试运行失败');
+            setTotalDuration(d.total_duration_ms ?? null);
+            message.error('试运行失败，请检查节点配置后重试');
           }
         },
       );
@@ -205,6 +231,24 @@ function TestRunContent() {
                       </Tag>
                     )}
                   </div>
+                  {typeof s.durationMs === 'number' && (
+                    <span className="testrun-node-duration">
+                      {s.durationMs}ms
+                    </span>
+                  )}
+                  {s.status === 'failed' && s.error && (
+                    <div className="testrun-node-error">
+                      <ExclamationCircleFilled /> {s.error}
+                      <Button
+                        size="small"
+                        icon={<RedoOutlined />}
+                        disabled={running}
+                        onClick={run}
+                      >
+                        重试
+                      </Button>
+                    </div>
+                  )}
                   {s.outputs && (
                     <pre className="testrun-node-outputs">
                       {JSON.stringify(s.outputs, null, 2)}
@@ -222,7 +266,11 @@ function TestRunContent() {
           <div className="testrun-section-title">
             最终输出
             {finishedAt && (
-              <span className="text-tertiary"> {formatTime(finishedAt)}</span>
+              <span className="text-tertiary">
+                {' '}
+                {formatTime(finishedAt)}
+                {totalDuration ? ` · 共 ${totalDuration}ms` : ''}
+              </span>
             )}
           </div>
           <pre className="testrun-final">

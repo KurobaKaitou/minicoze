@@ -180,7 +180,11 @@ export function BasicLayout() {
             placement="topRight"
           >
             <div className="sider-user">
-              <Avatar size={26} shape="square" style={{ borderRadius: 4, backgroundColor: '#5147e5' }}>
+              <Avatar
+                size={26}
+                shape="square"
+                style={{ borderRadius: 4, backgroundColor: '#5147e5' }}
+              >
                 {(user?.name ?? '?').slice(0, 1).toUpperCase()}
               </Avatar>
               <span className="sider-user-name">{user?.name ?? '未登录'}</span>

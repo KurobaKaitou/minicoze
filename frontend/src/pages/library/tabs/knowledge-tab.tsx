@@ -97,8 +97,7 @@ export function KnowledgeTab() {
                 <div
                   className="bot-card-emoji"
                   style={{
-                    background:
-                      '#553c9a',
+                    background: '#553c9a',
                   }}
                 >
                   📚

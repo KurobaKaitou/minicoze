@@ -8,6 +8,12 @@ export const WorkflowNodeType = {
   Code: 'code',
   Knowledge: 'knowledge',
   Database: 'database',
+  Intent: 'intent',
+  Text: 'text',
+  VariableAssign: 'variable-assign',
+  VariableAgg: 'variable-agg',
+  Http: 'http',
+  Message: 'message',
 } as const;
 
 export type WorkflowNodeTypeValue =
@@ -66,8 +72,44 @@ export const NODE_KIND_META: Record<WorkflowNodeTypeValue, NodeKindMeta> = {
   database: {
     title: '数据库',
     icon: '🗄️',
-    color: '#3182ce',
+    color: '#2b6cb0',
     description: '查询或写入结构化数据',
+  },
+  intent: {
+    title: '意图识别',
+    icon: '🧭',
+    color: '#38a169',
+    description: '用大模型识别用户意图并走对应分支',
+  },
+  text: {
+    title: '文本处理',
+    icon: '📄',
+    color: '#718096',
+    description: '对文本做拼接/截断/模板渲染',
+  },
+  'variable-assign': {
+    title: '变量赋值',
+    icon: '✍️',
+    color: '#b7791f',
+    description: '为工作流变量赋值',
+  },
+  'variable-agg': {
+    title: '变量聚合',
+    icon: '🔗',
+    color: '#6b46c1',
+    description: '把多个分支的变量聚合为一个输出',
+  },
+  http: {
+    title: 'HTTP 请求',
+    icon: '🌐',
+    color: '#2c7a7b',
+    description: '调用外部 HTTP 接口',
+  },
+  message: {
+    title: '消息',
+    icon: '💬',
+    color: '#d53f8c',
+    description: '在工作流执行中向用户发送消息',
   },
 };
 
@@ -75,8 +117,14 @@ export const NODE_KIND_META: Record<WorkflowNodeTypeValue, NodeKindMeta> = {
 export const ADDABLE_NODE_TYPES: WorkflowNodeTypeValue[] = [
   WorkflowNodeType.LLM,
   WorkflowNodeType.Plugin,
-  WorkflowNodeType.Condition,
-  WorkflowNodeType.Code,
   WorkflowNodeType.Knowledge,
   WorkflowNodeType.Database,
+  WorkflowNodeType.Condition,
+  WorkflowNodeType.Intent,
+  WorkflowNodeType.Code,
+  WorkflowNodeType.Text,
+  WorkflowNodeType.Http,
+  WorkflowNodeType.Message,
+  WorkflowNodeType.VariableAssign,
+  WorkflowNodeType.VariableAgg,
 ];

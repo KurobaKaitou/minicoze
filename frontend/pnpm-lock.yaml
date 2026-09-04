@@ -11,6 +11,15 @@ importers:
       '@ant-design/icons':
         specifier: ^6.3.4
         version: 6.3.4(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/export-plugin':
+        specifier: ^1.0.15
+        version: 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/free-container-plugin':
+        specifier: ^1.0.15
+        version: 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.5.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+      '@flowgram.ai/free-group-plugin':
+        specifier: ^1.0.15
+        version: 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.5.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@flowgram.ai/free-history-plugin':
         specifier: ^1.0.15
         version: 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -20,12 +29,18 @@ importers:
       '@flowgram.ai/free-lines-plugin':
         specifier: ^1.0.15
         version: 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.5.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+      '@flowgram.ai/free-node-panel-plugin':
+        specifier: ^1.0.15
+        version: 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@flowgram.ai/free-snap-plugin':
         specifier: ^1.0.15
         version: 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.5.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@flowgram.ai/minimap-plugin':
         specifier: ^1.0.15
         version: 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/panel-manager-plugin':
+        specifier: ^1.0.15
+        version: 1.0.15(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(reflect-metadata@0.2.2)
       '@tanstack/react-query':
         specifier: ^5.62.0
         version: 5.102.8(react@18.3.1)
@@ -580,6 +595,12 @@ packages:
       react: '>=16.8'
       react-dom: '>=16.8'
 
+  '@flowgram.ai/export-plugin@1.0.15':
+    resolution: {integrity: sha512-w0SrsNcbB28BmJO8zGmcKNCo4pmBdHcau3qeFbdcynDoEuhS09Zm7ochyoKb73mgaYKSHieFVLZx54p7Bb/Y3w==}
+    peerDependencies:
+      react: '>=16.8'
+      react-dom: '>=16.8'
+
   '@flowgram.ai/form-core@1.0.15':
     resolution: {integrity: sha512-fC7rcdqPP5QzD73CJGhrwjG462meTFm63899Owb5iKkaTSuKc2SCLQzAbStX218Gbe0d8v2OCZuS+Xnw7VVtWA==}
     peerDependencies:
@@ -598,6 +619,19 @@ packages:
       react: '>=16.8'
       react-dom: '>=16.8'
       styled-components: '>=5'
+
+  '@flowgram.ai/free-container-plugin@1.0.15':
+    resolution: {integrity: sha512-KAQE1VK/vvBvTdKtRBkkYxW+A4yT15gIoQlw2oOfviEqC4sXc3PpXQI4sXI1vD4LLYb2xFI8N6QBjkMgFQDWrQ==}
+    peerDependencies:
+      react: '>=16.8'
+      react-dom: '>=16.8'
+      styled-components: '>=5'
+
+  '@flowgram.ai/free-group-plugin@1.0.15':
+    resolution: {integrity: sha512-jysUATkMASKYkekOExlnFrXfZdP4VVDYaMNJOys6InCPkJYftPAiaqyL+5FPMXmN1V389I7vdkoe9z/N5oWpZA==}
+    peerDependencies:
+      react: '>=16.8'
+      react-dom: '>=16.8'
 
   '@flowgram.ai/free-history-plugin@1.0.15':
     resolution: {integrity: sha512-AiUj910WXQLbM8u9pQ4VbXRuYCzGArEJLHcdJvUPz1kmpT6g1Q8aj2jo/l26bSCQYVmml/6+KAK+lEriZ3HygA==}
@@ -629,6 +663,12 @@ packages:
       react: '>=16.8'
       react-dom: '>=16.8'
       styled-components: '>=5'
+
+  '@flowgram.ai/free-node-panel-plugin@1.0.15':
+    resolution: {integrity: sha512-61C/nP/zl/pBWrFJBtVaCyfDWu13xrf5nn6GsWS0/yQblRepXluU/JgIKRaebI0d+GELnnDj90OGiU0S24d5PQ==}
+    peerDependencies:
+      react: '>=16.8'
+      react-dom: '>=16.8'
 
   '@flowgram.ai/free-snap-plugin@1.0.15':
     resolution: {integrity: sha512-cDfiRCNILLCZ8HwdI+Hemx58OyJj6A3WE0KpycBXwLQO9XMQ0giWvxLLHt5o6R8Z5jHCP5cxerdDn5+efLw7WA==}
@@ -688,6 +728,15 @@ packages:
     peerDependencies:
       react: '>=16.8'
       react-dom: '>=16.8'
+
+  '@flowgram.ai/panel-manager-plugin@1.0.15':
+    resolution: {integrity: sha512-0PNzLuPQGUlktPftCsIUYT8lG3btdYZ73f0G45axgy5ocZxUEPPoOqORFgGq+mMG+AkBIZnEiyy9mUAH2ii/bQ==}
+    peerDependencies:
+      react: '>=16.8'
+      react-dom: '>=16.8'
+    peerDependenciesMeta:
+      react:
+        optional: true
 
   '@flowgram.ai/playground-react@1.0.15':
     resolution: {integrity: sha512-aKG0uuiTRHRttej3rcCzsggQUGzk6OWNlUpFOCErpuNEq9K7iwHrfv36rcijMnHwpLqaKSjL3uv+qk4HLI+cIg==}
@@ -2455,6 +2504,9 @@ packages:
   minimist@1.2.8:
     resolution: {integrity: sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA==}
 
+  modern-screenshot@4.6.7:
+    resolution: {integrity: sha512-0GhgI6i6le4AhKzCvLYjwEmsP47kTsX45iT5yuAzsLTi/7i3Rjxe8fbH2VjGJLuyOThwsa0CdQAPd4auoEtsZg==}
+
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
 
@@ -3093,6 +3145,21 @@ packages:
   zod@4.5.4:
     resolution: {integrity: sha512-sC95tT5iHHH9gtpj6A81kh+NEaRAUFN+qlUPDUbRfOMvNf5QCBqsb3WgvnpVtK5Y+4UfA6KqufotuTvMGiTlsA==}
 
+  zustand@4.5.7:
+    resolution: {integrity: sha512-CHOUy7mu3lbD6o6LJLfllpjkzhHXSBlX8B9+qPddUsIfeF5S/UZ5q0kmCsnRqT1UHFQZchNFDDzMbQsuesHWlw==}
+    engines: {node: '>=12.7.0'}
+    peerDependencies:
+      '@types/react': '>=16.8'
+      immer: '>=9.0.6'
+      react: '>=16.8'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      immer:
+        optional: true
+      react:
+        optional: true
+
   zustand@5.0.15:
     resolution: {integrity: sha512-MpSEjRiBkA9crSYeOUH32rJC7SVqAbm0Fqcqge/bUi2PPoLcBWKOsG+C8mevmpr8TwXHBVkChbbJiyvkE+i/3A==}
     engines: {node: '>=12.20.0'}
@@ -3617,6 +3684,20 @@ snapshots:
       react-dom: 18.3.1(react@18.3.1)
       reflect-metadata: 0.2.2
 
+  '@flowgram.ai/export-plugin@1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+    dependencies:
+      '@flowgram.ai/core': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/document': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/utils': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      inversify: 6.2.2(reflect-metadata@0.2.2)
+      js-yaml: 4.3.2
+      lodash-es: 4.18.1
+      modern-screenshot: 4.6.7
+      nanoid: 5.1.16
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
+      reflect-metadata: 0.2.2
+
   '@flowgram.ai/form-core@1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@flowgram.ai/core': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -3650,6 +3731,40 @@ snapshots:
       react-dom: 18.3.1(react@18.3.1)
       reflect-metadata: 0.2.2
       styled-components: 6.5.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+
+  '@flowgram.ai/free-container-plugin@1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.5.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
+    dependencies:
+      '@flowgram.ai/background-plugin': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/core': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/document': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/free-history-plugin': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/free-layout-core': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/i18n': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/utils': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      inversify: 6.2.2(reflect-metadata@0.2.2)
+      lodash-es: 4.18.1
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
+      reflect-metadata: 0.2.2
+      styled-components: 6.5.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+
+  '@flowgram.ai/free-group-plugin@1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.5.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
+    dependencies:
+      '@flowgram.ai/core': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/document': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/free-container-plugin': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.5.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+      '@flowgram.ai/free-history-plugin': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/free-layout-core': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/free-layout-editor': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.5.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+      '@flowgram.ai/renderer': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/shortcuts-plugin': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/utils': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      inversify: 6.2.2(reflect-metadata@0.2.2)
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
+      reflect-metadata: 0.2.2
+    transitivePeerDependencies:
+      - styled-components
 
   '@flowgram.ai/free-history-plugin@1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
@@ -3726,6 +3841,18 @@ snapshots:
       react-dom: 18.3.1(react@18.3.1)
       reflect-metadata: 0.2.2
       styled-components: 6.5.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+
+  '@flowgram.ai/free-node-panel-plugin@1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+    dependencies:
+      '@flowgram.ai/core': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/document': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/free-history-plugin': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/free-layout-core': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/utils': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      inversify: 6.2.2(reflect-metadata@0.2.2)
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
+      reflect-metadata: 0.2.2
 
   '@flowgram.ai/free-snap-plugin@1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.5.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
     dependencies:
@@ -3851,6 +3978,23 @@ snapshots:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
       reflect-metadata: 0.2.2
+
+  '@flowgram.ai/panel-manager-plugin@1.0.15(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(reflect-metadata@0.2.2)':
+    dependencies:
+      '@flowgram.ai/core': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@flowgram.ai/utils': 1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      clsx: 1.2.1
+      inversify: 6.2.2(reflect-metadata@0.2.2)
+      nanoid: 5.1.16
+      react-dom: 18.3.1(react@18.3.1)
+      use-sync-external-store: 1.6.0(react@18.3.1)
+      zustand: 4.5.7(@types/react@18.3.31)(react@18.3.1)
+    optionalDependencies:
+      react: 18.3.1
+    transitivePeerDependencies:
+      - '@types/react'
+      - immer
+      - reflect-metadata
 
   '@flowgram.ai/playground-react@1.0.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
@@ -5932,6 +6076,8 @@ snapshots:
 
   minimist@1.2.8: {}
 
+  modern-screenshot@4.6.7: {}
+
   ms@2.1.3: {}
 
   msw@2.15.0(@types/node@18.19.130)(typescript@5.6.3):
@@ -6525,7 +6671,6 @@ snapshots:
   use-sync-external-store@1.6.0(react@18.3.1):
     dependencies:
       react: 18.3.1
-    optional: true
 
   util-deprecate@1.0.2: {}
 
@@ -6602,6 +6747,13 @@ snapshots:
       zod: 4.5.4
 
   zod@4.5.4: {}
+
+  zustand@4.5.7(@types/react@18.3.31)(react@18.3.1):
+    dependencies:
+      use-sync-external-store: 1.6.0(react@18.3.1)
+    optionalDependencies:
+      '@types/react': 18.3.31
+      react: 18.3.1
 
   zustand@5.0.15(@types/react@18.3.31)(react@18.3.1)(use-sync-external-store@1.6.0(react@18.3.1)):
     optionalDependencies:

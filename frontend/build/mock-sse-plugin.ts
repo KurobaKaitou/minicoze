@@ -85,6 +85,18 @@ function fakeNodeOutputs(type: string, data: Record<string, unknown>) {
       return { rows: 5 };
     case 'plugin':
       return { result: '（Mock 插件返回）ok' };
+    case 'intent':
+      return { intent: 'query_weather', confidence: 0.92 };
+    case 'text':
+      return { text: '（Mock 文本处理结果）模板渲染完成' };
+    case 'variable-assign':
+      return { assigned: true };
+    case 'variable-agg':
+      return { value: '（Mock 聚合输出）分支 A 的结果' };
+    case 'http':
+      return { status: 200, body: { ok: true, mock: true } };
+    case 'message':
+      return { delivered: true };
     case 'end':
       return { report: '（Mock 工作流最终输出）一切正常 ✅' };
     default:
@@ -234,27 +246,57 @@ export function mockSsePlugin(): Plugin {
           send('workflow.run.started', { run_id: runId });
 
           const outputs = simulateNodes(nodes, inputs);
+          const t0 = Date.now();
           let i = 0;
+          let failed = false;
           const timer = setInterval(() => {
-            if (i >= nodes.length) {
+            if (failed || i >= nodes.length) {
               clearInterval(timer);
-              send('workflow.run.succeeded', { run_id: runId, outputs });
+              if (failed) {
+                send('workflow.run.failed', {
+                  run_id: runId,
+                  total_duration_ms: Date.now() - t0,
+                });
+              } else {
+                send('workflow.run.succeeded', {
+                  run_id: runId,
+                  outputs,
+                  total_duration_ms: Date.now() - t0,
+                });
+              }
               send(SSE_EVENTS.DONE, '[DONE]');
               res.end();
               return;
             }
             const node = nodes[i];
+            const duration = 120 + Math.floor(Math.random() * 500);
             send('workflow.node.started', {
               node_id: node.id,
               title: node.data?.title ?? node.type,
               type: node.type,
             });
             setTimeout(() => {
+              // 演示失败场景:条件节点表达式为空时执行失败(供「重试」演示)
+              const isInvalidCondition =
+                node.type === 'condition' &&
+                !String(node.data?.expression ?? '').trim();
+              if (isInvalidCondition) {
+                failed = true;
+                send('workflow.node.failed', {
+                  node_id: node.id,
+                  title: node.data?.title ?? node.type,
+                  type: node.type,
+                  error: '条件表达式不能为空',
+                  duration_ms: duration,
+                });
+                return;
+              }
               send('workflow.node.succeeded', {
                 node_id: node.id,
                 title: node.data?.title ?? node.type,
                 type: node.type,
                 outputs: outputs[node.id] ?? {},
+                duration_ms: duration,
               });
             }, 60);
             i += 1;

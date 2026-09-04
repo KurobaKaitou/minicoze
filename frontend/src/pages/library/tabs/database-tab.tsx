@@ -98,8 +98,7 @@ export function DatabaseTab() {
                 <div
                   className="bot-card-emoji"
                   style={{
-                    background:
-                      '#2b6cb0',
+                    background: '#2b6cb0',
                   }}
                 >
                   🗄️

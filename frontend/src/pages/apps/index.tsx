@@ -109,8 +109,7 @@ export function AppsPage() {
                 <div
                   className="bot-card-emoji"
                   style={{
-                    background:
-                      '#ed8936',
+                    background: '#ed8936',
                   }}
                 >
                   🚀

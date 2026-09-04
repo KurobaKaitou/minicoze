@@ -157,6 +157,16 @@ export interface Workflow {
   updated_at: number;
 }
 
+/** 工作流发布记录 */
+export interface WorkflowPublishRecord {
+  record_id: number;
+  workflow_id: number;
+  version: string;
+  operator: string;
+  remark: string;
+  published_at: number;
+}
+
 /** 工作流试运行中单个节点的执行状态 */
 export interface WorkflowRunNodeState {
   nodeId: string;
@@ -164,6 +174,8 @@ export interface WorkflowRunNodeState {
   type: string;
   status: 'running' | 'succeeded' | 'failed';
   outputs?: Record<string, unknown>;
+  durationMs?: number;
+  error?: string;
 }
 
 // ---------- 知识库 ----------

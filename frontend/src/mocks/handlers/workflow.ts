@@ -1,7 +1,11 @@
 import { http } from 'msw';
 import { db } from '../data';
 import { fail, ok } from '../helpers';
-import type { Workflow, WorkflowGraphJSON } from '@/service/types';
+import type {
+  Workflow,
+  WorkflowGraphJSON,
+  WorkflowPublishRecord,
+} from '@/service/types';
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = Date.now();
@@ -127,6 +131,17 @@ db.workflows.push(
   },
 );
 
+const publishRecords: WorkflowPublishRecord[] = [
+  {
+    record_id: 1,
+    workflow_id: 1,
+    version: 'v1.0',
+    operator: '小雨',
+    remark: '首次发布',
+    published_at: now - 3 * 60 * 60 * 1000,
+  },
+];
+
 function findWorkflow(id: number): Workflow | undefined {
   return db.workflows.find((w) => w.workflow_id === id);
 }
@@ -212,7 +227,24 @@ export const workflowHandlers = [
     if (!wf) return fail(40410, '工作流不存在');
     wf.status = 'published';
     wf.updated_at = Date.now();
+    publishRecords.push({
+      record_id: publishRecords.length + 1,
+      workflow_id: wf.workflow_id,
+      version: `v1.${publishRecords.length}`,
+      operator: '小雨',
+      remark: '画布发布',
+      published_at: Date.now(),
+    });
     return ok(wf);
+  }),
+
+  http.get('/api/workflow/publish-history', ({ request }) => {
+    const id = Number(new URL(request.url).searchParams.get('workflow_id'));
+    return ok(
+      publishRecords
+        .filter((r) => r.workflow_id === id)
+        .sort((a, b) => b.published_at - a.published_at),
+    );
   }),
 
   http.post('/api/workflow/delete', async ({ request }) => {

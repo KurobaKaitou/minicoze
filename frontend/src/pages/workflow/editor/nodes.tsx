@@ -13,6 +13,7 @@ import {
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { McFormContent, McFormHeader, McFormItem } from './materials';
+import { VariableTextarea } from './variable-textarea';
 import { WorkflowNodeType } from './nodes/constants';
 import { modelApi } from '@/service/model';
 import { skillApi } from '@/service/skill';
@@ -112,7 +113,9 @@ function InputsField() {
   return (
     <FieldArray name="inputs">
       {({ field: { value, onChange } }) => {
-        const list = (value as { name?: string; required?: boolean }[]) ?? [];
+        const list =
+          (value as { name?: string; type?: string; required?: boolean }[]) ??
+          [];
         return (
           <div className="mc-kv-list">
             {list.map((item, idx) => (
@@ -126,6 +129,21 @@ function InputsField() {
                     next[idx] = { ...next[idx], name: e.target.value };
                     onChange(next);
                   }}
+                />
+                <Select
+                  size="small"
+                  style={{ width: 84 }}
+                  value={item?.type ?? 'string'}
+                  onChange={(v) => {
+                    const next = [...list];
+                    next[idx] = { ...next[idx], type: v };
+                    onChange(next);
+                  }}
+                  options={[
+                    { value: 'string', label: 'string' },
+                    { value: 'number', label: 'number' },
+                    { value: 'boolean', label: 'bool' },
+                  ]}
                 />
                 <Checkbox
                   checked={item?.required ?? false}
@@ -270,18 +288,12 @@ export const llmNodeRegistry: FlowNodeRegistry = {
                 placeholder="选择模型"
               />
             </McFormItem>
-            <McFormItem label="提示词（支持 {{变量}} 引用上游输出）">
-              <Field name="prompt">
-                {({ field: { value, onChange } }) => (
-                  <Input.TextArea
-                    size="small"
-                    rows={4}
-                    value={(value as string) ?? ''}
-                    onChange={(e) => onChange(e.target.value)}
-                    placeholder="你是天气分析助手…"
-                  />
-                )}
-              </Field>
+            <McFormItem label="提示词（输入 {{ 引用上游变量）">
+              <VariableTextarea
+                name="prompt"
+                rows={4}
+                placeholder="你是天气分析助手…根据 {{city}} 给出建议"
+              />
             </McFormItem>
             <McFormItem label="温度">
               <NumberField name="temperature" min={0} max={1} step={0.1} />
@@ -314,19 +326,13 @@ export const pluginNodeRegistry: FlowNodeRegistry = {
                 placeholder="选择插件"
               />
             </McFormItem>
-            <McFormItem label="调用参数（JSON）">
-              <Field name="params">
-                {({ field: { value, onChange } }) => (
-                  <Input.TextArea
-                    size="small"
-                    rows={3}
-                    className="mc-code-input"
-                    value={(value as string) ?? ''}
-                    onChange={(e) => onChange(e.target.value)}
-                    placeholder='{"city": "{{city}}"}'
-                  />
-                )}
-              </Field>
+            <McFormItem label="调用参数 JSON（输入 {{ 引用）">
+              <VariableTextarea
+                name="params"
+                rows={3}
+                mono
+                placeholder='{"city": "{{city}}"}'
+              />
             </McFormItem>
           </McFormContent>
         </>
@@ -467,6 +473,190 @@ export const databaseNodeRegistry: FlowNodeRegistry = {
   },
 };
 
+export const intentNodeRegistry: FlowNodeRegistry = {
+  type: WorkflowNodeType.Intent,
+  meta: {
+    defaultPorts: [{ type: 'input' }, { type: 'output' }, { type: 'output' }],
+    size: { width: 340, height: 160 },
+  },
+  formMeta: {
+    render: () => (
+      <>
+        <McFormHeader />
+        <McFormContent>
+          <McFormItem label="意图列表（每行一个，命中后走对应分支）">
+            <Field name="intents">
+              {({ field: { value, onChange } }) => (
+                <Input.TextArea
+                  size="small"
+                  rows={3}
+                  value={(value as string) ?? ''}
+                  onChange={(e) => onChange(e.target.value)}
+                  placeholder={'查天气\n查订单\n闲聊'}
+                />
+              )}
+            </Field>
+          </McFormItem>
+        </McFormContent>
+      </>
+    ),
+    validate: titleValidate,
+  },
+};
+
+export const textNodeRegistry: FlowNodeRegistry = {
+  type: WorkflowNodeType.Text,
+  meta: {
+    defaultPorts: [{ type: 'input' }, { type: 'output' }],
+    size: { width: 340, height: 170 },
+  },
+  formMeta: {
+    render: () => (
+      <>
+        <McFormHeader />
+        <McFormContent>
+          <McFormItem label="模板（输入 {{ 引用上游变量）">
+            <VariableTextarea
+              name="template"
+              rows={3}
+              placeholder="{{city}} 的天气是 {{weather}}"
+            />
+          </McFormItem>
+        </McFormContent>
+      </>
+    ),
+    validate: titleValidate,
+  },
+};
+
+export const variableAssignNodeRegistry: FlowNodeRegistry = {
+  type: WorkflowNodeType.VariableAssign,
+  meta: {
+    defaultPorts: [{ type: 'input' }, { type: 'output' }],
+    size: { width: 340, height: 150 },
+  },
+  formMeta: {
+    render: () => (
+      <>
+        <McFormHeader />
+        <McFormContent>
+          <McFormItem label="变量名">
+            <TextField name="variable" placeholder="如 user_city" />
+          </McFormItem>
+          <McFormItem label="赋值（输入 {{ 引用上游变量）">
+            <VariableTextarea name="value" rows={2} placeholder="{{city}}" />
+          </McFormItem>
+        </McFormContent>
+      </>
+    ),
+    validate: titleValidate,
+  },
+};
+
+export const variableAggNodeRegistry: FlowNodeRegistry = {
+  type: WorkflowNodeType.VariableAgg,
+  meta: {
+    defaultPorts: [{ type: 'input' }, { type: 'output' }],
+    size: { width: 340, height: 150 },
+  },
+  formMeta: {
+    render: () => (
+      <>
+        <McFormHeader />
+        <McFormContent>
+          <McFormItem label="聚合策略">
+            <OptionsField
+              name="strategy"
+              options={[
+                { value: 'first', label: '取第一个非空' },
+                { value: 'concat', label: '拼接' },
+              ]}
+            />
+          </McFormItem>
+          <McFormItem label="来源变量（输入 {{ 引用，逗号分隔）">
+            <VariableTextarea
+              name="sources"
+              rows={2}
+              placeholder="{{answer}}, {{body}}"
+            />
+          </McFormItem>
+        </McFormContent>
+      </>
+    ),
+    validate: titleValidate,
+  },
+};
+
+export const httpNodeRegistry: FlowNodeRegistry = {
+  type: WorkflowNodeType.Http,
+  meta: {
+    defaultPorts: [{ type: 'input' }, { type: 'output' }],
+    size: { width: 380, height: 200 },
+  },
+  formMeta: {
+    render: () => (
+      <>
+        <McFormHeader />
+        <McFormContent>
+          <McFormItem label="方法">
+            <OptionsField
+              name="method"
+              options={[
+                { value: 'GET', label: 'GET' },
+                { value: 'POST', label: 'POST' },
+                { value: 'PUT', label: 'PUT' },
+                { value: 'DELETE', label: 'DELETE' },
+              ]}
+            />
+          </McFormItem>
+          <McFormItem label="URL（输入 {{ 引用上游变量）">
+            <VariableTextarea
+              name="url"
+              rows={2}
+              mono
+              placeholder="https://api.example.com/{{city}}"
+            />
+          </McFormItem>
+          <McFormItem label="请求体 JSON（POST/PUT，输入 {{ 引用）">
+            <VariableTextarea
+              name="body"
+              rows={3}
+              mono
+              placeholder='{"q": "{{city}}"}'
+            />
+          </McFormItem>
+        </McFormContent>
+      </>
+    ),
+    validate: titleValidate,
+  },
+};
+
+export const messageNodeRegistry: FlowNodeRegistry = {
+  type: WorkflowNodeType.Message,
+  meta: {
+    defaultPorts: [{ type: 'input' }, { type: 'output' }],
+    size: { width: 340, height: 150 },
+  },
+  formMeta: {
+    render: () => (
+      <>
+        <McFormHeader />
+        <McFormContent>
+          <McFormItem label="消息内容（输入 {{ 引用上游变量，发送给用户）">
+            <VariableTextarea
+              name="content"
+              rows={3}
+              placeholder="正在为您查询 {{city}} 的天气…"
+            />
+          </McFormItem>
+        </McFormContent>
+      </>
+    ),
+    validate: titleValidate,
+  },
+};
+
 export const nodeRegistries: FlowNodeRegistry[] = [
   startNodeRegistry,
   endNodeRegistry,
@@ -476,6 +666,12 @@ export const nodeRegistries: FlowNodeRegistry[] = [
   codeNodeRegistry,
   knowledgeNodeRegistry,
   databaseNodeRegistry,
+  intentNodeRegistry,
+  textNodeRegistry,
+  variableAssignNodeRegistry,
+  variableAggNodeRegistry,
+  httpNodeRegistry,
+  messageNodeRegistry,
 ];
 
 /** 未注册类型节点的兜底表单 */
