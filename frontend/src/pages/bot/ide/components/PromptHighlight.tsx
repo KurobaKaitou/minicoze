@@ -9,10 +9,7 @@ interface Props {
 }
 
 function escapeHtml(s: string) {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 /** 把 {{变量}} 着色的 HTML */
@@ -26,7 +23,12 @@ function highlight(s: string) {
 /**
  * Prompt 编辑器：textarea 叠加高亮层，{{变量}} 实时着色（原版 Lexical 的轻量替代）。
  */
-export function PromptHighlight({ value, onChange, rows = 14, placeholder }: Props) {
+export function PromptHighlight({
+  value,
+  onChange,
+  rows = 14,
+  placeholder,
+}: Props) {
   const taRef = useRef<{
     nativeElement: HTMLTextAreaElement | null;
     focus: () => void;

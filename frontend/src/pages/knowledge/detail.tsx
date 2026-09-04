@@ -303,6 +303,7 @@ function SearchDrawer({
   const { message } = App.useApp();
   const [query, setQuery] = useState('');
   const [topK, setTopK] = useState(5);
+  const [minScore, setMinScore] = useState(0);
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -317,6 +318,7 @@ function SearchDrawer({
         knowledge_id: knowledgeId,
         query,
         top_k: topK,
+        min_score: minScore / 100,
       });
       setHits(result);
     } catch (e) {
@@ -335,23 +337,40 @@ function SearchDrawer({
       onClose={onClose}
       destroyOnHidden
     >
-      <Flex gap={8} style={{ marginBottom: 16 }}>
+      <Flex gap={8} style={{ marginBottom: 10 }}>
         <Input
           placeholder="输入查询语句，如：如何添加模型"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onPressEnter={search}
         />
-        <InputNumber
-          min={1}
-          max={20}
-          value={topK}
-          onChange={(v) => setTopK(Number(v) || 5)}
-          style={{ width: 64 }}
-        />
         <Button type="primary" loading={loading} onClick={search}>
           检索
         </Button>
+      </Flex>
+      <Flex gap={16} style={{ marginBottom: 16 }}>
+        <span style={{ fontSize: 12, color: 'var(--mc-text-tertiary)' }}>
+          Top K：
+          <InputNumber
+            size="small"
+            min={1}
+            max={20}
+            value={topK}
+            onChange={(v) => setTopK(Number(v) || 5)}
+            style={{ width: 64, marginLeft: 4 }}
+          />
+        </span>
+        <span style={{ fontSize: 12, color: 'var(--mc-text-tertiary)' }}>
+          最小相关度 %：
+          <InputNumber
+            size="small"
+            min={0}
+            max={100}
+            value={minScore}
+            onChange={(v) => setMinScore(Number(v) || 0)}
+            style={{ width: 64, marginLeft: 4 }}
+          />
+        </span>
       </Flex>
 
       {hits === null ? (

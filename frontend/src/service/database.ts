@@ -19,6 +19,9 @@ export const databaseApi = {
   }) => post<DatabaseTable>('/database/create', payload),
   remove: (databaseId: number) =>
     post<null>('/database/delete', { database_id: databaseId }),
+  /** 一键生成 3 行模拟数据 */
+  mockRows: (databaseId: number) =>
+    post<DatabaseTable>('/database/mock-rows', { database_id: databaseId }),
 
   updateFields: (payload: {
     database_id: number;

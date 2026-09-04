@@ -13,6 +13,14 @@ export const pluginApi = {
     source: PluginSource;
     spec?: string;
   }) => post<Plugin>('/plugin/create', payload),
+  updateAuth: (payload: {
+    plugin_id: number;
+    type: 'none' | 'api_key';
+    api_key?: string;
+  }) => post<Plugin>('/plugin/auth/update', payload),
+  /** AI 生成插件：mock 按描述生成工具 schema */
+  aiGenerate: (payload: { space_id: number; description: string }) =>
+    post<Plugin>('/plugin/ai-generate', payload),
   remove: (pluginId: number) =>
     post<null>('/plugin/delete', { plugin_id: pluginId }),
 

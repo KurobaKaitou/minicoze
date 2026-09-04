@@ -47,6 +47,14 @@ export function DatabaseDetailPage() {
     queryClient.invalidateQueries({ queryKey: ['database'] });
     queryClient.invalidateQueries({ queryKey: ['databases'] });
   };
+  const mockMutation = useMutation({
+    mutationFn: databaseApi.mockRows,
+    onSuccess: () => {
+      invalidate();
+      message.success('已生成 3 行模拟数据');
+    },
+    onError: (e) => message.error(e.message),
+  });
 
   if (tableQuery.isLoading) {
     return (
@@ -131,6 +139,12 @@ export function DatabaseDetailPage() {
         extra={
           <>
             <Button onClick={() => setFieldsModal(true)}>管理字段</Button>
+            <Button
+              loading={mockMutation.isPending}
+              onClick={() => mockMutation.mutate(Number(databaseId))}
+            >
+              生成模拟数据
+            </Button>
             <Button
               type="primary"
               icon={<PlusOutlined />}

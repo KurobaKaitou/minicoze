@@ -6,6 +6,7 @@ import type {
   KnowledgeChunk,
   KnowledgeDoc,
   SearchHit,
+  SegmentConfig,
 } from '@/service/types';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -15,13 +16,29 @@ const now = Date.now();
 export const knowledgeDocs: KnowledgeDoc[] = [];
 export const knowledgeChunks: KnowledgeChunk[] = [];
 
-function chunkContent(content: string): string[] {
+function chunkContent(content: string, config?: SegmentConfig): string[] {
   const clean = content.replace(/\s+/g, ' ').trim();
   if (!clean) return [];
-  const size = 60;
+  const maxLen = Math.max(20, Math.min(500, config?.max_length ?? 60));
+  const delimiter = config?.delimiter ?? '';
+  const overlap = Math.max(0, Math.min(maxLen - 1, config?.overlap ?? 0));
   const chunks: string[] = [];
-  for (let i = 0; i < clean.length; i += size) {
-    chunks.push(clean.slice(i, i + size));
+  if (delimiter) {
+    // 自定义分隔符切分，超长段再按 max_length 滑窗
+    for (const seg of clean.split(delimiter)) {
+      if (!seg.trim()) continue;
+      if (seg.length <= maxLen) {
+        chunks.push(seg.trim());
+      } else {
+        for (let i = 0; i < seg.length; i += maxLen - overlap) {
+          chunks.push(seg.slice(i, i + maxLen).trim());
+        }
+      }
+    }
+    return chunks;
+  }
+  for (let i = 0; i < clean.length; i += maxLen - overlap) {
+    chunks.push(clean.slice(i, i + maxLen).trim());
   }
   return chunks;
 }
@@ -30,8 +47,10 @@ function addDoc(
   knowledgeId: number,
   name: string,
   content: string,
+  segmentConfig?: SegmentConfig,
 ): KnowledgeDoc {
-  const chunks = chunkContent(content);
+  const kb = db.knowledges.find((k) => k.knowledge_id === knowledgeId);
+  const chunks = chunkContent(content, segmentConfig ?? kb?.segment_config);
   const doc: KnowledgeDoc = {
     doc_id: Math.max(0, ...knowledgeDocs.map((d) => d.doc_id)) + 1,
     knowledge_id: knowledgeId,
@@ -72,6 +91,7 @@ db.knowledges.push(
     name: '产品手册',
     description: 'MiniCoze 产品使用手册',
     type: 'text',
+    segment_config: { delimiter: '', max_length: 60, overlap: 0 },
     doc_count: 0,
     chunk_count: 0,
     created_at: now - 5 * DAY,
@@ -83,6 +103,7 @@ db.knowledges.push(
     name: '常见问题库',
     description: '客服 FAQ 语料',
     type: 'text',
+    segment_config: { delimiter: '问：', max_length: 120, overlap: 10 },
     doc_count: 0,
     chunk_count: 0,
     created_at: now - 4 * DAY,
@@ -155,6 +176,7 @@ export const knowledgeHandlers = [
       name?: string;
       description?: string;
       type?: 'text' | 'table';
+      segment_config?: SegmentConfig;
     };
     const name = (body.name ?? '').trim();
     if (!name) return fail(40001, '知识库名称不能为空');
@@ -166,6 +188,11 @@ export const knowledgeHandlers = [
       name,
       description: body.description ?? '',
       type: body.type ?? 'text',
+      segment_config: body.segment_config ?? {
+        delimiter: '',
+        max_length: 60,
+        overlap: 0,
+      },
       doc_count: 0,
       chunk_count: 0,
       created_at: Date.now(),
@@ -214,11 +241,15 @@ export const knowledgeHandlers = [
     const kb = findKnowledge(Number(body.knowledge_id));
     if (!kb) return fail(40420, '知识库不存在');
     if (!body.content?.trim()) return fail(40001, '文档内容不能为空');
-    const doc = addDoc(
-      kb.knowledge_id,
-      body.name?.trim() || `文档 ${new Date().toLocaleDateString('zh-CN')}`,
-      body.content,
-    );
+    let name =
+      body.name?.trim() || `文档 ${new Date().toLocaleDateString('zh-CN')}`;
+    let content = body.content;
+    // 网页链接导入:mock 生成该 URL 的模拟内容
+    if (/^https?:\/\//.test(name)) {
+      content = `【网页导入】${name} 的正文内容(模拟抓取)。本页面介绍了产品功能、使用方法与常见问题,内容已自动分段并索引,用于验证链接导入流程。`;
+      name = new URL(name).hostname + '.html';
+    }
+    const doc = addDoc(kb.knowledge_id, name, content, kb.segment_config);
     refreshCounts();
     return ok(doc);
   }),
@@ -259,11 +290,13 @@ export const knowledgeHandlers = [
       knowledge_id?: number;
       query?: string;
       top_k?: number;
+      min_score?: number;
     };
     const kb = findKnowledge(Number(body.knowledge_id));
     if (!kb) return fail(40420, '知识库不存在');
     const query = body.query ?? '';
     const topK = Math.max(1, Math.min(20, Number(body.top_k) || 5));
+    const minScore = Math.max(0, Math.min(1, Number(body.min_score) || 0));
 
     const docs = knowledgeDocs.filter(
       (d) => d.knowledge_id === kb.knowledge_id,
@@ -283,6 +316,6 @@ export const knowledgeHandlers = [
       }
     }
     hits.sort((a, b) => b.score - a.score);
-    return ok(hits.slice(0, topK));
+    return ok(hits.filter((h) => h.score >= minScore).slice(0, topK));
   }),
 ];

@@ -29,6 +29,8 @@ db.plugins.push(
     tools: makeTools(1, [
       ['web_search', '搜索网页', 'query:string, count?:integer'],
     ]),
+    auth: { type: 'none' },
+    is_official: true,
     created_at: now - 6 * DAY,
     updated_at: now - 2 * DAY,
   },
@@ -42,6 +44,8 @@ db.plugins.push(
       ['get_weather', '查询实时天气', 'city:string'],
       ['get_forecast', '查询未来三天预报', 'city:string'],
     ]),
+    auth: { type: 'api_key', key_masked: 'ak-****demo' },
+    is_official: true,
     created_at: now - 6 * DAY,
     updated_at: now - 3 * DAY,
   },
@@ -54,6 +58,7 @@ db.plugins.push(
     tools: makeTools(3, [
       ['text2image', '文生图', 'prompt:string, size?:string'],
     ]),
+    auth: { type: 'none' },
     created_at: now - 4 * DAY,
     updated_at: now - 4 * DAY,
   },
@@ -64,6 +69,7 @@ db.plugins.push(
     description: '读取网页链接内容并转为文本',
     source: 'curl',
     tools: makeTools(4, [['read_url', '读取网页', 'url:string']]),
+    auth: { type: 'none' },
     created_at: now - 3 * DAY,
     updated_at: now - 1 * DAY,
   },
@@ -145,6 +151,7 @@ export const pluginHandlers = [
       description: body.description ?? '',
       source: body.source ?? 'manual',
       tools: makeTools(db.plugins.length + 1, parseSpec(body.spec ?? '')),
+      auth: { type: 'none' },
       created_at: Date.now(),
       updated_at: Date.now(),
     };
@@ -160,6 +167,50 @@ export const pluginHandlers = [
     if (idx < 0) return fail(40430, '插件不存在');
     db.plugins.splice(idx, 1);
     return ok(null);
+  }),
+
+  http.post('/api/plugin/auth/update', async ({ request }) => {
+    const body = (await request.json()) as {
+      plugin_id?: number;
+      type?: 'none' | 'api_key';
+      api_key?: string;
+    };
+    const plugin = findPlugin(Number(body.plugin_id));
+    if (!plugin) return fail(40430, '插件不存在');
+    plugin.auth = {
+      type: body.type ?? 'none',
+      key_masked: body.api_key
+        ? `${body.api_key.slice(0, 3)}****${body.api_key.slice(-3)}`
+        : plugin.auth.key_masked,
+    };
+    plugin.updated_at = Date.now();
+    return ok(plugin);
+  }),
+
+  http.post('/api/plugin/ai-generate', async ({ request }) => {
+    const body = (await request.json()) as {
+      space_id?: number;
+      description?: string;
+    };
+    const desc = (body.description ?? '').trim();
+    if (!desc) return fail(40001, '请描述插件功能');
+    // mock:按描述生成两个通用工具
+    const plugin: Plugin = {
+      plugin_id: Math.max(0, ...db.plugins.map((p) => p.plugin_id)) + 1,
+      space_id: body.space_id ?? 1,
+      name: `AI 生成 · ${desc.slice(0, 8)}`,
+      description: desc,
+      source: 'manual',
+      tools: makeTools(db.plugins.length + 1, [
+        ['query', `${desc.slice(0, 12)}查询`, 'params:object'],
+        ['execute', `${desc.slice(0, 12)}执行`, 'params:object'],
+      ]),
+      auth: { type: 'none' },
+      created_at: Date.now(),
+      updated_at: Date.now(),
+    };
+    db.plugins.push(plugin);
+    return ok(plugin);
   }),
 
   http.post('/api/plugin/tool/debug', async ({ request }) => {

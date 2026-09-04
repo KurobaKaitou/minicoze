@@ -12,6 +12,7 @@ import {
   Spin,
   Tag,
   Tooltip,
+  InputNumber,
 } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
@@ -162,6 +163,11 @@ export function KnowledgeTab() {
               name: values.name,
               description: values.description ?? '',
               type: values.type ?? 'text',
+              segment_config: {
+                delimiter: values.delimiter ?? '',
+                max_length: Number(values.max_length) || 60,
+                overlap: Number(values.overlap) || 0,
+              },
             })
           }
         >
@@ -183,6 +189,17 @@ export function KnowledgeTab() {
           <Form.Item name="description" label="描述">
             <Input.TextArea placeholder="一句话介绍用途（选填）" rows={2} />
           </Form.Item>
+          <div className="form-grid-2">
+            <Form.Item name="delimiter" label="分段分隔符（留空按长度）">
+              <Input placeholder="如 问：" />
+            </Form.Item>
+            <Form.Item name="max_length" label="最大分段长度" initialValue={60}>
+              <InputNumber min={20} max={500} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name="overlap" label="分段重叠" initialValue={0}>
+              <InputNumber min={0} max={100} style={{ width: '100%' }} />
+            </Form.Item>
+          </div>
           <Button
             type="primary"
             htmlType="submit"

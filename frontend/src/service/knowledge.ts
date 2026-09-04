@@ -4,6 +4,7 @@ import type {
   KnowledgeChunk,
   KnowledgeDoc,
   SearchHit,
+  SegmentConfig,
 } from './types';
 
 export const knowledgeApi = {
@@ -16,6 +17,7 @@ export const knowledgeApi = {
     name: string;
     description: string;
     type: 'text' | 'table';
+    segment_config: SegmentConfig;
   }) => post<Knowledge>('/knowledge/create', payload),
   remove: (knowledgeId: number) =>
     post<null>('/knowledge/delete', { knowledge_id: knowledgeId }),
@@ -40,6 +42,10 @@ export const knowledgeApi = {
     }),
 
   /** 检索测试（hit testing，对应后端 pgvector 召回） */
-  search: (payload: { knowledge_id: number; query: string; top_k: number }) =>
-    post<SearchHit[]>('/knowledge/search', payload),
+  search: (payload: {
+    knowledge_id: number;
+    query: string;
+    top_k: number;
+    min_score: number;
+  }) => post<SearchHit[]>('/knowledge/search', payload),
 };

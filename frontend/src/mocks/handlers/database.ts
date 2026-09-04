@@ -167,6 +167,28 @@ export const databaseHandlers = [
     return ok(table);
   }),
 
+  http.post('/api/database/mock-rows', async ({ request }) => {
+    const body = (await request.json()) as { database_id?: number };
+    const table = findTable(Number(body.database_id));
+    if (!table) return fail(40440, '数据表不存在');
+    const makers: Record<string, () => unknown> = {
+      string: () => `样例_${Math.random().toString(36).slice(2, 6)}`,
+      integer: () => Math.floor(Math.random() * 1000),
+      number: () => Math.round(Math.random() * 10000) / 100,
+      boolean: () => Math.random() > 0.5,
+      time: () => new Date().toISOString().slice(0, 10),
+    };
+    for (let i = 0; i < 3; i++) {
+      const row: Record<string, unknown> = {};
+      for (const f of table.fields) {
+        row[f.name] = makers[f.type]();
+      }
+      table.rows.push(row);
+    }
+    table.updated_at = Date.now();
+    return ok(table);
+  }),
+
   http.post('/api/database/row/insert', async ({ request }) => {
     const body = (await request.json()) as {
       database_id?: number;

@@ -31,13 +31,18 @@ export function PluginTab() {
   const { message } = App.useApp();
   const space = useSpaceStore((s) => s.currentSpace);
   const spaceId = space?.space_id ?? 1;
+  const [view, setView] = useState<'mine' | 'store'>('mine');
 
   const [createVisible, setCreateVisible] = useState(false);
+  const [aiVisible, setAiVisible] = useState(false);
   const [detail, setDetail] = useState<Plugin | null>(null);
   const { data: plugins = [], isLoading } = useQuery({
     queryKey: ['plugins', spaceId],
     queryFn: () => pluginApi.list(spaceId),
   });
+  const storePlugins = plugins.filter((p) => p.is_official);
+  const minePlugins = plugins.filter((p) => !p.is_official);
+  const list = view === 'mine' ? minePlugins : storePlugins;
 
   const createMutation = useMutation({
     mutationFn: pluginApi.create,
@@ -45,6 +50,28 @@ export function PluginTab() {
       queryClient.invalidateQueries({ queryKey: ['plugins'] });
       setCreateVisible(false);
       message.success(`插件已创建，解析出 ${p.tools.length} 个工具`);
+    },
+    onError: (e) => message.error(e.message),
+  });
+
+  const aiMutation = useMutation({
+    mutationFn: pluginApi.aiGenerate,
+    onSuccess: (p) => {
+      queryClient.invalidateQueries({ queryKey: ['plugins'] });
+      setAiVisible(false);
+      message.success(
+        `AI 已生成插件「${p.name}」，含 ${p.tools.length} 个工具`,
+      );
+    },
+    onError: (e) => message.error(e.message),
+  });
+
+  const addStoreMutation = useMutation({
+    mutationFn: pluginApi.create,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['plugins'] });
+      setView('mine');
+      message.success('已添加到我的插件');
     },
     onError: (e) => message.error(e.message),
   });
@@ -62,34 +89,59 @@ export function PluginTab() {
     <>
       <div className="page-header" style={{ marginBottom: 16 }}>
         <span className="page-subtitle" style={{ marginTop: 0 }}>
-          共 {plugins.length} 个插件
+          {view === 'mine'
+            ? `我的插件 ${minePlugins.length} 个`
+            : `插件商店 ${storePlugins.length} 个`}
         </span>
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={() => setCreateVisible(true)}
-        >
-          创建插件
-        </Button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Segmented
+            value={view}
+            onChange={(v) => setView(v as 'mine' | 'store')}
+            options={[
+              { value: 'mine', label: '我的插件' },
+              { value: 'store', label: '插件商店' },
+            ]}
+          />
+          {view === 'mine' && (
+            <>
+              <Button onClick={() => setAiVisible(true)}>AI 帮我生成</Button>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => setCreateVisible(true)}
+              >
+                创建插件
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       {isLoading ? (
         <div className="page-loading">
           <Spin size="large" />
         </div>
-      ) : plugins.length === 0 ? (
-        <EmptyState description="还没有插件，从 OpenAPI/cURL 导入或手动创建">
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => setCreateVisible(true)}
-          >
-            创建插件
-          </Button>
+      ) : list.length === 0 ? (
+        <EmptyState
+          description={
+            view === 'mine'
+              ? '还没有插件，从商店添加或自行创建'
+              : '商店暂无插件'
+          }
+        >
+          {view === 'mine' && (
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => setCreateVisible(true)}
+            >
+              创建插件
+            </Button>
+          )}
         </EmptyState>
       ) : (
         <div className="bot-grid">
-          {plugins.map((p) => (
+          {list.map((p) => (
             <div
               key={p.plugin_id}
               className="bot-card"
@@ -121,14 +173,33 @@ export function PluginTab() {
               >
                 <span>{p.tools.length} 个工具</span>
                 <div className="bot-card-actions">
-                  <Popconfirm
-                    title="删除插件"
-                    okText="删除"
-                    okButtonProps={{ danger: true }}
-                    onConfirm={() => deleteMutation.mutate(p.plugin_id)}
-                  >
-                    <Button type="text" danger icon={<DeleteOutlined />} />
-                  </Popconfirm>
+                  {view === 'store' ? (
+                    <Button
+                      size="small"
+                      type="primary"
+                      onClick={() =>
+                        addStoreMutation.mutate({
+                          space_id: spaceId,
+                          name: `${p.name}（副本）`,
+                          description: p.description,
+                          source: 'openapi',
+                          spec: `"${p.name}"`,
+                        })
+                      }
+                      loading={addStoreMutation.isPending}
+                    >
+                      添加
+                    </Button>
+                  ) : (
+                    <Popconfirm
+                      title="删除插件"
+                      okText="删除"
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => deleteMutation.mutate(p.plugin_id)}
+                    >
+                      <Button type="text" danger icon={<DeleteOutlined />} />
+                    </Popconfirm>
+                  )}
                 </div>
               </div>
             </div>
@@ -143,6 +214,40 @@ export function PluginTab() {
         onClose={() => setCreateVisible(false)}
         onSubmit={(values) => createMutation.mutate(values)}
       />
+
+      <Modal
+        title="AI 帮我生成插件"
+        open={aiVisible}
+        onCancel={() => setAiVisible(false)}
+        footer={null}
+        destroyOnHidden
+      >
+        <Form
+          layout="vertical"
+          onFinish={(v) =>
+            aiMutation.mutate({ space_id: spaceId, description: v.description })
+          }
+        >
+          <Form.Item
+            name="description"
+            label="描述你想要的插件功能"
+            rules={[{ required: true, message: '请输入描述' }]}
+          >
+            <Input.TextArea
+              rows={4}
+              placeholder="例如：查询股票行情，输入股票代码返回当前价格与涨跌幅"
+            />
+          </Form.Item>
+          <Button
+            type="primary"
+            htmlType="submit"
+            block
+            loading={aiMutation.isPending}
+          >
+            生成
+          </Button>
+        </Form>
+      </Modal>
 
       <PluginDetailDrawer plugin={detail} onClose={() => setDetail(null)} />
     </>
@@ -243,9 +348,11 @@ function CreatePluginModal({
             手动创建将生成一个空白工具，可在详情中查看。
           </Typography.Text>
         )}
-        <Button type="primary" htmlType="submit" block loading={creating}>
-          {source === 'manual' ? '创建' : '解析并创建'}
-        </Button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Button type="primary" htmlType="submit" block loading={creating}>
+            {source === 'manual' ? '创建' : '解析并创建'}
+          </Button>
+        </div>
       </Form>
     </Modal>
   );
@@ -259,6 +366,19 @@ function PluginDetailDrawer({
   onClose: () => void;
 }) {
   const { message } = App.useApp();
+  const queryClient = useQueryClient();
+  const [apiKey, setApiKey] = useState('');
+  const authMutation = useMutation({
+    mutationFn: pluginApi.updateAuth,
+    onSuccess: (p) => {
+      queryClient.invalidateQueries({ queryKey: ['plugins'] });
+      setApiKey('');
+      message.success(
+        `鉴权已更新（${p.auth.type === 'api_key' ? 'API Key' : '免鉴权'}）`,
+      );
+    },
+    onError: (e) => message.error(e.message),
+  });
   const [debugTool, setDebugTool] = useState<{
     id: number;
     name: string;
@@ -294,6 +414,62 @@ function PluginDetailDrawer({
       onClose={onClose}
       destroyOnHidden
     >
+      <div
+        style={{
+          border: '1px solid var(--mc-border)',
+          borderRadius: 4,
+          padding: 12,
+          marginBottom: 16,
+        }}
+      >
+        <div style={{ fontWeight: 600, marginBottom: 8 }}>
+          鉴权配置
+          <Tag style={{ marginLeft: 8 }}>
+            {plugin?.auth.type === 'api_key'
+              ? `API Key ${plugin.auth.key_masked ?? ''}`
+              : '免鉴权'}
+          </Tag>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Input.Password
+            size="small"
+            placeholder="输入 API Key"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+          />
+          <Button
+            size="small"
+            disabled={!apiKey.trim()}
+            loading={authMutation.isPending}
+            onClick={() =>
+              plugin &&
+              authMutation.mutate({
+                plugin_id: plugin.plugin_id,
+                type: 'api_key',
+                api_key: apiKey,
+              })
+            }
+          >
+            保存
+          </Button>
+          {plugin?.auth.type === 'api_key' && (
+            <Button
+              size="small"
+              disabled={authMutation.isPending}
+              onClick={() =>
+                plugin &&
+                authMutation.mutate({
+                  plugin_id: plugin.plugin_id,
+                  type: 'none',
+                })
+              }
+            >
+              清除
+            </Button>
+          )}
+        </div>
+      </div>
+
       {plugin?.tools.map((tool) => (
         <div key={tool.tool_id} className="tool-card">
           <div className="tool-card-head">

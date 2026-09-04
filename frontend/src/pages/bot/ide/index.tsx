@@ -78,9 +78,7 @@ export function AgentIdePage() {
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [publishModal, setPublishModal] = useState(false);
   const [historyVisible, setHistoryVisible] = useState(false);
-  const [historyRecords, setHistoryRecords] = useState<
-    BotPublishRecord[]
-  >([]);
+  const [historyRecords, setHistoryRecords] = useState<BotPublishRecord[]>([]);
 
   // 切换智能体时用后端数据重置本地草稿（渲染期重置模式，避免 effect 级联渲染）
   const [syncedBotId, setSyncedBotId] = useState<number | null>(null);
@@ -288,7 +286,12 @@ export function AgentIdePage() {
               ]}
             />
           </Form.Item>
-          <Button type="primary" htmlType="submit" block loading={publishMutation.isPending}>
+          <Button
+            type="primary"
+            htmlType="submit"
+            block
+            loading={publishMutation.isPending}
+          >
             确认发布
           </Button>
         </Form>
@@ -303,7 +306,10 @@ export function AgentIdePage() {
         destroyOnHidden
       >
         {historyRecords.length === 0 ? (
-          <Empty description="还没有发布记录" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+          <Empty
+            description="还没有发布记录"
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+          />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {historyRecords.map((r) => (
@@ -317,11 +323,15 @@ export function AgentIdePage() {
               >
                 <Flex justify="space-between">
                   <b>{r.version}</b>
-                  <span style={{ fontSize: 12, color: 'var(--mc-text-tertiary)' }}>
+                  <span
+                    style={{ fontSize: 12, color: 'var(--mc-text-tertiary)' }}
+                  >
                     {formatTime(r.published_at)}
                   </span>
                 </Flex>
-                <div style={{ fontSize: 12, color: 'var(--mc-text-secondary)' }}>
+                <div
+                  style={{ fontSize: 12, color: 'var(--mc-text-secondary)' }}
+                >
                   {r.operator} · {r.channels.join(' / ')}
                 </div>
               </div>

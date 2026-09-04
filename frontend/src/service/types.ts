@@ -195,12 +195,20 @@ export interface WorkflowRunNodeState {
 export type KnowledgeType = 'text' | 'table';
 export type DocStatus = 'queued' | 'indexing' | 'completed' | 'failed';
 
+/** 分段策略：自定义分隔符 / 最大分段长度 / 重叠 */
+export interface SegmentConfig {
+  delimiter: string;
+  max_length: number;
+  overlap: number;
+}
+
 export interface Knowledge {
   knowledge_id: number;
   space_id: number;
   name: string;
   description: string;
   type: KnowledgeType;
+  segment_config: SegmentConfig;
   doc_count: number;
   chunk_count: number;
   created_at: number;
@@ -244,6 +252,13 @@ export interface PluginTool {
   params: string;
 }
 
+/** 插件鉴权配置 */
+export interface PluginAuth {
+  type: 'none' | 'api_key';
+  /** 脱敏展示用 */
+  key_masked?: string;
+}
+
 export interface Plugin {
   plugin_id: number;
   space_id: number;
@@ -251,6 +266,9 @@ export interface Plugin {
   description: string;
   source: PluginSource;
   tools: PluginTool[];
+  auth: PluginAuth;
+  /** 官方商店插件标记 */
+  is_official?: boolean;
   created_at: number;
   updated_at: number;
 }
