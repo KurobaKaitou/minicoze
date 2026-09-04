@@ -10,6 +10,8 @@ export interface User {
   unique_name: string;
   email: string;
   icon_url?: string;
+  /** 学习版用 emoji 当头像 */
+  avatar_emoji?: string;
   locale: string;
 }
 
@@ -19,6 +21,13 @@ export interface Space {
   description: string;
   type: 'personal' | 'team';
   owner_user_id: number;
+}
+
+export interface SpaceMember {
+  user_id: number;
+  name: string;
+  role: 'owner' | 'admin' | 'member';
+  joined_at: number;
 }
 
 export type BotStatus = 'draft' | 'published';

@@ -17,4 +17,8 @@ export const authApi = {
   register: (payload: RegisterPayload) => post<User>('/auth/register', payload),
   logout: () => post<null>('/auth/logout'),
   me: () => get<User>('/user/me'),
+  update: (payload: { name?: string; avatar_emoji?: string }) =>
+    post<User>('/user/update', payload),
+  changePassword: (payload: { old_password: string; new_password: string }) =>
+    post<null>('/user/password', payload),
 };

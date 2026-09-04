@@ -176,6 +176,10 @@ body {
   white-space: nowrap;
 }
 
+.sider-space {
+  padding: 0 14px 8px;
+}
+
 .sider-search {
   padding: 0 14px 10px;
 }

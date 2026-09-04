@@ -18,6 +18,8 @@ const WorkflowEditorPage = lazy(() => import('@/pages/workflow/editor'));
 const KnowledgeDetailPage = lazy(() => import('@/pages/knowledge/detail'));
 const DatabaseDetailPage = lazy(() => import('@/pages/database/detail'));
 const DevelopPage = lazy(() => import('@/pages/develop'));
+const SpacePage = lazy(() => import('@/pages/space'));
+const SettingsPage = lazy(() => import('@/pages/settings'));
 const AppsPage = lazy(() => import('@/pages/apps'));
 const TemplatesPage = lazy(() => import('@/pages/templates'));
 
@@ -97,6 +99,8 @@ export default function App() {
                     element={<DatabaseDetailPage />}
                   />
                   <Route path="/develop" element={<DevelopPage />} />
+                  <Route path="/space" element={<SpacePage />} />
+                  <Route path="/settings" element={<SettingsPage />} />
                   <Route path="/apps" element={<AppsPage />} />
                   <Route path="/templates" element={<TemplatesPage />} />
                 </Route>

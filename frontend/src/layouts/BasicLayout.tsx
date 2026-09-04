@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Avatar, Dropdown, Empty, Input, Popover, Spin } from 'antd';
+import { Avatar, Dropdown, Empty, Input, Popover, Select, Spin } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   ApiOutlined,
@@ -14,20 +14,24 @@ import {
   ShopOutlined,
   SunOutlined,
 } from '@ant-design/icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { searchApi } from '@/service/develop';
 import { authApi } from '@/service/auth';
+import { spaceApi } from '@/service/space';
 import { useAuthStore } from '@/stores/auth';
+import { useSpaceStore } from '@/stores/space';
 import { useThemeStore } from '@/stores/theme';
+import { t } from '@/i18n';
 import type { SearchItem } from '@/service/develop';
+import { SettingOutlined, UserOutlined } from '@ant-design/icons';
 
 const NAV_ITEMS = [
-  { to: '/bot', label: '工作空间', icon: AppstoreOutlined },
-  { to: '/apps', label: '应用', icon: RocketOutlined },
-  { to: '/library', label: '资源库', icon: FolderOutlined },
-  { to: '/templates', label: '模板商店', icon: ShopOutlined },
-  { to: '/models', label: '模型服务', icon: ApiOutlined },
-  { to: '/develop', label: '开发', icon: CodeOutlined },
+  { to: '/bot', label: t('nav.workspace'), icon: AppstoreOutlined },
+  { to: '/apps', label: t('nav.apps'), icon: RocketOutlined },
+  { to: '/library', label: t('nav.library'), icon: FolderOutlined },
+  { to: '/templates', label: t('nav.templates'), icon: ShopOutlined },
+  { to: '/models', label: t('nav.models'), icon: ApiOutlined },
+  { to: '/develop', label: t('nav.develop'), icon: CodeOutlined },
 ];
 
 const TYPE_LABEL: Record<SearchItem['type'], string> = {
@@ -40,9 +44,31 @@ const TYPE_LABEL: Record<SearchItem['type'], string> = {
 
 export function BasicLayout() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
   const { mode, toggle } = useThemeStore();
+  const space = useSpaceStore((s) => s.currentSpace);
+  const setCurrentSpace = useSpaceStore((s) => s.setCurrentSpace);
+
+  // 空间列表(i18n 渲染时机也需要本组件响应语言变化,故在组件内再取一次导航文案)
+  const { data: spaces = [] } = useQuery({
+    queryKey: ['spaces'],
+    queryFn: spaceApi.list,
+  });
+  useEffect(() => {
+    if (spaces.length > 0 && !space) setCurrentSpace(spaces[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spaces]);
+
+  const navText = [
+    { to: '/bot', label: t('nav.workspace') },
+    { to: '/apps', label: t('nav.apps') },
+    { to: '/library', label: t('nav.library') },
+    { to: '/templates', label: t('nav.templates') },
+    { to: '/models', label: t('nav.models') },
+    { to: '/develop', label: t('nav.develop') },
+  ];
 
   const [keyword, setKeyword] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -65,6 +91,18 @@ export function BasicLayout() {
 
   const userMenu: MenuProps['items'] = useMemo(
     () => [
+      {
+        key: 'settings',
+        icon: <SettingOutlined />,
+        label: '个人设置',
+        onClick: () => navigate('/settings'),
+      },
+      {
+        key: 'space',
+        icon: <UserOutlined />,
+        label: '空间成员',
+        onClick: () => navigate('/space'),
+      },
       {
         key: 'theme',
         icon: mode === 'light' ? <MoonOutlined /> : <SunOutlined />,
@@ -104,6 +142,26 @@ export function BasicLayout() {
         <div className="sider-logo" onClick={() => navigate('/bot')}>
           <span className="sider-logo-icon">🤖</span>
           <span className="sider-logo-text">MiniCoze</span>
+        </div>
+
+        <div className="sider-space">
+          <Select
+            size="small"
+            style={{ width: '100%' }}
+            value={space?.space_id}
+            onChange={(v) => {
+              const next = spaces.find((sp) => sp.space_id === v);
+              if (next) {
+                setCurrentSpace(next);
+                // 切空间后各资源列表都要刷新
+                queryClient.invalidateQueries();
+              }
+            }}
+            options={spaces.map((sp) => ({
+              value: sp.space_id,
+              label: `${sp.type === 'personal' ? '🏠' : '👥'} ${sp.name}`,
+            }))}
+          />
         </div>
 
         <div className="sider-search">
@@ -159,18 +217,21 @@ export function BasicLayout() {
         </div>
 
         <nav className="sider-nav">
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                `sider-nav-item${isActive ? ' active' : ''}`
-              }
-            >
-              <Icon />
-              <span>{label}</span>
-            </NavLink>
-          ))}
+          {NAV_ITEMS.map(({ to, icon: Icon }, i) => {
+            const label = navText[i]?.label ?? '';
+            return (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) =>
+                  `sider-nav-item${isActive ? ' active' : ''}`
+                }
+              >
+                <Icon />
+                <span>{label}</span>
+              </NavLink>
+            );
+          })}
         </nav>
 
         <div className="sider-footer">
