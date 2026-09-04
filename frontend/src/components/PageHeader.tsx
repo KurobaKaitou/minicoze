@@ -17,9 +17,7 @@ export function PageHeader({ title, subtitle, extraTitle, extra }: Props) {
       <div>
         <h2 className="page-title">
           {title}
-          {extraTitle && (
-            <span className="page-title-count">{extraTitle}</span>
-          )}
+          {extraTitle && <span className="page-title-count">{extraTitle}</span>}
         </h2>
         {subtitle && <div className="page-subtitle">{subtitle}</div>}
       </div>

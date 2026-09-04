@@ -27,12 +27,17 @@ export interface FlowNodeRegistry {
 }
 
 const titleValidate = {
-  title: ({ value }: { value?: string }) =>
-    value ? undefined : '标题必填',
+  title: ({ value }: { value?: string }) => (value ? undefined : '标题必填'),
 };
 
 /** 节点内通用的小输入（Field 受控封装，降低样板） */
-function TextField({ name, placeholder }: { name: string; placeholder?: string }) {
+function TextField({
+  name,
+  placeholder,
+}: {
+  name: string;
+  placeholder?: string;
+}) {
   return (
     <Field name={name}>
       {({ field: { value, onChange } }) => (
@@ -229,7 +234,10 @@ export const endNodeRegistry: FlowNodeRegistry = {
         <McFormHeader />
         <McFormContent>
           <McFormItem label="输出变量">
-            <TextField name="outputs" placeholder="如 answer（P2 接变量面板）" />
+            <TextField
+              name="outputs"
+              placeholder="如 answer（P2 接变量面板）"
+            />
           </McFormItem>
           <NodeHint text="结束节点输出工作流最终结果" />
         </McFormContent>
@@ -256,7 +264,11 @@ export const llmNodeRegistry: FlowNodeRegistry = {
           <McFormHeader />
           <McFormContent>
             <McFormItem label="模型">
-              <OptionsField name="model_id" options={modelOptions} placeholder="选择模型" />
+              <OptionsField
+                name="model_id"
+                options={modelOptions}
+                placeholder="选择模型"
+              />
             </McFormItem>
             <McFormItem label="提示词（支持 {{变量}} 引用上游输出）">
               <Field name="prompt">
@@ -296,7 +308,11 @@ export const pluginNodeRegistry: FlowNodeRegistry = {
           <McFormHeader />
           <McFormContent>
             <McFormItem label="插件">
-              <OptionsField name="plugin_id" options={options} placeholder="选择插件" />
+              <OptionsField
+                name="plugin_id"
+                options={options}
+                placeholder="选择插件"
+              />
             </McFormItem>
             <McFormItem label="调用参数（JSON）">
               <Field name="params">
@@ -395,7 +411,11 @@ export const knowledgeNodeRegistry: FlowNodeRegistry = {
           <McFormHeader />
           <McFormContent>
             <McFormItem label="知识库">
-              <OptionsField name="knowledge_id" options={options} placeholder="选择知识库" />
+              <OptionsField
+                name="knowledge_id"
+                options={options}
+                placeholder="选择知识库"
+              />
             </McFormItem>
             <McFormItem label="召回数量 Top K">
               <NumberField name="top_k" min={1} max={20} step={1} />
@@ -422,7 +442,11 @@ export const databaseNodeRegistry: FlowNodeRegistry = {
           <McFormHeader />
           <McFormContent>
             <McFormItem label="数据表">
-              <OptionsField name="database_id" options={options} placeholder="选择数据表" />
+              <OptionsField
+                name="database_id"
+                options={options}
+                placeholder="选择数据表"
+              />
             </McFormItem>
             <McFormItem label="操作">
               <OptionsField

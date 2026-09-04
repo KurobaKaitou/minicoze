@@ -6,7 +6,10 @@ import type { Plugin, PluginTool } from '@/service/types';
 const DAY = 24 * 60 * 60 * 1000;
 const now = Date.now();
 
-function makeTools(pluginId: number, defs: [string, string, string][]): PluginTool[] {
+function makeTools(
+  pluginId: number,
+  defs: [string, string, string][],
+): PluginTool[] {
   return defs.map(([name, description, params], i) => ({
     tool_id: pluginId * 100 + i,
     plugin_id: pluginId,
@@ -48,7 +51,9 @@ db.plugins.push(
     name: '图片生成',
     description: '根据描述生成图片',
     source: 'manual',
-    tools: makeTools(3, [['text2image', '文生图', 'prompt:string, size?:string']]),
+    tools: makeTools(3, [
+      ['text2image', '文生图', 'prompt:string, size?:string'],
+    ]),
     created_at: now - 4 * DAY,
     updated_at: now - 4 * DAY,
   },
@@ -85,7 +90,11 @@ function parseSpec(spec: string): [string, string, string][] {
   }
   const curlMatch = spec.match(/curl\s+[^']*'([^']+)'/);
   if (curlMatch) {
-    toolDefs.push(['curl_request', `cURL 导入：${curlMatch[1].slice(0, 40)}`, 'params:object']);
+    toolDefs.push([
+      'curl_request',
+      `cURL 导入：${curlMatch[1].slice(0, 40)}`,
+      'params:object',
+    ]);
     return toolDefs;
   }
   const jsonMatch = spec.match(/"name"\s*:\s*"([^"]+)"/g) ?? [];
@@ -135,10 +144,7 @@ export const pluginHandlers = [
       name,
       description: body.description ?? '',
       source: body.source ?? 'manual',
-      tools: makeTools(
-        db.plugins.length + 1,
-        parseSpec(body.spec ?? ''),
-      ),
+      tools: makeTools(db.plugins.length + 1, parseSpec(body.spec ?? '')),
       created_at: Date.now(),
       updated_at: Date.now(),
     };

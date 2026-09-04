@@ -1,6 +1,15 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Form, Input, Modal, Popconfirm, Spin, Typography } from 'antd';
+import {
+  App,
+  Button,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Spin,
+  Typography,
+} from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
 import { promptApi } from '@/service/prompt';
@@ -63,14 +72,22 @@ export function PromptTab() {
         <span className="page-subtitle" style={{ marginTop: 0 }}>
           共 {prompts.length} 条提示词
         </span>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={() => setEditing('new')}
+        >
           创建提示词
         </Button>
       </div>
 
       {prompts.length === 0 ? (
         <EmptyState description="还没有提示词，沉淀常用 Prompt 供智能体引用">
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setEditing('new')}
+          >
             创建提示词
           </Button>
         </EmptyState>
@@ -81,7 +98,10 @@ export function PromptTab() {
               <div className="bot-card-top">
                 <div
                   className="bot-card-emoji"
-                  style={{ background: 'linear-gradient(135deg, #9f7aea 0%, #6b46c1 100%)' }}
+                  style={{
+                    background:
+                      'linear-gradient(135deg, #9f7aea 0%, #6b46c1 100%)',
+                  }}
                 >
                   ✨
                 </div>
@@ -89,7 +109,9 @@ export function PromptTab() {
                   <div className="bot-card-name">
                     <span className="bot-card-name-text">{p.name}</span>
                   </div>
-                  <div className="bot-card-time">更新于 {formatTime(p.updated_at)}</div>
+                  <div className="bot-card-time">
+                    更新于 {formatTime(p.updated_at)}
+                  </div>
                 </div>
               </div>
               <div className="bot-card-desc">{p.description || p.content}</div>
@@ -128,18 +150,29 @@ export function PromptTab() {
           requiredMark={false}
           initialValues={
             editing && editing !== 'new'
-              ? { name: editing.name, description: editing.description, content: editing.content }
+              ? {
+                  name: editing.name,
+                  description: editing.description,
+                  content: editing.content,
+                }
               : undefined
           }
           onFinish={(values) => {
             if (editing === 'new') {
               createMutation.mutate({ space_id: spaceId, ...values });
             } else if (editing) {
-              updateMutation.mutate({ prompt_id: editing.prompt_id, ...values });
+              updateMutation.mutate({
+                prompt_id: editing.prompt_id,
+                ...values,
+              });
             }
           }}
         >
-          <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]}>
+          <Form.Item
+            name="name"
+            label="名称"
+            rules={[{ required: true, message: '请输入名称' }]}
+          >
             <Input placeholder="如：客服助手" />
           </Form.Item>
           <Form.Item name="description" label="描述">
@@ -150,7 +183,10 @@ export function PromptTab() {
             label="内容"
             rules={[{ required: true, message: '请输入提示词内容' }]}
           >
-            <Input.TextArea rows={8} placeholder="你是……（支持 Markdown 与 {{变量}}）" />
+            <Input.TextArea
+              rows={8}
+              placeholder="你是……（支持 Markdown 与 {{变量}}）"
+            />
           </Form.Item>
           <Button
             type="primary"
@@ -161,7 +197,10 @@ export function PromptTab() {
             保存
           </Button>
         </Form>
-        <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: 10, marginBottom: 0 }}>
+        <Typography.Paragraph
+          type="secondary"
+          style={{ fontSize: 12, marginTop: 10, marginBottom: 0 }}
+        >
           提示词可在智能体编排页「人设与回复逻辑」中一键引用。
         </Typography.Paragraph>
       </Modal>

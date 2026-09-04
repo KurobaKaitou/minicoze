@@ -48,10 +48,13 @@ export function useEditorProps(
         enable: true,
         enableChangeNode: true,
       },
-      onContentChange: debounce((ctx: { document: { disposed: boolean; toJSON: () => unknown } }) => {
-        if (ctx.document.disposed) return;
-        onSave(ctx.document.toJSON() as WorkflowGraphJSON);
-      }, 600),
+      onContentChange: debounce(
+        (ctx: { document: { disposed: boolean; toJSON: () => unknown } }) => {
+          if (ctx.document.disposed) return;
+          onSave(ctx.document.toJSON() as WorkflowGraphJSON);
+        },
+        600,
+      ),
       onAllLayersRendered(ctx) {
         ctx.tools.fitView(false);
       },

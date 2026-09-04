@@ -1,7 +1,17 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Form, Input, Modal, Popconfirm, Spin, Tag, Tooltip } from 'antd';
+import {
+  App,
+  Button,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Spin,
+  Tag,
+  Tooltip,
+} from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
 import { workflowApi } from '@/service/workflow';
@@ -66,14 +76,22 @@ export function WorkflowList() {
         <span className="page-subtitle" style={{ marginTop: 0 }}>
           共 {workflows.length} 个工作流
         </span>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateVisible(true)}>
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={() => setCreateVisible(true)}
+        >
           创建工作流
         </Button>
       </div>
 
       {workflows.length === 0 ? (
         <EmptyState description="还没有工作流，创建第一个开始流程编排">
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateVisible(true)}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setCreateVisible(true)}
+          >
             创建工作流
           </Button>
         </EmptyState>
@@ -155,7 +173,9 @@ function WorkflowCard({
       <div className="bot-card-top">
         <div
           className="bot-card-emoji"
-          style={{ background: 'linear-gradient(135deg, #6a8dff 0%, #5147e5 100%)' }}
+          style={{
+            background: 'linear-gradient(135deg, #6a8dff 0%, #5147e5 100%)',
+          }}
         >
           🧩
         </div>
@@ -166,7 +186,9 @@ function WorkflowCard({
               {wf.status === 'published' ? '已发布' : '草稿'}
             </Tag>
           </div>
-          <div className="bot-card-time">更新于 {formatTime(wf.updated_at)}</div>
+          <div className="bot-card-time">
+            更新于 {formatTime(wf.updated_at)}
+          </div>
         </div>
       </div>
 

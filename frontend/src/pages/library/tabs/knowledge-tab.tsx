@@ -1,13 +1,23 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Form, Input, Modal, Popconfirm, Select, Spin, Tag, Tooltip } from 'antd';
+import {
+  App,
+  Button,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Spin,
+  Tag,
+  Tooltip,
+} from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
 import { knowledgeApi } from '@/service/knowledge';
 import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
-
 
 export function KnowledgeTab() {
   const navigate = useNavigate();
@@ -56,25 +66,40 @@ export function KnowledgeTab() {
         <span className="page-subtitle" style={{ marginTop: 0 }}>
           共 {knowledges.length} 个知识库
         </span>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateVisible(true)}>
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={() => setCreateVisible(true)}
+        >
           创建知识库
         </Button>
       </div>
 
       {knowledges.length === 0 ? (
         <EmptyState description="还没有知识库，创建后上传文档即可为智能体提供 RAG 能力">
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateVisible(true)}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setCreateVisible(true)}
+          >
             创建知识库
           </Button>
         </EmptyState>
       ) : (
         <div className="bot-grid">
           {knowledges.map((kb) => (
-            <div key={kb.knowledge_id} className="bot-card" onClick={() => navigate(`/knowledge/${kb.knowledge_id}`)}>
+            <div
+              key={kb.knowledge_id}
+              className="bot-card"
+              onClick={() => navigate(`/knowledge/${kb.knowledge_id}`)}
+            >
               <div className="bot-card-top">
                 <div
                   className="bot-card-emoji"
-                  style={{ background: 'linear-gradient(135deg, #805ad5 0%, #553c9a 100%)' }}
+                  style={{
+                    background:
+                      'linear-gradient(135deg, #805ad5 0%, #553c9a 100%)',
+                  }}
                 >
                   📚
                 </div>
@@ -83,11 +108,18 @@ export function KnowledgeTab() {
                     <span className="bot-card-name-text">{kb.name}</span>
                     <Tag>{kb.type === 'text' ? '文本' : '表格'}</Tag>
                   </div>
-                  <div className="bot-card-time">更新于 {formatTime(kb.updated_at)}</div>
+                  <div className="bot-card-time">
+                    更新于 {formatTime(kb.updated_at)}
+                  </div>
                 </div>
               </div>
-              <div className="bot-card-desc">{kb.description || '暂无描述'}</div>
-              <div className="bot-card-foot" onClick={(e) => e.stopPropagation()}>
+              <div className="bot-card-desc">
+                {kb.description || '暂无描述'}
+              </div>
+              <div
+                className="bot-card-foot"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <span>
                   {kb.doc_count} 文档 · {kb.chunk_count} 分段
                 </span>
@@ -134,7 +166,11 @@ export function KnowledgeTab() {
             })
           }
         >
-          <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]}>
+          <Form.Item
+            name="name"
+            label="名称"
+            rules={[{ required: true, message: '请输入名称' }]}
+          >
             <Input placeholder="如：产品手册" />
           </Form.Item>
           <Form.Item name="type" label="类型" initialValue="text">
@@ -148,7 +184,12 @@ export function KnowledgeTab() {
           <Form.Item name="description" label="描述">
             <Input.TextArea placeholder="一句话介绍用途（选填）" rows={2} />
           </Form.Item>
-          <Button type="primary" htmlType="submit" block loading={createMutation.isPending}>
+          <Button
+            type="primary"
+            htmlType="submit"
+            block
+            loading={createMutation.isPending}
+          >
             创建
           </Button>
         </Form>

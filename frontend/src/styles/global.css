@@ -15,7 +15,8 @@
   --mc-fill-quaternary: rgb(0 0 0 / 4%);
   --mc-fill-tertiary: rgb(0 0 0 / 6%);
   --mc-fill-secondary: rgb(0 0 0 / 9%);
-  --mc-shadow: 0 6px 16px rgb(20 20 40 / 8%), 0 3px 6px -4px rgb(20 20 40 / 12%);
+  --mc-shadow:
+    0 6px 16px rgb(20 20 40 / 8%), 0 3px 6px -4px rgb(20 20 40 / 12%);
 }
 
 html[data-theme='dark'] {
@@ -172,6 +173,61 @@ body {
 .sider-user-name {
   font-size: 13px;
   color: var(--mc-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sider-search {
+  padding: 0 14px 10px;
+}
+
+.search-popover {
+  width: 300px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.search-loading {
+  display: flex;
+  justify-content: center;
+  padding: 20px 0;
+}
+
+.search-result-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.search-result-item:hover {
+  background: var(--mc-primary-bg);
+}
+
+.search-result-type {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--mc-primary);
+  background: var(--mc-primary-bg);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.search-result-body {
+  min-width: 0;
+}
+
+.search-result-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.search-result-desc {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -17,6 +17,9 @@ const LibraryPage = lazy(() => import('@/pages/library'));
 const WorkflowEditorPage = lazy(() => import('@/pages/workflow/editor'));
 const KnowledgeDetailPage = lazy(() => import('@/pages/knowledge/detail'));
 const DatabaseDetailPage = lazy(() => import('@/pages/database/detail'));
+const DevelopPage = lazy(() => import('@/pages/develop'));
+const AppsPage = lazy(() => import('@/pages/apps'));
+const TemplatesPage = lazy(() => import('@/pages/templates'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -81,9 +84,21 @@ export default function App() {
                   <Route path="/bot/:botId" element={<AgentIdePage />} />
                   <Route path="/models" element={<ModelPage />} />
                   <Route path="/library" element={<LibraryPage />} />
-                  <Route path="/workflow/:workflowId" element={<WorkflowEditorPage />} />
-                  <Route path="/knowledge/:knowledgeId" element={<KnowledgeDetailPage />} />
-                  <Route path="/database/:databaseId" element={<DatabaseDetailPage />} />
+                  <Route
+                    path="/workflow/:workflowId"
+                    element={<WorkflowEditorPage />}
+                  />
+                  <Route
+                    path="/knowledge/:knowledgeId"
+                    element={<KnowledgeDetailPage />}
+                  />
+                  <Route
+                    path="/database/:databaseId"
+                    element={<DatabaseDetailPage />}
+                  />
+                  <Route path="/develop" element={<DevelopPage />} />
+                  <Route path="/apps" element={<AppsPage />} />
+                  <Route path="/templates" element={<TemplatesPage />} />
                 </Route>
                 <Route path="*" element={<Navigate to="/bot" replace />} />
               </Routes>

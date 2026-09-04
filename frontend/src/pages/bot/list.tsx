@@ -1,7 +1,17 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Form, Input, Modal, Popconfirm, Spin, Tag, Tooltip } from 'antd';
+import {
+  App,
+  Button,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Spin,
+  Tag,
+  Tooltip,
+} from 'antd';
 import {
   DeleteOutlined,
   EditOutlined,
@@ -204,7 +214,10 @@ function BotCard({
   return (
     <div className="bot-card" onClick={onOpen}>
       <div className="bot-card-top">
-        <div className="bot-card-emoji" style={{ background: avatarGradient(bot.bot_id) }}>
+        <div
+          className="bot-card-emoji"
+          style={{ background: avatarGradient(bot.bot_id) }}
+        >
           {bot.emoji}
         </div>
         <div className="bot-card-head">
@@ -214,7 +227,9 @@ function BotCard({
               {bot.status === 'published' ? '已发布' : '草稿'}
             </Tag>
           </div>
-          <div className="bot-card-time">更新于 {formatTime(bot.updated_at)}</div>
+          <div className="bot-card-time">
+            更新于 {formatTime(bot.updated_at)}
+          </div>
         </div>
       </div>
 

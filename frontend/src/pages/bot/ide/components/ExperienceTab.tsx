@@ -83,7 +83,6 @@ export function ExperienceTab({ config, onChange }: Props) {
           </div>
         )}
       </section>
-
     </>
   );
 }

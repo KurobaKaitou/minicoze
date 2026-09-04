@@ -12,7 +12,6 @@ import {
   Select,
   Spin,
   Tag,
-  Tooltip,
 } from 'antd';
 import {
   ArrowLeftOutlined,
@@ -178,7 +177,6 @@ export function AgentIdePage() {
             <span>{label}</span>
           </div>
         ))}
-
       </div>
 
       {/* 中间编排面板 */}

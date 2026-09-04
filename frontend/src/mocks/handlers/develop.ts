@@ -1,7 +1,8 @@
 import { http } from 'msw';
 import { db } from '../data';
 import { fail, ok } from '../helpers';
-import type { App, BotTemplate, PatToken, SearchItem } from '@/service/types';
+import type { App, PatToken } from '@/service/types';
+import type { SearchItem } from '@/service/develop';
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = Date.now();

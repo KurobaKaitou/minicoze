@@ -15,8 +15,7 @@ export function MemoryTab({ config, onChange }: Props) {
   const variables = config.variables ?? [];
   const commands = config.shortcut_commands ?? [];
 
-  const setVariables = (list: BotVariable[]) =>
-    onChange({ variables: list });
+  const setVariables = (list: BotVariable[]) => onChange({ variables: list });
 
   const setCommands = (list: ShortcutCommand[]) =>
     onChange({ shortcut_commands: list });
@@ -84,7 +83,8 @@ export function MemoryTab({ config, onChange }: Props) {
           )}
         </div>
         <p className="section-desc">
-          在 Prompt 中以 <code>{'{{变量名}}'}</code> 引用；运行时按会话维度读写。
+          在 Prompt 中以 <code>{'{{变量名}}'}</code>{' '}
+          引用；运行时按会话维度读写。
         </p>
         {variables.length === 0 ? (
           <Typography.Text type="secondary" style={{ fontSize: 13 }}>
@@ -93,7 +93,10 @@ export function MemoryTab({ config, onChange }: Props) {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {variables.map((v, i) => (
-              <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <div
+                key={i}
+                style={{ display: 'flex', gap: 6, alignItems: 'center' }}
+              >
                 <Input
                   size="small"
                   style={{ width: 120 }}
@@ -131,7 +134,9 @@ export function MemoryTab({ config, onChange }: Props) {
                   type="text"
                   danger
                   icon={<CloseOutlined />}
-                  onClick={() => setVariables(variables.filter((_, idx) => idx !== i))}
+                  onClick={() =>
+                    setVariables(variables.filter((_, idx) => idx !== i))
+                  }
                 />
               </div>
             ))}

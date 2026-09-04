@@ -18,9 +18,7 @@ const weatherGraph: WorkflowGraphJSON = {
       position: { x: 100, y: 200 },
       data: {
         title: '开始',
-        inputs: [
-          { name: 'city', required: true },
-        ],
+        inputs: [{ name: 'city', required: true }],
       },
     },
     {

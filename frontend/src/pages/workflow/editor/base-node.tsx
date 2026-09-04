@@ -12,11 +12,7 @@ export function BaseNode({ node: _node }: { node: WorkflowNodeEntity }) {
   const nodeRender = useNodeRender();
   const form = nodeRender.form;
 
-  return (
-    <NodeWrapper nodeRender={nodeRender}>
-      {form?.render()}
-    </NodeWrapper>
-  );
+  return <NodeWrapper nodeRender={nodeRender}>{form?.render()}</NodeWrapper>;
 }
 
 interface NodeWrapperProps {

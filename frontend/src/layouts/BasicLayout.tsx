@@ -1,29 +1,58 @@
+import { useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Avatar, Dropdown } from 'antd';
+import { Avatar, Dropdown, Empty, Input, Popover, Spin } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   ApiOutlined,
   AppstoreOutlined,
+  CodeOutlined,
   FolderOutlined,
   LogoutOutlined,
   MoonOutlined,
+  RocketOutlined,
+  SearchOutlined,
+  ShopOutlined,
   SunOutlined,
 } from '@ant-design/icons';
+import { useQuery } from '@tanstack/react-query';
+import { searchApi } from '@/service/develop';
 import { authApi } from '@/service/auth';
 import { useAuthStore } from '@/stores/auth';
 import { useThemeStore } from '@/stores/theme';
+import type { SearchItem } from '@/service/develop';
 
 const NAV_ITEMS = [
   { to: '/bot', label: '工作空间', icon: AppstoreOutlined },
+  { to: '/apps', label: '应用', icon: RocketOutlined },
   { to: '/library', label: '资源库', icon: FolderOutlined },
+  { to: '/templates', label: '模板商店', icon: ShopOutlined },
   { to: '/models', label: '模型服务', icon: ApiOutlined },
+  { to: '/develop', label: '开发', icon: CodeOutlined },
 ];
+
+const TYPE_LABEL: Record<SearchItem['type'], string> = {
+  bot: '智能体',
+  workflow: '工作流',
+  knowledge: '知识库',
+  plugin: '插件',
+  prompt: '提示词',
+};
 
 export function BasicLayout() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
   const { mode, toggle } = useThemeStore();
+
+  const [keyword, setKeyword] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+
+  const { data: results = [], isFetching } = useQuery({
+    queryKey: ['global-search', keyword],
+    queryFn: () => searchApi.global(keyword),
+    enabled: searchOpen && keyword.trim().length > 0,
+  });
 
   const handleLogout = async () => {
     try {
@@ -34,21 +63,40 @@ export function BasicLayout() {
     }
   };
 
-  const userMenu: MenuProps['items'] = [
-    {
-      key: 'theme',
-      icon: mode === 'light' ? <MoonOutlined /> : <SunOutlined />,
-      label: mode === 'light' ? '切换暗色模式' : '切换亮色模式',
-      onClick: toggle,
-    },
-    { type: 'divider' },
-    {
-      key: 'logout',
-      icon: <LogoutOutlined />,
-      label: '退出登录',
-      onClick: handleLogout,
-    },
-  ];
+  const userMenu: MenuProps['items'] = useMemo(
+    () => [
+      {
+        key: 'theme',
+        icon: mode === 'light' ? <MoonOutlined /> : <SunOutlined />,
+        label: mode === 'light' ? '切换暗色模式' : '切换亮色模式',
+        onClick: toggle,
+      },
+      { type: 'divider' },
+      {
+        key: 'logout',
+        icon: <LogoutOutlined />,
+        label: '退出登录',
+        onClick: handleLogout,
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mode],
+  );
+
+  const onSearchChange = (value: string) => {
+    setKeyword(value);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(
+      () => setSearchOpen(value.trim().length > 0),
+      300,
+    );
+  };
+
+  const go = (path: string) => {
+    setSearchOpen(false);
+    setKeyword('');
+    navigate(path);
+  };
 
   return (
     <div className="app-shell">
@@ -56,6 +104,58 @@ export function BasicLayout() {
         <div className="sider-logo" onClick={() => navigate('/bot')}>
           <span className="sider-logo-icon">🤖</span>
           <span className="sider-logo-text">MiniCoze</span>
+        </div>
+
+        <div className="sider-search">
+          <Popover
+            open={
+              searchOpen &&
+              (results.length > 0 || isFetching || keyword.trim().length > 0)
+            }
+            placement="bottomLeft"
+            content={
+              <div className="search-popover">
+                {isFetching ? (
+                  <div className="search-loading">
+                    <Spin size="small" />
+                  </div>
+                ) : results.length === 0 ? (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description="没有匹配结果"
+                    style={{ margin: '12px 0' }}
+                  />
+                ) : (
+                  results.map((r) => (
+                    <div
+                      key={`${r.type}-${r.id}`}
+                      className="search-result-item"
+                      onClick={() => go(r.path)}
+                    >
+                      <span className="search-result-type">
+                        {TYPE_LABEL[r.type]}
+                      </span>
+                      <div className="search-result-body">
+                        <div className="search-result-name">{r.name}</div>
+                        <div className="search-result-desc">
+                          {r.description}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            }
+          >
+            <Input
+              prefix={<SearchOutlined />}
+              placeholder="全局搜索"
+              allowClear
+              size="small"
+              value={keyword}
+              onChange={(e) => onSearchChange(e.target.value)}
+            />
+          </Popover>
         </div>
 
         <nav className="sider-nav">

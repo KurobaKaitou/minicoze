@@ -17,7 +17,11 @@ import {
   Tag,
 } from 'antd';
 import type { TableProps } from 'antd';
-import { ArrowLeftOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import {
+  ArrowLeftOutlined,
+  DeleteOutlined,
+  PlusOutlined,
+} from '@ant-design/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { databaseApi } from '@/service/database';
 import type { DatabaseTable } from '@/service/types';
@@ -35,7 +39,9 @@ export function DatabaseDetailPage() {
   });
 
   const [fieldsModal, setFieldsModal] = useState(false);
-  const [rowModal, setRowModal] = useState<'insert' | { index: number } | null>(null);
+  const [rowModal, setRowModal] = useState<'insert' | { index: number } | null>(
+    null,
+  );
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['database'] });
@@ -78,7 +84,11 @@ export function DatabaseDetailPage() {
       width: 130,
       render: (_, _r, index) => (
         <>
-          <Button size="small" type="text" onClick={() => setRowModal({ index })}>
+          <Button
+            size="small"
+            type="text"
+            onClick={() => setRowModal({ index })}
+          >
             编辑
           </Button>
           <Popconfirm
@@ -107,7 +117,11 @@ export function DatabaseDetailPage() {
       <PageHeader
         title={
           <>
-            <Link to="/library" className="wf-header-back" style={{ marginRight: 10 }}>
+            <Link
+              to="/library"
+              className="wf-header-back"
+              style={{ marginRight: 10 }}
+            >
               <ArrowLeftOutlined />
             </Link>
             {table.name}
@@ -117,7 +131,11 @@ export function DatabaseDetailPage() {
         extra={
           <>
             <Button onClick={() => setFieldsModal(true)}>管理字段</Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setRowModal('insert')}>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => setRowModal('insert')}
+            >
               添加记录
             </Button>
           </>
@@ -148,7 +166,13 @@ export function DatabaseDetailPage() {
       <RowModal
         open={rowModal !== null}
         table={table}
-        editingRow={rowModal === 'insert' ? null : rowModal && typeof rowModal === 'object' ? rowModal.index : null}
+        editingRow={
+          rowModal === 'insert'
+            ? null
+            : rowModal && typeof rowModal === 'object'
+              ? rowModal.index
+              : null
+        }
         onClose={() => setRowModal(null)}
         onSaved={(action) => {
           setRowModal(null);
@@ -194,13 +218,22 @@ function FieldsModal({
         form={form}
         layout="vertical"
         initialValues={{ fields: table.fields }}
-        onFinish={(values) => mutation.mutate({ database_id: table.database_id, fields: values.fields })}
+        onFinish={(values) =>
+          mutation.mutate({
+            database_id: table.database_id,
+            fields: values.fields,
+          })
+        }
       >
         <Form.List name="fields">
           {(fields, { add, remove }) => (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {fields.map((field) => (
-                <div key={field.key} className="mc-kv-row" style={{ alignItems: 'flex-end' }}>
+                <div
+                  key={field.key}
+                  className="mc-kv-row"
+                  style={{ alignItems: 'flex-end' }}
+                >
                   <Form.Item
                     name={[field.name, 'name']}
                     rules={[{ required: true, message: '必填' }]}
@@ -223,7 +256,10 @@ function FieldsModal({
                       ]}
                     />
                   </Form.Item>
-                  <Form.Item name={[field.name, 'description']} style={{ flex: 1.4, marginBottom: 0 }}>
+                  <Form.Item
+                    name={[field.name, 'description']}
+                    style={{ flex: 1.4, marginBottom: 0 }}
+                  >
                     <Input size="small" placeholder="描述" />
                   </Form.Item>
                   <Form.Item
@@ -243,13 +279,25 @@ function FieldsModal({
                   />
                 </div>
               ))}
-              <Button size="small" type="dashed" block icon={<PlusOutlined />} onClick={() => add()}>
+              <Button
+                size="small"
+                type="dashed"
+                block
+                icon={<PlusOutlined />}
+                onClick={() => add()}
+              >
                 添加字段
               </Button>
             </div>
           )}
         </Form.List>
-        <Button type="primary" htmlType="submit" block style={{ marginTop: 16 }} loading={mutation.isPending}>
+        <Button
+          type="primary"
+          htmlType="submit"
+          block
+          style={{ marginTop: 16 }}
+          loading={mutation.isPending}
+        >
           保存字段
         </Button>
       </Form>
@@ -339,7 +387,9 @@ function RowModal({
                 )}
               </Flex>
             }
-            rules={f.required ? [{ required: true, message: `${f.name} 必填` }] : []}
+            rules={
+              f.required ? [{ required: true, message: `${f.name} 必填` }] : []
+            }
             valuePropName={f.type === 'boolean' ? 'checked' : 'value'}
           >
             {f.type === 'boolean' ? (
@@ -347,7 +397,9 @@ function RowModal({
             ) : f.type === 'integer' || f.type === 'number' ? (
               <Input type="number" />
             ) : (
-              <Input placeholder={f.type === 'time' ? '如 2026-09-03' : undefined} />
+              <Input
+                placeholder={f.type === 'time' ? '如 2026-09-03' : undefined}
+              />
             )}
           </Form.Item>
         ))}

@@ -104,7 +104,9 @@
   display: flex;
   flex-direction: column;
   cursor: grab;
-  transition: box-shadow 0.15s, border-color 0.15s;
+  transition:
+    box-shadow 0.15s,
+    border-color 0.15s;
 }
 
 .mc-node:hover {
@@ -113,7 +115,9 @@
 
 .mc-node.selected {
   border-color: var(--mc-primary);
-  box-shadow: 0 0 0 2px var(--mc-primary-bg), 0 4px 12px rgb(81 71 229 / 18%);
+  box-shadow:
+    0 0 0 2px var(--mc-primary-bg),
+    0 4px 12px rgb(81 71 229 / 18%);
 }
 
 .mc-form-header {

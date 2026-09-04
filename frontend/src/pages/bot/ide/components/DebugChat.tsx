@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { App, Button, Input, Tag, Tooltip } from 'antd';
-import { CheckCircleOutlined, ClearOutlined, SendOutlined } from '@ant-design/icons';
+import {
+  CheckCircleOutlined,
+  ClearOutlined,
+  SendOutlined,
+} from '@ant-design/icons';
 import { SSE_EVENTS, streamChat, appendDelta } from '@/service/chat';
 import { genId } from '@/utils/format';
 import type { BotConfig, ChatMessage } from '@/service/types';
@@ -142,7 +146,9 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
   const showVerbose = verboseSteps.length > 0;
 
   // 输入 / 唤起快捷指令
-  const commands = (config.shortcut_commands ?? []).filter((c) => c.name.trim());
+  const commands = (config.shortcut_commands ?? []).filter((c) =>
+    c.name.trim(),
+  );
   const showCommandMenu = input.startsWith('/') && commands.length > 0;
   const commandKeyword = input.slice(1).toLowerCase();
   const filteredCommands = commands.filter((c) =>
@@ -213,13 +219,18 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
                     {verboseSteps.map((s) => (
                       <div key={s.nodeId} className="verbose-step">
                         {s.status === 'succeeded' ? (
-                          <CheckCircleOutlined style={{ color: 'var(--mc-primary)' }} />
+                          <CheckCircleOutlined
+                            style={{ color: 'var(--mc-primary)' }}
+                          />
                         ) : (
                           <span className="verbose-step-dot" />
                         )}
                         <span>{s.title}</span>
                         {s.status === 'running' && (
-                          <Tag color="processing" style={{ marginLeft: 'auto' }}>
+                          <Tag
+                            color="processing"
+                            style={{ marginLeft: 'auto' }}
+                          >
                             执行中
                           </Tag>
                         )}

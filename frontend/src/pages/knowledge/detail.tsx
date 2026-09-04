@@ -111,7 +111,12 @@ export function KnowledgeDetailPage() {
         <Tag color={DOC_STATUS[s]?.color}>{DOC_STATUS[s]?.label ?? s}</Tag>
       ),
     },
-    { title: '上传时间', dataIndex: 'created_at', width: 140, render: formatTime },
+    {
+      title: '上传时间',
+      dataIndex: 'created_at',
+      width: 140,
+      render: formatTime,
+    },
     {
       title: '操作',
       width: 90,
@@ -134,17 +139,28 @@ export function KnowledgeDetailPage() {
       <PageHeader
         title={
           <>
-            <Link to="/library" className="wf-header-back" style={{ marginRight: 10 }}>
+            <Link
+              to="/library"
+              className="wf-header-back"
+              style={{ marginRight: 10 }}
+            >
               <ArrowLeftOutlined />
             </Link>
             {kb.name}
           </>
         }
-        extraTitle={<Tag style={{ marginLeft: 8 }}>{kb.type === 'text' ? '文本' : '表格'}</Tag>}
+        extraTitle={
+          <Tag style={{ marginLeft: 8 }}>
+            {kb.type === 'text' ? '文本' : '表格'}
+          </Tag>
+        }
         subtitle={`${kb.description || '暂无描述'} · ${kb.doc_count} 文档 · ${kb.chunk_count} 分段`}
         extra={
           <>
-            <Button icon={<SearchOutlined />} onClick={() => setSearchOpen(true)}>
+            <Button
+              icon={<SearchOutlined />}
+              onClick={() => setSearchOpen(true)}
+            >
               检索测试
             </Button>
             <Button
@@ -167,7 +183,9 @@ export function KnowledgeDetailPage() {
           expandable={{
             expandedRowRender: (doc) => <ChunkList docId={doc.doc_id} />,
           }}
-          locale={{ emptyText: <Empty description="还没有文档，点击右上角上传" /> }}
+          locale={{
+            emptyText: <Empty description="还没有文档，点击右上角上传" />,
+          }}
         />
       </div>
 
@@ -178,7 +196,10 @@ export function KnowledgeDetailPage() {
         footer={null}
         destroyOnHidden
       >
-        <Form layout="vertical" onFinish={(values) => uploadMutation.mutate(values)}>
+        <Form
+          layout="vertical"
+          onFinish={(values) => uploadMutation.mutate(values)}
+        >
           <Form.Item name="name" label="文档名">
             <Input placeholder="如：产品手册 v2.pdf" />
           </Form.Item>
@@ -187,15 +208,27 @@ export function KnowledgeDetailPage() {
             label="文本内容"
             rules={[{ required: true, message: '请输入文档内容' }]}
           >
-            <Input.TextArea rows={8} placeholder="粘贴文档全文，系统将自动分段并索引（模拟 pgvector 流程）" />
+            <Input.TextArea
+              rows={8}
+              placeholder="粘贴文档全文，系统将自动分段并索引（模拟 pgvector 流程）"
+            />
           </Form.Item>
-          <Button type="primary" htmlType="submit" block loading={uploadMutation.isPending}>
+          <Button
+            type="primary"
+            htmlType="submit"
+            block
+            loading={uploadMutation.isPending}
+          >
             上传并索引
           </Button>
         </Form>
       </Modal>
 
-      <SearchDrawer knowledgeId={kb.knowledge_id} open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <SearchDrawer
+        knowledgeId={kb.knowledge_id}
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+      />
     </div>
   );
 }
@@ -221,7 +254,14 @@ function ChunkList({ docId }: { docId: number }) {
   if (isLoading) return <Spin />;
 
   return (
-    <div style={{ padding: '4px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div
+      style={{
+        padding: '4px 0',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+      }}
+    >
       {chunks.map((c: KnowledgeChunk) => (
         <Flex key={c.chunk_id} align="flex-start" gap={12}>
           <Typography.Paragraph
@@ -235,7 +275,12 @@ function ChunkList({ docId }: { docId: number }) {
           <Button
             size="small"
             type="text"
-            onClick={() => toggleMutation.mutate({ chunkId: c.chunk_id, enabled: !c.enabled })}
+            onClick={() =>
+              toggleMutation.mutate({
+                chunkId: c.chunk_id,
+                enabled: !c.enabled,
+              })
+            }
           >
             {c.enabled ? '禁用' : '启用'}
           </Button>
@@ -268,7 +313,11 @@ function SearchDrawer({
     }
     setLoading(true);
     try {
-      const result = await knowledgeApi.search({ knowledge_id: knowledgeId, query, top_k: topK });
+      const result = await knowledgeApi.search({
+        knowledge_id: knowledgeId,
+        query,
+        top_k: topK,
+      });
       setHits(result);
     } catch (e) {
       message.error(e instanceof Error ? e.message : '检索失败');
@@ -278,7 +327,14 @@ function SearchDrawer({
   };
 
   return (
-    <Drawer title="检索测试" placement="right" width={480} open={open} onClose={onClose} destroyOnHidden>
+    <Drawer
+      title="检索测试"
+      placement="right"
+      width={480}
+      open={open}
+      onClose={onClose}
+      destroyOnHidden
+    >
       <Flex gap={8} style={{ marginBottom: 16 }}>
         <Input
           placeholder="输入查询语句，如：如何添加模型"
@@ -286,23 +342,37 @@ function SearchDrawer({
           onChange={(e) => setQuery(e.target.value)}
           onPressEnter={search}
         />
-        <InputNumber min={1} max={20} value={topK} onChange={(v) => setTopK(Number(v) || 5)} style={{ width: 64 }} />
+        <InputNumber
+          min={1}
+          max={20}
+          value={topK}
+          onChange={(v) => setTopK(Number(v) || 5)}
+          style={{ width: 64 }}
+        />
         <Button type="primary" loading={loading} onClick={search}>
           检索
         </Button>
       </Flex>
 
       {hits === null ? (
-        <Empty description="输入查询并检索，验证召回效果" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+        <Empty
+          description="输入查询并检索，验证召回效果"
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+        />
       ) : hits.length === 0 ? (
-        <Empty description="没有命中任何分段" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+        <Empty
+          description="没有命中任何分段"
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+        />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {hits.map((hit) => (
             <div key={hit.chunk_id} className="hit-card">
               <Flex justify="space-between" style={{ marginBottom: 6 }}>
                 <Tag>{hit.doc_name}</Tag>
-                <Tag color="processing">相关度 {(hit.score * 100).toFixed(0)}%</Tag>
+                <Tag color="processing">
+                  相关度 {(hit.score * 100).toFixed(0)}%
+                </Tag>
               </Flex>
               <Typography.Paragraph style={{ margin: 0, fontSize: 13 }}>
                 {hit.content}

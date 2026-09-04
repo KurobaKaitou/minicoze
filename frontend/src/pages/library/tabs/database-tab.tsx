@@ -1,13 +1,24 @@
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Checkbox, Form, Input, Modal, Popconfirm, Select, Spin, Tag, Tooltip } from 'antd';
+import {
+  App,
+  Button,
+  Checkbox,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Spin,
+  Tag,
+  Tooltip,
+} from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
 import { databaseApi } from '@/service/database';
 import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
-
 
 export function DatabaseTab() {
   const navigate = useNavigate();
@@ -56,25 +67,40 @@ export function DatabaseTab() {
         <span className="page-subtitle" style={{ marginTop: 0 }}>
           共 {tables.length} 张数据表
         </span>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateVisible(true)}>
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={() => setCreateVisible(true)}
+        >
           创建数据表
         </Button>
       </div>
 
       {tables.length === 0 ? (
         <EmptyState description="还没有数据表，创建后智能体即可查询结构化数据">
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateVisible(true)}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setCreateVisible(true)}
+          >
             创建数据表
           </Button>
         </EmptyState>
       ) : (
         <div className="bot-grid">
           {tables.map((t) => (
-            <div key={t.database_id} className="bot-card" onClick={() => navigate(`/database/${t.database_id}`)}>
+            <div
+              key={t.database_id}
+              className="bot-card"
+              onClick={() => navigate(`/database/${t.database_id}`)}
+            >
               <div className="bot-card-top">
                 <div
                   className="bot-card-emoji"
-                  style={{ background: 'linear-gradient(135deg, #3182ce 0%, #2b6cb0 100%)' }}
+                  style={{
+                    background:
+                      'linear-gradient(135deg, #3182ce 0%, #2b6cb0 100%)',
+                  }}
                 >
                   🗄️
                 </div>
@@ -83,11 +109,16 @@ export function DatabaseTab() {
                     <span className="bot-card-name-text">{t.name}</span>
                     <Tag>{t.fields.length} 字段</Tag>
                   </div>
-                  <div className="bot-card-time">更新于 {formatTime(t.updated_at)}</div>
+                  <div className="bot-card-time">
+                    更新于 {formatTime(t.updated_at)}
+                  </div>
                 </div>
               </div>
               <div className="bot-card-desc">{t.description || '暂无描述'}</div>
-              <div className="bot-card-foot" onClick={(e) => e.stopPropagation()}>
+              <div
+                className="bot-card-foot"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <span>{t.rows.length} 行记录</span>
                 <div className="bot-card-actions">
                   <Tooltip title="管理">
@@ -132,10 +163,16 @@ export function DatabaseTab() {
             })
           }
           initialValues={{
-            fields: [{ name: '', type: 'string', description: '', required: true }],
+            fields: [
+              { name: '', type: 'string', description: '', required: true },
+            ],
           }}
         >
-          <Form.Item name="name" label="表名" rules={[{ required: true, message: '请输入表名' }]}>
+          <Form.Item
+            name="name"
+            label="表名"
+            rules={[{ required: true, message: '请输入表名' }]}
+          >
             <Input placeholder="如：客户信息表" />
           </Form.Item>
           <Form.Item name="description" label="描述">
@@ -144,9 +181,15 @@ export function DatabaseTab() {
           <Form.Item label="字段定义" required>
             <Form.List name="fields">
               {(fields, { add, remove }) => (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div
+                  style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                >
                   {fields.map((field) => (
-                    <div key={field.key} className="mc-kv-row" style={{ alignItems: 'flex-end' }}>
+                    <div
+                      key={field.key}
+                      className="mc-kv-row"
+                      style={{ alignItems: 'flex-end' }}
+                    >
                       <Form.Item
                         name={[field.name, 'name']}
                         rules={[{ required: true, message: '必填' }]}
@@ -182,7 +225,11 @@ export function DatabaseTab() {
                         initialValue={false}
                         style={{ marginBottom: 0 }}
                       >
-                        <Checkbox style={{ fontSize: 12, whiteSpace: 'nowrap' }}>必填</Checkbox>
+                        <Checkbox
+                          style={{ fontSize: 12, whiteSpace: 'nowrap' }}
+                        >
+                          必填
+                        </Checkbox>
                       </Form.Item>
                       <Button
                         size="small"
@@ -194,14 +241,25 @@ export function DatabaseTab() {
                       />
                     </div>
                   ))}
-                  <Button size="small" type="dashed" block icon={<PlusOutlined />} onClick={() => add()}>
+                  <Button
+                    size="small"
+                    type="dashed"
+                    block
+                    icon={<PlusOutlined />}
+                    onClick={() => add()}
+                  >
                     添加字段
                   </Button>
                 </div>
               )}
             </Form.List>
           </Form.Item>
-          <Button type="primary" htmlType="submit" block loading={createMutation.isPending}>
+          <Button
+            type="primary"
+            htmlType="submit"
+            block
+            loading={createMutation.isPending}
+          >
             创建
           </Button>
         </Form>

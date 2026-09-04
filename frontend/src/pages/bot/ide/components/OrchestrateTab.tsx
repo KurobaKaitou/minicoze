@@ -67,7 +67,13 @@ export function OrchestrateTab({ config, onChange }: Props) {
                         onClick: () =>
                           onChange({ prompt: `${config.prompt}${p.content}` }),
                       }))
-                    : [{ key: 'empty', label: '暂无提示词，去资源库创建', disabled: true }],
+                    : [
+                        {
+                          key: 'empty',
+                          label: '暂无提示词，去资源库创建',
+                          disabled: true,
+                        },
+                      ],
               }}
             >
               <Button size="small" type="text" icon={<CopyOutlined />}>

@@ -15,5 +15,6 @@ export const promptApi = {
     description?: string;
     content?: string;
   }) => post<Prompt>('/prompt/update', payload),
-  remove: (promptId: number) => post<null>('/prompt/delete', { prompt_id: promptId }),
+  remove: (promptId: number) =>
+    post<null>('/prompt/delete', { prompt_id: promptId }),
 };

@@ -298,5 +298,5 @@ export interface BotTemplate {
   emoji: string;
   category: string;
   /** 模板预设的智能体配置 */
-  config: Partial<import('./types').BotConfig>;
+  config: Partial<BotConfig>;
 }

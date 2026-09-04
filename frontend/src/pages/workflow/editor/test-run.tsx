@@ -61,8 +61,7 @@ function TestRunContent() {
 
   const startNode = snapshot.nodes.find((n) => n.type === 'start');
   const inputDefs = useMemo(
-    () =>
-      ((startNode?.data?.inputs ?? []) as InputDef[]).filter((i) => i.name),
+    () => ((startNode?.data?.inputs ?? []) as InputDef[]).filter((i) => i.name),
     [startNode],
   );
 

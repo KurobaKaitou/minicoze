@@ -26,7 +26,11 @@ function chunkContent(content: string): string[] {
   return chunks;
 }
 
-function addDoc(knowledgeId: number, name: string, content: string): KnowledgeDoc {
+function addDoc(
+  knowledgeId: number,
+  name: string,
+  content: string,
+): KnowledgeDoc {
   const chunks = chunkContent(content);
   const doc: KnowledgeDoc = {
     doc_id: Math.max(0, ...knowledgeDocs.map((d) => d.doc_id)) + 1,
@@ -156,7 +160,8 @@ export const knowledgeHandlers = [
     if (!name) return fail(40001, '知识库名称不能为空');
 
     const kb: Knowledge = {
-      knowledge_id: Math.max(0, ...db.knowledges.map((k) => k.knowledge_id)) + 1,
+      knowledge_id:
+        Math.max(0, ...db.knowledges.map((k) => k.knowledge_id)) + 1,
       space_id: body.space_id ?? 1,
       name,
       description: body.description ?? '',
@@ -183,9 +188,7 @@ export const knowledgeHandlers = [
       const ci = knowledgeChunks.findIndex((c) => c.doc_id === d.doc_id);
       while (ci >= 0) {
         knowledgeChunks.splice(ci, 1);
-        const next = knowledgeChunks.findIndex(
-          (c) => c.doc_id === d.doc_id,
-        );
+        const next = knowledgeChunks.findIndex((c) => c.doc_id === d.doc_id);
         if (next < 0) break;
       }
     }
@@ -262,7 +265,9 @@ export const knowledgeHandlers = [
     const query = body.query ?? '';
     const topK = Math.max(1, Math.min(20, Number(body.top_k) || 5));
 
-    const docs = knowledgeDocs.filter((d) => d.knowledge_id === kb.knowledge_id);
+    const docs = knowledgeDocs.filter(
+      (d) => d.knowledge_id === kb.knowledge_id,
+    );
     const hits: SearchHit[] = [];
     for (const doc of docs) {
       const chunks = knowledgeChunks.filter(

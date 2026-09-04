@@ -3,7 +3,8 @@ import type { Plugin, PluginSource } from './types';
 
 export const pluginApi = {
   list: (spaceId: number) => get<Plugin[]>(`/plugin/list?space_id=${spaceId}`),
-  detail: (pluginId: number) => get<Plugin>(`/plugin/detail?plugin_id=${pluginId}`),
+  detail: (pluginId: number) =>
+    get<Plugin>(`/plugin/detail?plugin_id=${pluginId}`),
   /** 从 OpenAPI/JSON/cURL 导入或手动创建（mock 解析 spec 生成工具） */
   create: (payload: {
     space_id: number;
@@ -12,7 +13,8 @@ export const pluginApi = {
     source: PluginSource;
     spec?: string;
   }) => post<Plugin>('/plugin/create', payload),
-  remove: (pluginId: number) => post<null>('/plugin/delete', { plugin_id: pluginId }),
+  remove: (pluginId: number) =>
+    post<null>('/plugin/delete', { plugin_id: pluginId }),
 
   /** 工具在线调试（mock 返回固定成功样例） */
   debugTool: (payload: { plugin_id: number; tool_id: number; input: string }) =>

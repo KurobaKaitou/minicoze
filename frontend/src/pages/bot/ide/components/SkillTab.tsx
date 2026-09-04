@@ -173,16 +173,36 @@ export function SkillTab({ config, onChange }: Props) {
 /** 把四个域的真实数据映射为技能选择器的统一资源结构 */
 function mapResources(
   plugins:
-    | { plugin_id: number; name: string; description: string; tools: unknown[] }[]
+    | {
+        plugin_id: number;
+        name: string;
+        description: string;
+        tools: unknown[];
+      }[]
     | undefined,
   workflows:
-    | { workflow_id: number; name: string; description: string; status: string }[]
+    | {
+        workflow_id: number;
+        name: string;
+        description: string;
+        status: string;
+      }[]
     | undefined,
   knowledges:
-    | { knowledge_id: number; name: string; description: string; doc_count: number }[]
+    | {
+        knowledge_id: number;
+        name: string;
+        description: string;
+        doc_count: number;
+      }[]
     | undefined,
   databases:
-    | { database_id: number; name: string; description: string; fields: unknown[] }[]
+    | {
+        database_id: number;
+        name: string;
+        description: string;
+        fields: unknown[];
+      }[]
     | undefined,
 ): Record<SectionKey, SkillResource[]> {
   return {

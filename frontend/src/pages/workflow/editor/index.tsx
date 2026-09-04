@@ -34,8 +34,12 @@ export function WorkflowEditorPage() {
     retry: false,
   });
 
-  const [initialData, setInitialData] = useState<WorkflowGraphJSON | null>(null);
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [initialData, setInitialData] = useState<WorkflowGraphJSON | null>(
+    null,
+  );
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>(
+    'idle',
+  );
   const [testRunOpen, setTestRunOpen] = useState(false);
 
   // 切换工作流时同步文档数据（渲染期重置模式）
@@ -95,7 +99,11 @@ export function WorkflowEditorPage() {
 
   const wf = wfQuery.data;
   const saveText =
-    saveState === 'saving' ? '保存中…' : saveState === 'saved' ? '已自动保存' : '';
+    saveState === 'saving'
+      ? '保存中…'
+      : saveState === 'saved'
+        ? '已自动保存'
+        : '';
 
   return (
     <div className="wf-shell">
@@ -113,7 +121,10 @@ export function WorkflowEditorPage() {
           {saveText}
         </Typography.Text>
         <Flex gap={8} style={{ marginLeft: 'auto' }} align="center">
-          <Button icon={<CaretRightOutlined />} onClick={() => setTestRunOpen(true)}>
+          <Button
+            icon={<CaretRightOutlined />}
+            onClick={() => setTestRunOpen(true)}
+          >
             试运行
           </Button>
           <Button
@@ -130,7 +141,10 @@ export function WorkflowEditorPage() {
         <div className="wf-body">
           <NodePalette />
           <EditorRenderer className="wf-canvas" />
-          <TestRunDrawer open={testRunOpen} onClose={() => setTestRunOpen(false)} />
+          <TestRunDrawer
+            open={testRunOpen}
+            onClose={() => setTestRunOpen(false)}
+          />
         </div>
       </FreeLayoutEditorProvider>
     </div>
@@ -163,7 +177,10 @@ function NodePalette() {
         return (
           <Tooltip key={type} title={meta.description} placement="right">
             <div className="wf-palette-item" onClick={() => addNode(type)}>
-              <span className="wf-palette-icon" style={{ background: meta.color }}>
+              <span
+                className="wf-palette-icon"
+                style={{ background: meta.color }}
+              >
                 {meta.icon}
               </span>
               <span>{meta.title}</span>

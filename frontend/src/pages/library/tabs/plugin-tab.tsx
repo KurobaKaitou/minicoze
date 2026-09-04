@@ -64,7 +64,11 @@ export function PluginTab() {
         <span className="page-subtitle" style={{ marginTop: 0 }}>
           共 {plugins.length} 个插件
         </span>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateVisible(true)}>
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={() => setCreateVisible(true)}
+        >
           创建插件
         </Button>
       </div>
@@ -75,18 +79,29 @@ export function PluginTab() {
         </div>
       ) : plugins.length === 0 ? (
         <EmptyState description="还没有插件，从 OpenAPI/cURL 导入或手动创建">
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateVisible(true)}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setCreateVisible(true)}
+          >
             创建插件
           </Button>
         </EmptyState>
       ) : (
         <div className="bot-grid">
           {plugins.map((p) => (
-            <div key={p.plugin_id} className="bot-card" onClick={() => setDetail(p)}>
+            <div
+              key={p.plugin_id}
+              className="bot-card"
+              onClick={() => setDetail(p)}
+            >
               <div className="bot-card-top">
                 <div
                   className="bot-card-emoji"
-                  style={{ background: 'linear-gradient(135deg, #ed8936 0%, #c05621 100%)' }}
+                  style={{
+                    background:
+                      'linear-gradient(135deg, #ed8936 0%, #c05621 100%)',
+                  }}
                 >
                   🔌
                 </div>
@@ -95,11 +110,16 @@ export function PluginTab() {
                     <span className="bot-card-name-text">{p.name}</span>
                     <Tag>{SOURCE_LABEL[p.source]}</Tag>
                   </div>
-                  <div className="bot-card-time">更新于 {formatTime(p.updated_at)}</div>
+                  <div className="bot-card-time">
+                    更新于 {formatTime(p.updated_at)}
+                  </div>
                 </div>
               </div>
               <div className="bot-card-desc">{p.description || '暂无描述'}</div>
-              <div className="bot-card-foot" onClick={(e) => e.stopPropagation()}>
+              <div
+                className="bot-card-foot"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <span>{p.tools.length} 个工具</span>
                 <div className="bot-card-actions">
                   <Popconfirm
@@ -189,7 +209,11 @@ function CreatePluginModal({
             ]}
           />
         </Form.Item>
-        <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]}>
+        <Form.Item
+          name="name"
+          label="名称"
+          rules={[{ required: true, message: '请输入名称' }]}
+        >
           <Input placeholder="如：股票查询" />
         </Form.Item>
         <Form.Item name="description" label="描述">
@@ -198,7 +222,11 @@ function CreatePluginModal({
         {source !== 'manual' ? (
           <Form.Item
             name="spec"
-            label={source === 'openapi' ? 'OpenAPI / JSON Schema（粘贴 JSON）' : 'cURL 命令'}
+            label={
+              source === 'openapi'
+                ? 'OpenAPI / JSON Schema（粘贴 JSON）'
+                : 'cURL 命令'
+            }
             rules={[{ required: true, message: '请粘贴导入内容' }]}
           >
             <Input.TextArea
@@ -232,7 +260,10 @@ function PluginDetailDrawer({
   onClose: () => void;
 }) {
   const { message } = App.useApp();
-  const [debugTool, setDebugTool] = useState<{ id: number; name: string } | null>(null);
+  const [debugTool, setDebugTool] = useState<{
+    id: number;
+    name: string;
+  } | null>(null);
   const [debugInput, setDebugInput] = useState('{}');
   const [debugResult, setDebugResult] = useState<string | null>(null);
   const [debugging, setDebugging] = useState(false);

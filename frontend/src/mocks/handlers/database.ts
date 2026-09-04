@@ -14,14 +14,44 @@ db.databases.push(
     description: '客户基础信息，支持智能体查询',
     fields: [
       { name: 'name', type: 'string', description: '客户姓名', required: true },
-      { name: 'phone', type: 'string', description: '联系电话', required: false },
-      { name: 'vip', type: 'boolean', description: '是否 VIP', required: false },
-      { name: 'created_at', type: 'time', description: '创建时间', required: false },
+      {
+        name: 'phone',
+        type: 'string',
+        description: '联系电话',
+        required: false,
+      },
+      {
+        name: 'vip',
+        type: 'boolean',
+        description: '是否 VIP',
+        required: false,
+      },
+      {
+        name: 'created_at',
+        type: 'time',
+        description: '创建时间',
+        required: false,
+      },
     ],
     rows: [
-      { name: '张三', phone: '13800000001', vip: true, created_at: '2026-08-01' },
-      { name: '李四', phone: '13800000002', vip: false, created_at: '2026-08-12' },
-      { name: '王五', phone: '13800000003', vip: true, created_at: '2026-08-20' },
+      {
+        name: '张三',
+        phone: '13800000001',
+        vip: true,
+        created_at: '2026-08-01',
+      },
+      {
+        name: '李四',
+        phone: '13800000002',
+        vip: false,
+        created_at: '2026-08-12',
+      },
+      {
+        name: '王五',
+        phone: '13800000003',
+        vip: true,
+        created_at: '2026-08-20',
+      },
     ],
     created_at: now - 5 * DAY,
     updated_at: now - 1 * DAY,
@@ -32,7 +62,12 @@ db.databases.push(
     name: '订单记录表',
     description: '订单流水数据',
     fields: [
-      { name: 'order_no', type: 'string', description: '订单号', required: true },
+      {
+        name: 'order_no',
+        type: 'string',
+        description: '订单号',
+        required: true,
+      },
       { name: 'amount', type: 'number', description: '金额', required: true },
       { name: 'status', type: 'string', description: '状态', required: false },
     ],
@@ -141,10 +176,16 @@ export const databaseHandlers = [
     if (!table) return fail(40440, '数据表不存在');
     const row = body.row ?? {};
     for (const field of table.fields) {
-      if (field.required && (row[field.name] === undefined || row[field.name] === null)) {
+      if (
+        field.required &&
+        (row[field.name] === undefined || row[field.name] === null)
+      ) {
         return fail(40001, `必填字段 ${field.name} 缺失`);
       }
-      if (row[field.name] !== undefined && !checkType(row[field.name], field.type)) {
+      if (
+        row[field.name] !== undefined &&
+        !checkType(row[field.name], field.type)
+      ) {
         return fail(40001, `字段 ${field.name} 类型应为 ${field.type}`);
       }
     }
