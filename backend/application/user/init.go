@@ -9,8 +9,8 @@ import (
 	"gorm.io/gorm"
 )
 
-func InitService(ctx context.Context, db *gorm.DB, generator idgen.IDGenerator) *UserApplicationService {
-	return &UserApplicationService{
+func InitService(ctx context.Context, db *gorm.DB, generator idgen.IDGenerator) *ApplicationService {
+	return &ApplicationService{
 		DomainSVC: service.NewUserDomain(ctx, &service.Components{
 			IDGen:    generator,
 			UserRepo: repository.NewUserRepo(db),

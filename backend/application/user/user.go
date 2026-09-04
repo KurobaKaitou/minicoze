@@ -1,11 +1,18 @@
 package user
 
 import (
+	"net/mail"
+
 	"github.com/KurobaKaitou/minicoze/backend/domain/user/service"
 )
 
-var UserApplicationSVC = &UserApplicationService{}
+var ApplicationSVC = &ApplicationService{}
 
-type UserApplicationService struct {
+type ApplicationService struct {
 	DomainSVC service.UserService
+}
+
+func isValidEmail(email string) bool {
+	_, err := mail.ParseAddress(email)
+	return err == nil
 }

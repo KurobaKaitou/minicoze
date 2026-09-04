@@ -11,7 +11,7 @@ import (
 
 type basicServices struct {
 	infra   *appinfra.AppDependencies
-	userSVC *user.UserApplicationService
+	userSVC *user.ApplicationService
 }
 
 func Init(ctx context.Context) (err error) {
