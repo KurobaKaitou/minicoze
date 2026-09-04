@@ -42,7 +42,7 @@ const weatherGraph: WorkflowGraphJSON = {
       position: { x: 1020, y: 200 },
       data: {
         title: '结束',
-        outputs: [{ name: 'answer' }],
+        outputs: 'answer',
       },
     },
   ],
@@ -97,7 +97,7 @@ const reportGraph: WorkflowGraphJSON = {
       id: 'end_0',
       type: 'end',
       position: { x: 1780, y: 180 },
-      data: { title: '结束', outputs: [{ name: 'report' }] },
+      data: { title: '结束', outputs: 'report' },
     },
   ],
   edges: [
