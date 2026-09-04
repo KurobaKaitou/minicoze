@@ -1,5 +1,5 @@
 import { get, post } from './http';
-import type { Bot, BotConfig } from './types';
+import type { Bot, BotConfig, BotPublishRecord } from './types';
 
 export const botApi = {
   list: (spaceId: number) => get<Bot[]>(`/bot/list?space_id=${spaceId}`),
@@ -13,6 +13,9 @@ export const botApi = {
     emoji?: string;
     config?: Partial<BotConfig>;
   }) => post<Bot>('/bot/update', payload),
-  publish: (botId: number) => post<Bot>('/bot/publish', { bot_id: botId }),
+  publish: (payload: { bot_id: number; channels?: string[] }) =>
+    post<Bot>('/bot/publish', payload),
+  publishHistory: (botId: number) =>
+    get<BotPublishRecord[]>(`/bot/publish-history?bot_id=${botId}`),
   remove: (botId: number) => post<null>('/bot/delete', { bot_id: botId }),
 };

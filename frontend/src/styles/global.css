@@ -919,3 +919,53 @@ body {
 [data-theme='dark'] .md-body .hljs-class .hljs-title {
   color: #ffa657;
 }
+
+/* ---------- Prompt 变量高亮编辑器 ---------- */
+.prompt-highlight-wrap {
+  position: relative;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.prompt-highlight-layer,
+.prompt-highlight-input {
+  margin: 0;
+  padding: 7px 11px;
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  font: inherit;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.prompt-highlight-layer {
+  position: absolute;
+  inset: 0;
+  color: var(--mc-text);
+  background: var(--mc-bg-container);
+  overflow: auto;
+  pointer-events: none;
+}
+
+.prompt-highlight-layer .prompt-var {
+  color: var(--mc-primary);
+  background: var(--mc-primary-bg);
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.prompt-highlight-input {
+  position: relative;
+  width: 100%;
+  color: transparent;
+  caret-color: var(--mc-text);
+  background: transparent;
+  resize: vertical;
+}
+
+.prompt-highlight-input:focus {
+  outline: none;
+  border-color: var(--mc-primary);
+}

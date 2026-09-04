@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   App,
   Button,
+  Checkbox,
+  Drawer,
   Empty,
   Flex,
   Form,
@@ -27,7 +29,8 @@ import { SkillTab } from './components/SkillTab';
 import { ExperienceTab } from './components/ExperienceTab';
 import { MemoryTab } from './components/MemoryTab';
 import { DebugChat } from './components/DebugChat';
-import type { BotConfig } from '@/service/types';
+import type { BotConfig, BotPublishRecord } from '@/service/types';
+import { formatTime } from '@/utils/format';
 
 type RailTab = 'orchestrate' | 'skills' | 'experience' | 'memory';
 
@@ -73,6 +76,11 @@ export function AgentIdePage() {
     'idle',
   );
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [publishModal, setPublishModal] = useState(false);
+  const [historyVisible, setHistoryVisible] = useState(false);
+  const [historyRecords, setHistoryRecords] = useState<
+    BotPublishRecord[]
+  >([]);
 
   // 切换智能体时用后端数据重置本地草稿（渲染期重置模式，避免 effect 级联渲染）
   const [syncedBotId, setSyncedBotId] = useState<number | null>(null);
@@ -108,11 +116,22 @@ export function AgentIdePage() {
   }, [config, botId]);
 
   const publishMutation = useMutation({
-    mutationFn: () => botApi.publish(Number(botId)),
+    mutationFn: (channels: string[]) =>
+      botApi.publish({ bot_id: Number(botId), channels }),
     onSuccess: (bot) => {
       queryClient.setQueryData(['bot', botId], bot);
       queryClient.invalidateQueries({ queryKey: ['bots'] });
-      message.success('发布成功，可通过 API 调用');
+      setPublishModal(false);
+      message.success('发布成功');
+    },
+    onError: (e) => message.error(e.message),
+  });
+
+  const historyMutation2 = useMutation({
+    mutationFn: () => botApi.publishHistory(Number(botId)),
+    onSuccess: (records) => {
+      setHistoryRecords(records);
+      setHistoryVisible(true);
     },
     onError: (e) => message.error(e.message),
   });
@@ -198,13 +217,10 @@ export function AgentIdePage() {
             >
               设置
             </Button>
-            <Button
-              type="primary"
-              loading={publishMutation.isPending}
-              onClick={() => publishMutation.mutate()}
-            >
+            <Button type="primary" onClick={() => setPublishModal(true)}>
               发布
             </Button>
+            <Button onClick={() => historyMutation2.mutate()}>历史</Button>
           </Flex>
         </div>
 
@@ -251,6 +267,68 @@ export function AgentIdePage() {
         emoji={bot.emoji}
         config={config}
       />
+
+      <Modal
+        title="发布智能体"
+        open={publishModal}
+        onCancel={() => setPublishModal(false)}
+        footer={null}
+        destroyOnHidden
+      >
+        <Form
+          layout="vertical"
+          onFinish={(v) => publishMutation.mutate(v.channels ?? ['API'])}
+          initialValues={{ channels: ['API'] }}
+        >
+          <Form.Item name="channels" label="发布渠道">
+            <Checkbox.Group
+              options={[
+                { value: 'API', label: 'API（OpenAPI 调用）' },
+                { value: 'ChatSDK', label: 'Chat SDK（嵌入网页）' },
+              ]}
+            />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" block loading={publishMutation.isPending}>
+            确认发布
+          </Button>
+        </Form>
+      </Modal>
+
+      <Drawer
+        title="发布历史"
+        placement="right"
+        width={380}
+        open={historyVisible}
+        onClose={() => setHistoryVisible(false)}
+        destroyOnHidden
+      >
+        {historyRecords.length === 0 ? (
+          <Empty description="还没有发布记录" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {historyRecords.map((r) => (
+              <div
+                key={r.record_id}
+                style={{
+                  border: '1px solid var(--mc-border)',
+                  borderRadius: 4,
+                  padding: '8px 12px',
+                }}
+              >
+                <Flex justify="space-between">
+                  <b>{r.version}</b>
+                  <span style={{ fontSize: 12, color: 'var(--mc-text-tertiary)' }}>
+                    {formatTime(r.published_at)}
+                  </span>
+                </Flex>
+                <div style={{ fontSize: 12, color: 'var(--mc-text-secondary)' }}>
+                  {r.operator} · {r.channels.join(' / ')}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Drawer>
 
       <Modal
         title="智能体设置"

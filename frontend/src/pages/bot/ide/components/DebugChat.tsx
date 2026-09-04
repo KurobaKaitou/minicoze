@@ -143,6 +143,10 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
 
   const showGreeting = messages.length === 0;
   const canSend = input.trim().length > 0 && !streaming;
+  const bgStyle =
+    config.chat_background && /^#[0-9a-fA-F]{3,8}$/.test(config.chat_background)
+      ? { background: config.chat_background }
+      : undefined;
   const showVerbose = verboseSteps.length > 0;
 
   // 输入 / 唤起快捷指令
@@ -172,7 +176,7 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
         </Tooltip>
       </div>
 
-      <div className="debug-chat-body" ref={bodyRef}>
+      <div className="debug-chat-body" ref={bodyRef} style={bgStyle}>
         {showGreeting && (
           <div className="msg-row assistant" style={{ display: 'block' }}>
             {config.opening_statement.trim() ? (

@@ -56,6 +56,18 @@ export interface BotConfig {
   variables: BotVariable[]; // 自定义变量
   long_term_memory_enabled: boolean; // 长期记忆开关
   long_term_memory_window: number; // 记忆保留轮数
+  fallback_answer: string; // 模型无答案时的兜底回复
+  chat_background: string; // 调试聊天背景色（空 = 默认）
+}
+
+/** 智能体发布记录 */
+export interface BotPublishRecord {
+  record_id: number;
+  bot_id: number;
+  version: string;
+  channels: string[];
+  operator: string;
+  published_at: number;
 }
 
 export interface Bot {

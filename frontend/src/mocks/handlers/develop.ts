@@ -270,6 +270,8 @@ export const developHandlers = [
         variables: [],
         long_term_memory_enabled: false,
         long_term_memory_window: 10,
+        fallback_answer: '',
+        chat_background: '',
         ...tpl.config,
       },
       created_at: ts,

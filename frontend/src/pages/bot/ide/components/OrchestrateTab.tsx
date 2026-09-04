@@ -12,6 +12,7 @@ import {
   Typography,
 } from 'antd';
 import { CopyOutlined, PlusOutlined } from '@ant-design/icons';
+import { PromptHighlight } from './PromptHighlight';
 import { modelApi } from '@/service/model';
 import { promptApi } from '@/service/prompt';
 import type { BotConfig } from '@/service/types';
@@ -101,12 +102,10 @@ export function OrchestrateTab({ config, onChange }: Props) {
         <p className="section-desc">
           用自然语言描述智能体的身份、能力边界与回答风格。变量会被运行时替换。
         </p>
-        <Input.TextArea
-          className="prompt-textarea"
-          rows={14}
-          placeholder="例如：你是一个资深面试官，负责对候选人进行编程面试…"
+        <PromptHighlight
           value={config.prompt}
-          onChange={(e) => onChange({ prompt: e.target.value })}
+          onChange={(v) => onChange({ prompt: v })}
+          placeholder="例如：你是天气分析助手，根据 {{city}} 给出建议…"
         />
       </section>
 
@@ -202,6 +201,21 @@ export function OrchestrateTab({ config, onChange }: Props) {
               style={{ width: 140 }}
             />
           </div>
+        </div>
+
+        <div style={{ marginTop: 20 }}>
+          <Typography.Text strong style={{ fontSize: 13 }}>
+            模型无答案时的兜底回复
+          </Typography.Text>
+          <div className="section-desc" style={{ marginBottom: 4 }}>
+            留空则使用默认提示语
+          </div>
+          <Input.TextArea
+            rows={2}
+            placeholder="抱歉，我暂时无法回答这个问题。"
+            value={config.fallback_answer ?? ''}
+            onChange={(e) => onChange({ fallback_answer: e.target.value })}
+          />
         </div>
       </section>
     </>

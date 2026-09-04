@@ -59,7 +59,7 @@ export function BotListPage() {
   });
 
   const publishMutation = useMutation({
-    mutationFn: (botId: number) => botApi.publish(botId),
+    mutationFn: (botId: number) => botApi.publish({ bot_id: botId }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bots'] });
       message.success('发布成功');

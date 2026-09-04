@@ -2,6 +2,7 @@ import type {
   App,
   Bot,
   BotConfig,
+  BotPublishRecord,
   BotTemplate,
   DatabaseTable,
   Knowledge,
@@ -76,6 +77,8 @@ export function defaultBotConfig(): BotConfig {
     variables: [],
     long_term_memory_enabled: false,
     long_term_memory_window: 10,
+    fallback_answer: '',
+    chat_background: '',
   };
 }
 
@@ -92,6 +95,7 @@ export const db = {
   apps: [] as App[],
   patTokens: [] as PatToken[],
   templates: [] as BotTemplate[],
+  botPublishes: [] as BotPublishRecord[],
 };
 
 // ---------- 种子数据 ----------

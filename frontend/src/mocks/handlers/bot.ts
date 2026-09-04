@@ -1,7 +1,22 @@
 import { http } from 'msw';
 import { db, defaultBotConfig } from '../data';
 import { fail, ok } from '../helpers';
-import type { Bot, BotConfig } from '@/service/types';
+import type { Bot, BotConfig, BotPublishRecord } from '@/service/types';
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = Date.now();
+
+/** 发布记录（内存态） */
+const botPublishRecords: BotPublishRecord[] = [
+  {
+    record_id: 1,
+    bot_id: 1,
+    version: 'v1.1',
+    channels: ['API'],
+    operator: '小雨',
+    published_at: NOW - 2 * DAY,
+  },
+];
 
 function findBot(botId: number): Bot | undefined {
   return db.bots.find((b) => b.bot_id === botId);
@@ -70,12 +85,32 @@ export const botHandlers = [
   }),
 
   http.post('/api/bot/publish', async ({ request }) => {
-    const body = (await request.json()) as { bot_id?: number };
+    const body = (await request.json()) as {
+      bot_id?: number;
+      channels?: string[];
+    };
     const bot = findBot(Number(body.bot_id));
     if (!bot) return fail(40401, '智能体不存在');
     bot.status = 'published';
     bot.updated_at = Date.now();
+    botPublishRecords.push({
+      record_id: botPublishRecords.length + 1,
+      bot_id: bot.bot_id,
+      version: `v1.${botPublishRecords.filter((r) => r.bot_id === bot.bot_id).length + 1}`,
+      channels: body.channels?.length ? body.channels : ['API'],
+      operator: '小雨',
+      published_at: Date.now(),
+    });
     return ok(bot);
+  }),
+
+  http.get('/api/bot/publish-history', ({ request }) => {
+    const botId = Number(new URL(request.url).searchParams.get('bot_id'));
+    return ok(
+      botPublishRecords
+        .filter((r) => r.bot_id === botId)
+        .sort((a, b) => b.published_at - a.published_at),
+    );
   }),
 
   http.post('/api/bot/delete', async ({ request }) => {
