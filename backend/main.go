@@ -12,16 +12,25 @@ import (
 
 	"github.com/KurobaKaitou/minicoze/backend/api/router"
 	"github.com/KurobaKaitou/minicoze/backend/application"
+	_ "github.com/KurobaKaitou/minicoze/backend/docs"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/conv"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/ternary"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/KurobaKaitou/minicoze/backend/types/consts"
 	"github.com/cloudwego/hertz/pkg/app/server"
+	"github.com/cloudwego/hertz/pkg/common/adaptor"
 	"github.com/cloudwego/hertz/pkg/common/config"
 	"github.com/hertz-contrib/cors"
 	"github.com/joho/godotenv"
+	httpSwagger "github.com/swaggo/http-swagger"
 )
 
+// @title MiniCoze API
+// @version 0.1
+// @description MiniCoze 后端 HTTP API。登录成功后，浏览器会保存 session_key Cookie，受保护接口会自动携带该 Cookie。
+// @host localhost:8888
+// @BasePath /
+// @schemes http
 func main() {
 	ctx := context.Background()
 
@@ -71,6 +80,12 @@ func startHttpServer() {
 	corsHandler := cors.New(corsConfig)
 
 	s.Use(corsHandler)
+
+	s.GET("/swagger/*any",
+		adaptor.HertzHandler(
+			httpSwagger.WrapHandler,
+		),
+	)
 
 	router.GeneratedRegister(s)
 

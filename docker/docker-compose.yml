@@ -12,9 +12,9 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-minicoze}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-minicoze}
-      POSTGRES_DB: ${POSTGRES_DB:-minicoze}
+      POSTGRES_DB: ${POSTGRES_DATABASE:-minicoze}
     ports:
-      - "${POSTGRES_HOST_PORT:-5432}:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       # PG18 镜像挂载点变了：挂 /var/lib/postgresql（不再是 .../data）
       - ./data/postgres:/var/lib/postgresql
