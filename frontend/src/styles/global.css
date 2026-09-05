@@ -1046,3 +1046,19 @@ body {
   outline: none;
   border-color: var(--mc-primary);
 }
+
+/* ---------- UI 规范补充(H 阶段审查) ---------- */
+/* 表格卡片内紧凑行 */
+.table-card .ant-table-cell {
+  padding-block: 10px;
+}
+
+/* 列表卡片 emoji 头像加边框区分背景 */
+.bot-card-emoji {
+  border: 1px solid var(--mc-border);
+}
+
+/* 空态图标统一弱化 */
+.ant-empty-image svg {
+  opacity: 0.6;
+}
