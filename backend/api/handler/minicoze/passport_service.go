@@ -4,152 +4,163 @@ package minicoze
 
 import (
 	"context"
+	"net/http"
 
-	minicoze "github.com/KurobaKaitou/minicoze/backend/api/model/minicoze"
+	passport "github.com/KurobaKaitou/minicoze/backend/api/model/passport"
+	"github.com/KurobaKaitou/minicoze/backend/application/user"
+	"github.com/KurobaKaitou/minicoze/backend/domain/user/entity"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/hertzutil/domain"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/i18n"
+	"github.com/KurobaKaitou/minicoze/backend/types/consts"
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/cloudwego/hertz/pkg/protocol/consts"
+	"github.com/cloudwego/hertz/pkg/protocol"
 )
 
 // Register .
 // @router /api/auth/register [POST]
 func Register(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req minicoze.RegisterRequest
+	var req passport.RegisterRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
 		return
 	}
 
-	resp := new(minicoze.RegisterResponse)
+	locale := string(i18n.GetLocale(ctx))
 
-	c.JSON(consts.StatusOK, resp)
+	resp, sessionKey, err := user.ApplicationSVC.Register(ctx, locale, &req)
+
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.SetCookie(entity.SessionKey,
+		sessionKey,
+		consts.SessionMaxAgeSecond,
+		"/", domain.GetOriginHost(c),
+		protocol.CookieSameSiteDefaultMode,
+		false, true)
+	c.JSON(http.StatusOK, resp)
 }
 
 // Login .
 // @router /api/auth/login [POST]
 func Login(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req minicoze.LoginRequest
+	var req passport.LoginRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
 		return
 	}
 
-	resp := new(minicoze.LoginResponse)
-
-	c.JSON(consts.StatusOK, resp)
+	resp := new(passport.LoginResponse)
+	c.JSON(http.StatusOK, resp)
 }
 
 // Logout .
 // @router /api/auth/logout [POST]
 func Logout(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req minicoze.LogoutRequest
+	var req passport.LogoutRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
 		return
 	}
 
-	resp := new(minicoze.LogoutResponse)
-
-	c.JSON(consts.StatusOK, resp)
+	resp := new(passport.LogoutResponse)
+	c.JSON(http.StatusOK, resp)
 }
 
 // GetAccountInfo .
 // @router /api/account/info [GET]
 func GetAccountInfo(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req minicoze.GetAccountInfoRequest
+	var req passport.GetAccountInfoRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
 		return
 	}
 
-	resp := new(minicoze.GetAccountInfoResponse)
-
-	c.JSON(consts.StatusOK, resp)
+	resp := new(passport.GetAccountInfoResponse)
+	c.JSON(http.StatusOK, resp)
 }
 
 // UpdateProfile .
 // @router /api/account/info [PUT]
 func UpdateProfile(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req minicoze.UpdateProfileRequest
+	var req passport.UpdateProfileRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
 		return
 	}
 
-	resp := new(minicoze.UpdateProfileResponse)
-
-	c.JSON(consts.StatusOK, resp)
+	resp := new(passport.UpdateProfileResponse)
+	c.JSON(http.StatusOK, resp)
 }
 
 // UpdateAvatar .
 // @router /api/account/info/avatar [POST]
 func UpdateAvatar(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req minicoze.UpdateAvatarRequest
+	var req passport.UpdateAvatarRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
 		return
 	}
 
-	resp := new(minicoze.UpdateAvatarResponse)
-
-	c.JSON(consts.StatusOK, resp)
+	resp := new(passport.UpdateAvatarResponse)
+	c.JSON(http.StatusOK, resp)
 }
 
 // ChangePassword .
 // @router /api/account/info/password [POST]
 func ChangePassword(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req minicoze.ChangePasswordRequest
+	var req passport.ChangePasswordRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
 		return
 	}
 
-	resp := new(minicoze.ChangePasswordResponse)
-
-	c.JSON(consts.StatusOK, resp)
+	resp := new(passport.ChangePasswordResponse)
+	c.JSON(http.StatusOK, resp)
 }
 
 // RequestPasswordReset .
 // @router /api/auth/password_reset/request [POST]
 func RequestPasswordReset(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req minicoze.RequestPasswordResetRequest
+	var req passport.RequestPasswordResetRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
 		return
 	}
 
-	resp := new(minicoze.RequestPasswordResetResponse)
-
-	c.JSON(consts.StatusOK, resp)
+	resp := new(passport.RequestPasswordResetResponse)
+	c.JSON(http.StatusOK, resp)
 }
 
 // ConfirmPasswordReset .
 // @router /api/auth/password_reset/confirm [POST]
 func ConfirmPasswordReset(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req minicoze.ConfirmPasswordResetRequest
+	var req passport.ConfirmPasswordResetRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
 		return
 	}
 
-	resp := new(minicoze.ConfirmPasswordResetResponse)
-
-	c.JSON(consts.StatusOK, resp)
+	resp := new(passport.ConfirmPasswordResetResponse)
+	c.JSON(http.StatusOK, resp)
 }

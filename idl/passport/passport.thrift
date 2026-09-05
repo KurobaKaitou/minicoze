@@ -1,4 +1,4 @@
-namespace go minicoze
+namespace go passport
 
 // 空响应数据，保持统一的 { code, msg, data } 响应结构
 struct EmptyData {
