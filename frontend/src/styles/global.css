@@ -399,9 +399,75 @@ body {
 }
 
 /* ---------- Agent IDE ---------- */
-.ide-shell {
+.ide-page {
   display: flex;
+  flex-direction: column;
   height: 100%;
+}
+
+.ide-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* 整页唯一顶栏:贯穿三栏 */
+.ide-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  height: 52px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--mc-border);
+  background: var(--mc-bg-container);
+}
+
+.ide-topbar-back {
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mc-text-secondary);
+}
+
+.ide-topbar-back:hover {
+  background: var(--mc-fill-quaternary);
+  color: var(--mc-text);
+}
+
+.ide-topbar-emoji {
+  font-size: 18px;
+}
+
+.ide-topbar-name {
+  font-size: 15px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ide-topbar-save {
+  margin-left: 4px;
+}
+
+.ide-topbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 中间栏:不再有独立 header */
+.ide-center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .ide-rail {

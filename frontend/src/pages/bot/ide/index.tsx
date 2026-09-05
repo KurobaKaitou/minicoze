@@ -178,93 +178,96 @@ export function AgentIdePage() {
         : '';
 
   return (
-    <div className="ide-shell">
-      {/* 左侧图标栏 */}
-      <div className="ide-rail">
-        <Link to="/bot" className="ide-rail-item" title="返回工作空间">
+    <div className="ide-page">
+      <div className="ide-topbar">
+        <Link to="/bot" className="ide-topbar-back" title="返回工作空间">
           <ArrowLeftOutlined />
         </Link>
-        {RAIL_TABS.map(({ key, label, icon: Icon }) => (
-          <div
-            key={key}
-            className={`ide-rail-item${tab === key ? ' active' : ''}`}
-            onClick={() => setTab(key)}
+        <span className="ide-topbar-emoji">{bot.emoji}</span>
+        <span className="ide-topbar-name">{bot.name}</span>
+        <Tag color={bot.status === 'published' ? 'success' : 'warning'}>
+          {bot.status === 'published' ? '已发布' : '草稿'}
+        </Tag>
+        <span className="ide-save-state ide-topbar-save">{saveText}</span>
+        <div className="ide-topbar-actions">
+          <Button
+            type="text"
+            icon={<SettingOutlined />}
+            onClick={() => setSettingsVisible(true)}
           >
-            <Icon />
-            <span>{label}</span>
-          </div>
-        ))}
+            设置
+          </Button>
+          <Button onClick={() => historyMutation2.mutate()}>历史</Button>
+          <Button
+            type="primary"
+            loading={publishMutation.isPending}
+            onClick={() => setPublishModal(true)}
+          >
+            发布
+          </Button>
+        </div>
       </div>
-
-      {/* 中间编排面板 */}
-      <div className="ide-center">
-        <div className="ide-header">
-          <div className="ide-header-title">
-            <span className="ide-header-emoji">{bot.emoji}</span>
-            <span className="ide-header-name">{bot.name}</span>
-            <Tag color={bot.status === 'published' ? 'success' : 'warning'}>
-              {bot.status === 'published' ? '已发布' : '草稿'}
-            </Tag>
-          </div>
-          <Flex align="center" gap={12} style={{ marginLeft: 'auto' }}>
-            <span className="ide-save-state">{saveText}</span>
-            <Button
-              type="text"
-              icon={<SettingOutlined />}
-              onClick={() => setSettingsVisible(true)}
+      <div className="ide-body">
+        {/* 左侧图标栏 */}
+        <div className="ide-rail">
+          {RAIL_TABS.map(({ key, label, icon: Icon }) => (
+            <div
+              key={key}
+              className={`ide-rail-item${tab === key ? ' active' : ''}`}
+              onClick={() => setTab(key)}
             >
-              设置
-            </Button>
-            <Button type="primary" onClick={() => setPublishModal(true)}>
-              发布
-            </Button>
-            <Button onClick={() => historyMutation2.mutate()}>历史</Button>
-          </Flex>
+              <Icon />
+              <span>{label}</span>
+            </div>
+          ))}
         </div>
 
-        <div className="ide-panel">
-          {tab === 'orchestrate' && (
-            <OrchestrateTab
-              config={config}
-              onChange={(patch) =>
-                setConfig((prev) => (prev ? { ...prev, ...patch } : prev))
-              }
-            />
-          )}
-          {tab === 'skills' && (
-            <SkillTab
-              config={config}
-              onChange={(patch) =>
-                setConfig((prev) => (prev ? { ...prev, ...patch } : prev))
-              }
-            />
-          )}
-          {tab === 'experience' && (
-            <ExperienceTab
-              config={config}
-              onChange={(patch) =>
-                setConfig((prev) => (prev ? { ...prev, ...patch } : prev))
-              }
-            />
-          )}
-          {tab === 'memory' && (
-            <MemoryTab
-              config={config}
-              onChange={(patch) =>
-                setConfig((prev) => (prev ? { ...prev, ...patch } : prev))
-              }
-            />
-          )}
+        {/* 中间编排面板 */}
+        <div className="ide-center">
+          <div className="ide-panel">
+            {tab === 'orchestrate' && (
+              <OrchestrateTab
+                config={config}
+                onChange={(patch) =>
+                  setConfig((prev) => (prev ? { ...prev, ...patch } : prev))
+                }
+              />
+            )}
+            {tab === 'skills' && (
+              <SkillTab
+                config={config}
+                onChange={(patch) =>
+                  setConfig((prev) => (prev ? { ...prev, ...patch } : prev))
+                }
+              />
+            )}
+            {tab === 'experience' && (
+              <ExperienceTab
+                config={config}
+                onChange={(patch) =>
+                  setConfig((prev) => (prev ? { ...prev, ...patch } : prev))
+                }
+              />
+            )}
+            {tab === 'memory' && (
+              <MemoryTab
+                config={config}
+                onChange={(patch) =>
+                  setConfig((prev) => (prev ? { ...prev, ...patch } : prev))
+                }
+              />
+            )}
+          </div>
         </div>
+
+        {/* 右侧调试聊天 */}
+        <DebugChat
+          botId={bot.bot_id}
+          botName={bot.name}
+          emoji={bot.emoji}
+          config={config}
+        />
       </div>
-
-      {/* 右侧调试聊天 */}
-      <DebugChat
-        botId={bot.bot_id}
-        botName={bot.name}
-        emoji={bot.emoji}
-        config={config}
-      />
 
       <Modal
         title="发布智能体"
