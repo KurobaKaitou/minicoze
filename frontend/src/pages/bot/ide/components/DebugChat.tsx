@@ -1,10 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Bubble, Sender, Think, Welcome } from '@ant-design/x';
+import { Bubble, Prompts, Sender, Think, Welcome } from '@ant-design/x';
 import { Button, Tag, Tooltip } from 'antd';
-import {
-  CheckCircleOutlined,
-  ClearOutlined,
-} from '@ant-design/icons';
+import { CheckCircleOutlined, ClearOutlined } from '@ant-design/icons';
 import { SSE_EVENTS, streamChat, appendDelta } from '@/service/chat';
 import { genId } from '@/utils/format';
 import type { BotConfig, ChatMessage } from '@/service/types';
@@ -77,10 +74,7 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
           };
           if (event === SSE_EVENTS.MESSAGE_DELTA && d.content) {
             setMessages((prev) => appendDelta(prev, asstId, d.content ?? ''));
-          } else if (
-            event === SSE_EVENTS.REASONING_DELTA &&
-            d.content
-          ) {
+          } else if (event === SSE_EVENTS.REASONING_DELTA && d.content) {
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === asstId
@@ -162,7 +156,9 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
   const showVerbose = verboseSteps.length > 0;
 
   // 输入 / 唤起快捷指令
-  const commands = (config.shortcut_commands ?? []).filter((c) => c.name.trim());
+  const commands = (config.shortcut_commands ?? []).filter((c) =>
+    c.name.trim(),
+  );
   const showCommandMenu = input.startsWith('/') && commands.length > 0;
   const commandKeyword = input.slice(1).toLowerCase();
   const filteredCommands = commands.filter((c) =>
@@ -186,8 +182,7 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
       }
       const streamingNow = m.status === 'streaming';
       const hasVerbose = showVerbose && streamingNow;
-      const isThinking =
-        streamingNow && !m.content && m.reasoning;
+      const isThinking = streamingNow && !m.content && m.reasoning;
       const isWaitingWorkflow =
         streamingNow && !m.content && !m.reasoning && showVerbose;
       const failed = m.status === 'failed';
@@ -198,28 +193,32 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
         content: (
           <div className="mc-assistant-content">
             {hasVerbose && verboseSteps.length > 0 && (
-              <div className="verbose-card">
-                <div className="verbose-card-title">
-                  工作流执行过程 · {verboseSteps[0]?.workflow}
+              <Think
+                loading={verboseSteps.some((s) => s.status === 'running')}
+                title={`工作流执行过程 · ${verboseSteps[0]?.workflow ?? ''}`}
+                className="mc-think"
+                defaultExpanded
+              >
+                <div className="verbose-steps">
+                  {verboseSteps.map((s) => (
+                    <div key={s.nodeId} className="verbose-step">
+                      {s.status === 'succeeded' ? (
+                        <CheckCircleOutlined
+                          style={{ color: 'var(--mc-primary)' }}
+                        />
+                      ) : (
+                        <span className="verbose-step-dot" />
+                      )}
+                      <span>{s.title}</span>
+                      {s.status === 'running' && (
+                        <Tag color="processing" style={{ marginLeft: 'auto' }}>
+                          执行中
+                        </Tag>
+                      )}
+                    </div>
+                  ))}
                 </div>
-                {verboseSteps.map((s) => (
-                  <div key={s.nodeId} className="verbose-step">
-                    {s.status === 'succeeded' ? (
-                      <CheckCircleOutlined
-                        style={{ color: 'var(--mc-primary)' }}
-                      />
-                    ) : (
-                      <span className="verbose-step-dot" />
-                    )}
-                    <span>{s.title}</span>
-                    {s.status === 'running' && (
-                      <Tag color="processing" style={{ marginLeft: 'auto' }}>
-                        执行中
-                      </Tag>
-                    )}
-                  </div>
-                ))}
-              </div>
+              </Think>
             )}
             {isThinking ? (
               <div className="mc-thinking-row">
@@ -228,7 +227,11 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
                 </Think>
               </div>
             ) : m.reasoning ? (
-              <Think title="思考过程" className="mc-think" defaultExpanded={false}>
+              <Think
+                title="思考过程"
+                className="mc-think"
+                defaultExpanded={false}
+              >
                 <MarkdownMessage content={m.reasoning ?? ''} />
               </Think>
             ) : null}
@@ -275,6 +278,19 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
           <div className="debug-welcome">
             <Welcome
               variant="borderless"
+              icon={
+                <span
+                  className="mc-avatar-emoji"
+                  style={{
+                    fontSize: 30,
+                    width: 52,
+                    height: 52,
+                    borderRadius: 12,
+                  }}
+                >
+                  {emoji}
+                </span>
+              }
               title={`你好，我是 ${botName}`}
               description={
                 config.opening_statement.trim() ? (
@@ -283,22 +299,19 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
                   `调试面板：输入消息开始与「${botName}」对话。`
                 )
               }
-            extra={
-              suggested.length > 0 ? (
-                <div className="suggest-chips">
-                  {suggested.map((q, i) => (
-                    <span
-                      key={i}
-                      className="suggest-chip"
-                      onClick={() => send(q)}
-                    >
-                      {q}
-                    </span>
-                  ))}
-                </div>
-              ) : null
-            }
             />
+            {suggested.length > 0 && (
+              <Prompts
+                wrap
+                className="debug-welcome-prompts"
+                items={suggested.map((q, i) => ({
+                  key: String(i),
+                  icon: '💬',
+                  label: q,
+                }))}
+                onItemClick={(info) => send(info.data.label as string)}
+              />
+            )}
           </div>
         ) : (
           <Bubble.List
@@ -348,7 +361,11 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
           placeholder={streaming ? '回复中…' : '输入消息调试智能体'}
           submitType="enter"
           autoSize={{ minRows: 1, maxRows: 4 }}
-          footer={<span className="chat-input-hint">Enter 发送 · Shift + Enter 换行</span>}
+          footer={
+            <span className="chat-input-hint">
+              Enter 发送 · Shift + Enter 换行
+            </span>
+          }
         />
       </div>
     </div>

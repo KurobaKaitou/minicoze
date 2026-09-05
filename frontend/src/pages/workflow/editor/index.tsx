@@ -309,15 +309,12 @@ function CanvasDropArea({ children }: { children: React.ReactNode }) {
   const ctx = useClientContext();
   // 菜单句柄由 CanvasContextMenu 反向注册，这里只负责转发 DOM 事件
   const menuRef = useRef<ContextMenuHandlers | null>(null);
-  const registerHandlers = useCallback(
-    (handlers: ContextMenuHandlers) => {
-      menuRef.current = handlers;
-      return () => {
-        menuRef.current = null;
-      };
-    },
-    [],
-  );
+  const registerHandlers = useCallback((handlers: ContextMenuHandlers) => {
+    menuRef.current = handlers;
+    return () => {
+      menuRef.current = null;
+    };
+  }, []);
 
   const mouseToCanvas = (e: React.MouseEvent) => {
     const config = (

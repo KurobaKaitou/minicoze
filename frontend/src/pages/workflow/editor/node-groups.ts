@@ -1,4 +1,7 @@
-import { WorkflowNodeType, type WorkflowNodeTypeValue } from './nodes/constants';
+import {
+  WorkflowNodeType,
+  type WorkflowNodeTypeValue,
+} from './nodes/constants';
 
 /** 节点分组：对齐 coze-studio 画布右键「添加节点」面板的分类 */
 export interface NodeGroup {
@@ -50,7 +53,10 @@ export const NODE_GROUPS: NodeGroup[] = [
  */
 export function filterNodeGroups(
   keyword: string,
-  metaOf: (type: WorkflowNodeTypeValue) => { title: string; description: string },
+  metaOf: (type: WorkflowNodeTypeValue) => {
+    title: string;
+    description: string;
+  },
 ): NodeGroup[] {
   const kw = keyword.trim().toLowerCase();
   if (!kw) return NODE_GROUPS;

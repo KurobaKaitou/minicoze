@@ -16,10 +16,7 @@ import {
   Splitter,
   Tag,
 } from 'antd';
-import {
-  ArrowLeftOutlined,
-  SettingOutlined,
-} from '@ant-design/icons';
+import { ArrowLeftOutlined, SettingOutlined } from '@ant-design/icons';
 import { botApi } from '@/service/bot';
 import { ConfigHubPanel } from './components/ConfigHubPanel';
 import { PersonaPanel } from './components/PersonaPanel';

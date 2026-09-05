@@ -642,8 +642,17 @@ body {
   width: 100%;
   color: transparent;
   caret-color: var(--mc-text);
-  background: transparent;
   resize: vertical;
+}
+
+/* 关键：所有交互态背景必须透明，否则不透明背景会盖住下方高亮层（文字“消失”） */
+.prompt-highlight-input:hover,
+.prompt-highlight-input:focus,
+.prompt-highlight-input:active,
+.prompt-highlight-input.ant-input-outlined:hover,
+.prompt-highlight-input.ant-input-outlined:focus,
+.prompt-highlight-input.ant-input-outlined:focus-within {
+  background: transparent !important;
 }
 
 .prompt-highlight-input:focus {
@@ -665,4 +674,20 @@ body {
 /* 空态图标统一弱化 */
 .ant-empty-image svg {
   opacity: 0.6;
+}
+
+/* ---------- Segmented thumb 错位修复 ----------
+   antd v6 Segmented 的白色滑块(thumb)在主题切换/动态挂载后可能停留错位，
+   白底会盖住非选中文字。隐藏 thumb，改用选中项自绘底色。 */
+.ant-segmented-thumb {
+  display: none !important;
+}
+
+.ant-segmented-item-selected .ant-segmented-item-label {
+  color: var(--mc-primary) !important;
+}
+
+.ant-segmented-item-selected {
+  background: var(--mc-primary-bg);
+  border-radius: 4px;
 }

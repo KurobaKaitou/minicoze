@@ -347,3 +347,124 @@
 [data-theme='dark'] .suggest-chip:hover {
   border-color: var(--mc-primary);
 }
+
+/* ========== 调试聊天美化（antd X 精修） ========== */
+
+/* 助手消息：无气泡边框,内容直接排布,靠头像+间距区分 */
+.mc-bubble-list .ant-bubble-content-borderless {
+  background: transparent;
+  padding: 0;
+}
+
+/* 用户消息：品牌浅底 */
+.mc-bubble-list .ant-bubble-content-filled {
+  background: var(--mc-primary-bg);
+  color: var(--mc-text);
+  border-radius: 8px;
+}
+
+/* 消息间距与宽度 */
+.mc-bubble-list .ant-bubble-item {
+  margin-bottom: 14px;
+}
+
+/* Markdown 正文在气泡内的表格/代码边距 */
+.mc-assistant-content .md-body table {
+  display: block;
+  overflow-x: auto;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.mc-assistant-content .md-body th,
+.mc-assistant-content .md-body td {
+  border: 1px solid var(--mc-border);
+  padding: 5px 10px;
+}
+
+.mc-assistant-content .md-body th {
+  background: var(--mc-fill-quaternary);
+}
+
+/* 代码高亮器在消息内 */
+.mc-assistant-content .ant-code-highlighter {
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+/* Think 折叠块：轻量次级样式 */
+.mc-think .ant-think-content {
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+  background: var(--mc-fill-quaternary);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-top: 6px;
+}
+
+/* verbose 步骤(Think 内容) */
+.verbose-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.verbose-steps .verbose-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+}
+
+.verbose-steps .verbose-step-dot {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--mc-primary);
+  border-radius: 50%;
+  border-top-color: transparent;
+  animation: mc-spin 0.9s linear infinite;
+  flex-shrink: 0;
+}
+
+/* Welcome 区排版：图标+文案居中,建议问题网格铺开 */
+.debug-welcome {
+  padding: 32px 8px;
+  justify-content: center;
+  align-items: center;
+}
+
+.debug-welcome .ant-welcome {
+  background: transparent;
+  border: none;
+  padding: 0;
+  width: 100%;
+}
+
+.debug-welcome .ant-welcome-title {
+  font-size: 17px;
+  font-weight: 700;
+  justify-content: center;
+}
+
+.debug-welcome .ant-welcome-description {
+  justify-content: center;
+  color: var(--mc-text-secondary);
+}
+
+.debug-welcome .ant-welcome-icon {
+  margin-inline-end: 12px;
+}
+
+.debug-welcome-prompts {
+  width: 100%;
+  margin-top: 24px;
+  justify-content: center;
+}
+
+.debug-welcome-prompts .ant-prompts-item {
+  background: var(--mc-bg-container);
+  border: 1px solid var(--mc-border);
+  border-radius: 6px;
+}

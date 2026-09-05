@@ -46,7 +46,9 @@ export function ConfigHubPanel({ config, onChange }: Props) {
         {section === 'experience' && (
           <ExperienceTab config={config} onChange={onChange} />
         )}
-        {section === 'memory' && <MemoryTab config={config} onChange={onChange} />}
+        {section === 'memory' && (
+          <MemoryTab config={config} onChange={onChange} />
+        )}
       </div>
     </div>
   );

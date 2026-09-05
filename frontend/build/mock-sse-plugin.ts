@@ -188,8 +188,7 @@ export function mockSsePlugin(): Plugin {
 
           // 思考过程（reasoning）：先流式下发一段"思考"再进入正文，模拟真实大模型先推理后作答。
           const reasoning = buildReasoning(content);
-          const reasoningChunks =
-            reasoning.match(/[\s\S]{1,8}/g) ?? [];
+          const reasoningChunks = reasoning.match(/[\s\S]{1,8}/g) ?? [];
           for (let r = 0; r < reasoningChunks.length; r++) {
             if (aborted) return;
             send(SSE_EVENTS.REASONING_DELTA, {

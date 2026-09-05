@@ -10,12 +10,7 @@ type NodeForm = NodeFormProps<Record<string, unknown>> | undefined;
 export interface NodePanelBus {
   /** 由 NodePanelProvider 注册：打开节点详细配置 Drawer */
   openDetail:
-    | ((
-        nodeId: string,
-        form: NodeForm,
-        nodeType: string,
-      ) => void)
-    | null;
+    ((nodeId: string, form: NodeForm, nodeType: string) => void) | null;
   /**
    * 每个画布节点在挂载时登记自己的「打开详情」闭包（它才持有 form 句柄），
    * 供右键菜单等画布外部入口按 nodeId 唤起详情面板。

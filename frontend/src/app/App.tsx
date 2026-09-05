@@ -43,7 +43,8 @@ const GLOBAL_TOKENS = {
   colorLink: BRAND.primary,
   borderRadius: 4,
   fontSize: 14,
-  colorBgLayout: '#f7f8fa',
+  // 注意:不要在此硬编码 colorBgLayout 等背景 token —— 它们不随暗色 algorithm
+  // 切换,会导致 Segmented 等组件在暗色下出现亮底。布局底色走 --mc-bg-layout。
 };
 
 function RouteFallback() {
