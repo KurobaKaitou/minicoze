@@ -220,7 +220,6 @@ export const startNodeRegistry: FlowNodeRegistry = {
     deleteDisable: true,
     copyDisable: true,
     defaultPorts: [{ type: 'output' }],
-    size: { width: 340, height: 140 },
   },
   formMeta: {
     render: () => (
@@ -244,7 +243,6 @@ export const endNodeRegistry: FlowNodeRegistry = {
     deleteDisable: true,
     copyDisable: true,
     defaultPorts: [{ type: 'input' }],
-    size: { width: 340, height: 120 },
   },
   formMeta: {
     render: () => (
@@ -272,7 +270,6 @@ export const llmNodeRegistry: FlowNodeRegistry = {
   type: WorkflowNodeType.LLM,
   meta: {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
-    size: { width: 360, height: 220 },
   },
   formMeta: {
     render: () => {
@@ -310,7 +307,6 @@ export const pluginNodeRegistry: FlowNodeRegistry = {
   type: WorkflowNodeType.Plugin,
   meta: {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
-    size: { width: 340, height: 160 },
   },
   formMeta: {
     render: () => {
@@ -346,7 +342,6 @@ export const conditionNodeRegistry: FlowNodeRegistry = {
   type: WorkflowNodeType.Condition,
   meta: {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
-    size: { width: 340, height: 150 },
   },
   formMeta: {
     render: () => (
@@ -367,7 +362,6 @@ export const codeNodeRegistry: FlowNodeRegistry = {
   type: WorkflowNodeType.Code,
   meta: {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
-    size: { width: 380, height: 220 },
   },
   formMeta: {
     render: () => (
@@ -407,7 +401,6 @@ export const knowledgeNodeRegistry: FlowNodeRegistry = {
   type: WorkflowNodeType.Knowledge,
   meta: {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
-    size: { width: 340, height: 150 },
   },
   formMeta: {
     render: () => {
@@ -438,7 +431,6 @@ export const databaseNodeRegistry: FlowNodeRegistry = {
   type: WorkflowNodeType.Database,
   meta: {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
-    size: { width: 340, height: 150 },
   },
   formMeta: {
     render: () => {
@@ -477,7 +469,6 @@ export const intentNodeRegistry: FlowNodeRegistry = {
   type: WorkflowNodeType.Intent,
   meta: {
     defaultPorts: [{ type: 'input' }, { type: 'output' }, { type: 'output' }],
-    size: { width: 340, height: 160 },
   },
   formMeta: {
     render: () => (
@@ -508,7 +499,6 @@ export const textNodeRegistry: FlowNodeRegistry = {
   type: WorkflowNodeType.Text,
   meta: {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
-    size: { width: 340, height: 170 },
   },
   formMeta: {
     render: () => (
@@ -533,7 +523,6 @@ export const variableAssignNodeRegistry: FlowNodeRegistry = {
   type: WorkflowNodeType.VariableAssign,
   meta: {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
-    size: { width: 340, height: 150 },
   },
   formMeta: {
     render: () => (
@@ -557,7 +546,6 @@ export const variableAggNodeRegistry: FlowNodeRegistry = {
   type: WorkflowNodeType.VariableAgg,
   meta: {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
-    size: { width: 340, height: 150 },
   },
   formMeta: {
     render: () => (
@@ -591,7 +579,6 @@ export const httpNodeRegistry: FlowNodeRegistry = {
   type: WorkflowNodeType.Http,
   meta: {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
-    size: { width: 380, height: 200 },
   },
   formMeta: {
     render: () => (
@@ -636,7 +623,6 @@ export const messageNodeRegistry: FlowNodeRegistry = {
   type: WorkflowNodeType.Message,
   meta: {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
-    size: { width: 340, height: 150 },
   },
   formMeta: {
     render: () => (

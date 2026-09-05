@@ -12,18 +12,20 @@ import {
 import { nodePanelBus } from './node-events';
 import type { WorkflowGraphJSON } from '@/service/types';
 
+/** 需要更宽画布的节点类型 */
+const WIDE_TYPES = new Set(['llm', 'code', 'http']);
+
 /**
- * 节点外壳：负责拖拽、选中、端口渲染、hover 工具条。
- * 参照 FlowGram 官方 demo 的 NodeWrapper 模式。
+ * 节点外壳：拖拽、选中、端口渲染、hover 工具条（悬浮于节点外顶部，不遮挡内容）。
+ * 拖拽手柄 = 节点头部；内容区 mousedown 已阻断。
  */
 export function BaseNode() {
   const nodeRender = useNodeRender();
   const ctx = useClientContext();
   const form = nodeRender.form;
   const { node, deleteNode, readonly } = nodeRender;
-  // 画布节点是独立 React root，经模块总线把 form 与类型传给 React 层 Drawer
-  const openDetail = () =>
-    nodePanelBus.openDetail?.(String(node.id), form, String(node.flowNodeType));
+
+  const type = String(node.flowNodeType);
 
   const copyNode = () => {
     // 复制 = 读取节点 JSON → 偏移 40px 创建副本
@@ -40,9 +42,13 @@ export function BaseNode() {
   return (
     <NodeWrapper
       nodeRender={nodeRender}
+      nodeType={type}
+      wide={WIDE_TYPES.has(type)}
       onCopy={copyNode}
       onDelete={deleteNode}
-      onOpenDetail={openDetail}
+      onOpenDetail={() =>
+        nodePanelBus.openDetail?.(String(node.id), form, type)
+      }
       readonly={readonly}
     >
       {form?.render()}
@@ -53,6 +59,8 @@ export function BaseNode() {
 interface NodeWrapperProps {
   nodeRender: ReturnType<typeof useNodeRender>;
   children: React.ReactNode;
+  nodeType: string;
+  wide: boolean;
   onCopy: () => void;
   onDelete: () => void;
   onOpenDetail: () => void;
@@ -62,6 +70,8 @@ interface NodeWrapperProps {
 function NodeWrapper({
   nodeRender,
   children,
+  nodeType,
+  wide,
   onCopy,
   onDelete,
   onOpenDetail,
@@ -84,9 +94,53 @@ function NodeWrapper({
 
   return (
     <>
+      {!readonly && selected && (
+        <div
+          className="mc-node-toolbar"
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <Tooltip title="详细配置">
+            <Button
+              size="small"
+              type="text"
+              icon={<ExpandOutlined />}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenDetail();
+              }}
+            />
+          </Tooltip>
+          <Tooltip title="复制节点">
+            <Button
+              size="small"
+              type="text"
+              icon={<CopyOutlined />}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCopy();
+              }}
+            />
+          </Tooltip>
+          <Tooltip title="删除节点">
+            <Button
+              size="small"
+              type="text"
+              danger
+              icon={<DeleteOutlined />}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete();
+              }}
+            />
+          </Tooltip>
+        </div>
+      )}
       <div
         ref={nodeRef}
-        className={`mc-node${selected ? ' selected' : ''}`}
+        className={`mc-node${selected ? ' selected' : ''}${wide ? ' is-wide' : ''}`}
+        data-node-id={String(node.id)}
+        data-node-type={nodeType}
+        data-node-selected={String(selected)}
         draggable
         onDragStart={(e) => startDrag(e)}
         onClick={(e) => selectNode(e)}
@@ -96,51 +150,8 @@ function NodeWrapper({
         }}
         onFocus={onFocus}
         onBlur={onBlur}
-        data-node-id={String(node.id)}
-        data-node-selected={String(selected)}
       >
         {children}
-        {!readonly && (
-          <div
-            className="mc-node-toolbar"
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <Tooltip title="详细配置">
-              <Button
-                size="small"
-                type="text"
-                icon={<ExpandOutlined />}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenDetail();
-                }}
-              />
-            </Tooltip>
-            <Tooltip title="复制节点">
-              <Button
-                size="small"
-                type="text"
-                icon={<CopyOutlined />}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onCopy();
-                }}
-              />
-            </Tooltip>
-            <Tooltip title="删除节点">
-              <Button
-                size="small"
-                type="text"
-                danger
-                icon={<DeleteOutlined />}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete();
-                }}
-              />
-            </Tooltip>
-          </div>
-        )}
       </div>
       {portsRender}
     </>

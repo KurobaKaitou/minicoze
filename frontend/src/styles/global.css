@@ -511,6 +511,13 @@ body {
   line-height: 1.7;
 }
 
+/* 工作流节点内 textarea 高度与字号 */
+.mc-form-content textarea {
+  width: 100%;
+  font-size: 12px !important;
+  line-height: 1.6 !important;
+}
+
 /* ---------- 调试聊天 ---------- */
 .debug-chat {
   width: 460px;

@@ -94,19 +94,19 @@
 
 /* ---------- 节点样式 ---------- */
 .mc-node {
-  width: 100%;
-  height: 100%;
+  width: 320px;
   background: var(--mc-bg-container);
   border: 1px solid var(--mc-border);
-  border-radius: 12px;
-  box-shadow: 0 2px 6px rgb(20 20 40 / 6%);
-  overflow: hidden;
+  border-radius: 4px;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   cursor: grab;
-  transition:
-    box-shadow 0.15s,
-    border-color 0.15s;
+  transition: border-color 0.15s;
+}
+
+.mc-node.is-wide {
+  width: 360px;
 }
 
 .mc-node:hover {
@@ -124,35 +124,91 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--mc-border);
   background: var(--mc-fill-quaternary);
+  cursor: grab;
+}
+
+.mc-form-header:active {
+  cursor: grabbing;
+}
+
+.mc-form-header .mc-form-header-icon {
+  filter: saturate(0.9);
 }
 
 .mc-form-header-icon {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 3px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 11px;
   color: #fff;
   flex-shrink: 0;
 }
 
+.mc-form-title-text {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.mc-form-title-text {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  user-select: none;
+}
+
 .mc-form-title-input {
   font-weight: 600;
-  padding: 0 !important;
+  padding: 0 4px !important;
+  flex: 1;
+  min-width: 0;
+}
+
+.mc-form-title-input.editing {
+  background: var(--mc-bg-container);
+  border-color: var(--mc-primary) !important;
+}
+
+.mc-form-title-input.editing {
+  background: var(--mc-bg-container);
+  border-color: var(--mc-primary) !important;
 }
 
 .mc-form-content {
-  padding: 10px 12px;
+  padding: 10px 12px 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  overflow-y: auto;
   font-size: 12px;
+}
+
+.mc-form-content .ant-select,
+.mc-form-content .ant-input-number,
+.mc-form-content .ant-input,
+.mc-form-content .ant-input-affix-wrapper {
+  width: 100%;
+}
+
+.mc-form-content .ant-select,
+.mc-form-content .ant-input-number,
+.mc-form-content .ant-input,
+.mc-form-content .ant-input-affix-wrapper,
+.mc-form-content .ant-input-outlined {
+  width: 100%;
 }
 
 .mc-form-item-label {
@@ -285,20 +341,15 @@
 /* ---------- 节点 hover 工具条 ---------- */
 .mc-node-toolbar {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  display: none;
+  top: -30px;
+  right: -1px;
+  display: flex;
   gap: 0;
   background: var(--mc-bg-container);
   border: 1px solid var(--mc-border);
   border-radius: 4px;
   padding: 0 2px;
   z-index: 3;
-}
-
-.mc-node:hover .mc-node-toolbar,
-.mc-node.selected .mc-node-toolbar {
-  display: flex;
 }
 
 /* ---------- 添加节点面板（拖线松手弹出） ---------- */

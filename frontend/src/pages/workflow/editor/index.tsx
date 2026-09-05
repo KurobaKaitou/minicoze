@@ -24,10 +24,11 @@ import {
   useClientContext,
   usePlaygroundTools,
   useService,
+  WorkflowOperationBaseService,
 } from '@flowgram.ai/free-layout-editor';
-import { WorkflowNodePanelService } from '@flowgram.ai/free-node-panel-plugin';
 import { useUndoRedo } from '@flowgram.ai/free-history-plugin';
 import { useAutoLayout } from '@flowgram.ai/free-layout-editor';
+import { WorkflowNodePanelService } from '@flowgram.ai/free-node-panel-plugin';
 import type { EditorBridge } from './editor-props';
 import { NodePanelProvider } from './node-panel-context';
 import '@flowgram.ai/free-layout-editor/index.css';
@@ -290,16 +291,22 @@ export function WorkflowEditorPage() {
   );
 }
 
-/** 画布拖放区：接收左侧面板拖入的节点（client 坐标 → 画布坐标后创建） */
+/** 画布拖放区：接收左侧面板拖入的节点 + 右键菜单（空白加节点/节点操作） */
 function CanvasDropArea({ children }: { children: React.ReactNode }) {
   const ctx = useClientContext();
+  const operationService = useService<{
+    deleteNode: (n: unknown) => void;
+  }>(WorkflowOperationBaseService);
+  const [menu, setMenu] = useState<{
+    x: number;
+    y: number;
+    canvasPos: { x: number; y: number };
+    nodeId: string | null;
+    nodeType: string;
+    nodeTitle: string;
+  } | null>(null);
 
-  const onDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    const type = e.dataTransfer.getData(
-      'application/minicoze-node',
-    ) as (typeof ADDABLE_NODE_TYPES)[number];
-    if (!type || !ADDABLE_NODE_TYPES.includes(type)) return;
+  const mouseToCanvas = (e: React.MouseEvent) => {
     const config = (
       ctx.playground as unknown as {
         config: {
@@ -307,10 +314,61 @@ function CanvasDropArea({ children }: { children: React.ReactNode }) {
         };
       }
     ).config;
-    const pos = config.getPosFromMouseEvent(e.nativeEvent);
+    return config.getPosFromMouseEvent(e.nativeEvent);
+  };
+
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const type = e.dataTransfer.getData(
+      'application/minicoze-node',
+    ) as (typeof ADDABLE_NODE_TYPES)[number];
+    if (!type || !ADDABLE_NODE_TYPES.includes(type)) return;
+    const pos = mouseToCanvas(e);
     ctx.document.createWorkflowNodeByType(type, pos, {
       data: { title: NODE_KIND_META[type].title },
     });
+  };
+
+  const onContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const pos = mouseToCanvas(e);
+    const nodeEl = (e.target as HTMLElement).closest(
+      '[data-node-id]',
+    ) as HTMLElement | null;
+    const nodeId = nodeEl?.dataset.nodeId ?? null;
+    const node = nodeId
+      ? ctx.document.getAllNodes().find((n) => String(n.id) === nodeId)
+      : undefined;
+    const jsonData = node?.toJSON() as
+      { data?: { title?: string } } | undefined;
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      canvasPos: pos,
+      nodeId,
+      nodeType: String(node?.flowNodeType ?? ''),
+      nodeTitle: String(jsonData?.data?.title ?? nodeId ?? ''),
+    });
+  };
+
+  const closeMenu = () => setMenu(null);
+
+  const copyNode = (nodeId: string) => {
+    const json = ctx.document.toJSON() as WorkflowGraphJSON;
+    const source = json.nodes.find((n) => n.id === nodeId);
+    if (!source) return;
+    ctx.document.createWorkflowNodeByType(
+      source.type,
+      { x: source.position.x + 40, y: source.position.y + 40 },
+      { data: { ...source.data, title: `${source.data?.title ?? ''} 副本` } },
+    );
+  };
+
+  const deleteNodeById = (nodeId: string) => {
+    const node = ctx.document
+      .getAllNodes()
+      .find((n) => String(n.id) === nodeId);
+    if (node) operationService.deleteNode(node);
   };
 
   return (
@@ -321,8 +379,69 @@ function CanvasDropArea({ children }: { children: React.ReactNode }) {
         e.dataTransfer.dropEffect = 'copy';
       }}
       onDrop={onDrop}
+      onContextMenu={onContextMenu}
+      onClick={closeMenu}
     >
       {children}
+      {menu && (
+        <div
+          className="canvas-context-menu"
+          style={{ left: menu.x, top: menu.y }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {menu.nodeId ? (
+            <>
+              <div className="canvas-context-menu-title">{menu.nodeTitle}</div>
+              <div
+                className="canvas-context-menu-item"
+                onClick={() => {
+                  copyNode(menu.nodeId!);
+                  closeMenu();
+                }}
+              >
+                📋 复制节点
+              </div>
+              <div
+                className="canvas-context-menu-item danger"
+                onClick={() => {
+                  deleteNodeById(menu.nodeId!);
+                  closeMenu();
+                }}
+              >
+                🗑️ 删除节点
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="canvas-context-menu-title">添加节点</div>
+              {ADDABLE_NODE_TYPES.map((type) => (
+                <div
+                  key={type}
+                  className="canvas-context-menu-item"
+                  onClick={() => {
+                    ctx.document.createWorkflowNodeByType(
+                      type,
+                      menu.canvasPos,
+                      {
+                        data: { title: NODE_KIND_META[type].title },
+                      },
+                    );
+                    closeMenu();
+                  }}
+                >
+                  <span
+                    className="wf-palette-icon"
+                    style={{ background: NODE_KIND_META[type].color }}
+                  >
+                    {NODE_KIND_META[type].icon}
+                  </span>
+                  {NODE_KIND_META[type].title}
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
