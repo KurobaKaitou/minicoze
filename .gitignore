@@ -1,6 +1,10 @@
 # 数据库文件（bind mount 落盘的数据，绝不进 git）
 docker/data/
 
+# pnpm 项目本地 store（node_modules 链接来源，本地缓存不进 git）
+.pnpm-store/
+debug.log
+
 # 环境配置（含密码，模板见 docker/.env.example）
 docker/.env
 

@@ -3,8 +3,10 @@ import type { ChatMessage } from './types';
 
 /**
  * 对话 SSE 事件名。与后端的契约：POST /api/chat/stream 返回 text/event-stream，
- * 事件序：chat.created → message.delta* → message.completed → chat.completed → done
- * 后端按这套事件名下发即可，前端解析器已按事件名分发。
+ * 事件序：chat.created → (reasoning.delta* → reasoning.completed)? → message.delta*
+ *   → message.completed → chat.completed → done
+ * reasoning_* 为「思考过程」流（可选，随模型/意图出现）；后端按这套事件名下发即可，
+ * 前端解析器已按事件名分发。
  */
 export const SSE_EVENTS = {
   CHAT_CREATED: 'conversation.chat.created',
@@ -12,6 +14,10 @@ export const SSE_EVENTS = {
   MESSAGE_COMPLETED: 'conversation.message.completed',
   CHAT_COMPLETED: 'conversation.chat.completed',
   CHAT_FAILED: 'conversation.chat.failed',
+  /** 思考过程增量文本 */
+  REASONING_DELTA: 'conversation.message.reasoning_delta',
+  /** 思考过程结束（携带完整 reasoning 文本） */
+  REASONING_COMPLETED: 'conversation.message.reasoning_completed',
   DONE: 'done',
 } as const;
 

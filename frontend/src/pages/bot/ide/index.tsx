@@ -13,34 +13,20 @@ import {
   Modal,
   Select,
   Spin,
+  Splitter,
   Tag,
 } from 'antd';
 import {
   ArrowLeftOutlined,
-  CommentOutlined,
-  EditOutlined,
   SettingOutlined,
-  ThunderboltOutlined,
-  DatabaseOutlined,
 } from '@ant-design/icons';
 import { botApi } from '@/service/bot';
-import { OrchestrateTab } from './components/OrchestrateTab';
-import { SkillTab } from './components/SkillTab';
-import { ExperienceTab } from './components/ExperienceTab';
-import { MemoryTab } from './components/MemoryTab';
+import { ConfigHubPanel } from './components/ConfigHubPanel';
+import { PersonaPanel } from './components/PersonaPanel';
 import { DebugChat } from './components/DebugChat';
 import type { BotConfig, BotPublishRecord } from '@/service/types';
 import { formatTime } from '@/utils/format';
-
-type RailTab = 'orchestrate' | 'skills' | 'experience' | 'memory';
-
-const RAIL_TABS: { key: RailTab; label: string; icon: typeof EditOutlined }[] =
-  [
-    { key: 'orchestrate', label: '编排', icon: EditOutlined },
-    { key: 'skills', label: '技能', icon: ThunderboltOutlined },
-    { key: 'experience', label: '对话体验', icon: CommentOutlined },
-    { key: 'memory', label: '记忆', icon: DatabaseOutlined },
-  ];
+import './ide.css';
 
 const EMOJI_OPTIONS = [
   '🤖',
@@ -70,7 +56,6 @@ export function AgentIdePage() {
     retry: false,
   });
 
-  const [tab, setTab] = useState<RailTab>('orchestrate');
   const [config, setConfig] = useState<BotConfig | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>(
     'idle',
@@ -207,66 +192,47 @@ export function AgentIdePage() {
           </Button>
         </div>
       </div>
+
       <div className="ide-body">
-        {/* 左侧图标栏 */}
-        <div className="ide-rail">
-          {RAIL_TABS.map(({ key, label, icon: Icon }) => (
-            <div
-              key={key}
-              className={`ide-rail-item${tab === key ? ' active' : ''}`}
-              onClick={() => setTab(key)}
-            >
-              <Icon />
-              <span>{label}</span>
+        <Splitter className="ide-splitter">
+          {/* 板块一：配置中枢（技能/对话体验/记忆） */}
+          <Splitter.Panel defaultSize={380} min={300} max={520}>
+            <div className="ide-panel ide-panel-left">
+              <div className="ide-panel-title">配置中枢</div>
+              <ConfigHubPanel
+                config={config}
+                onChange={(patch) =>
+                  setConfig((prev) => (prev ? { ...prev, ...patch } : prev))
+                }
+              />
             </div>
-          ))}
-        </div>
+          </Splitter.Panel>
 
-        {/* 中间编排面板 */}
-        <div className="ide-center">
-          <div className="ide-panel">
-            {tab === 'orchestrate' && (
-              <OrchestrateTab
+          {/* 板块二：人设与回复逻辑 */}
+          <Splitter.Panel min={360}>
+            <div className="ide-panel ide-panel-center">
+              <div className="ide-panel-title">人设与回复逻辑</div>
+              <PersonaPanel
                 config={config}
                 onChange={(patch) =>
                   setConfig((prev) => (prev ? { ...prev, ...patch } : prev))
                 }
               />
-            )}
-            {tab === 'skills' && (
-              <SkillTab
-                config={config}
-                onChange={(patch) =>
-                  setConfig((prev) => (prev ? { ...prev, ...patch } : prev))
-                }
-              />
-            )}
-            {tab === 'experience' && (
-              <ExperienceTab
-                config={config}
-                onChange={(patch) =>
-                  setConfig((prev) => (prev ? { ...prev, ...patch } : prev))
-                }
-              />
-            )}
-            {tab === 'memory' && (
-              <MemoryTab
-                config={config}
-                onChange={(patch) =>
-                  setConfig((prev) => (prev ? { ...prev, ...patch } : prev))
-                }
-              />
-            )}
-          </div>
-        </div>
+            </div>
+          </Splitter.Panel>
 
-        {/* 右侧调试聊天 */}
-        <DebugChat
-          botId={bot.bot_id}
-          botName={bot.name}
-          emoji={bot.emoji}
-          config={config}
-        />
+          {/* 板块三：预览与调试小助手 */}
+          <Splitter.Panel defaultSize={420} min={340} collapsible>
+            <div className="ide-panel ide-panel-right">
+              <DebugChat
+                botId={bot.bot_id}
+                botName={bot.name}
+                emoji={bot.emoji}
+                config={config}
+              />
+            </div>
+          </Splitter.Panel>
+        </Splitter>
       </div>
 
       <Modal

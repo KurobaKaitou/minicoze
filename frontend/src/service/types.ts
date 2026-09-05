@@ -130,6 +130,8 @@ export interface ChatMessage {
   type: 'answer' | 'verbose';
   content: string;
   status: 'streaming' | 'completed' | 'failed';
+  /** 思考过程文本（assistant 可选，reasoning 流式累加） */
+  reasoning?: string;
 }
 
 /** 技能资源（插件/工作流/知识库/数据库）。P0 为静态 mock，后续替换为各域真实接口 */

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { App, Button, Input, Tag, Tooltip } from 'antd';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Bubble, Sender, Think, Welcome } from '@ant-design/x';
+import { Button, Tag, Tooltip } from 'antd';
 import {
   CheckCircleOutlined,
   ClearOutlined,
-  SendOutlined,
 } from '@ant-design/icons';
 import { SSE_EVENTS, streamChat, appendDelta } from '@/service/chat';
 import { genId } from '@/utils/format';
@@ -25,21 +25,18 @@ interface VerboseStep {
   status: 'running' | 'succeeded';
 }
 
-/** 右侧「预览与调试」聊天面板：SSE 流式输出 + 工作流执行过程卡片 */
+/**
+ * 板块三「预览与调试小助手」：基于 @ant-design/x 的流式聊天面板。
+ * - 正文仍复用 MarkdownMessage（GFM + 代码高亮），不重复实现渲染。
+ * - 思考过程（reasoning）用 <Think> 折叠块承载，流式累加。
+ * - 工作流执行过程（verbose）作为回答前的过程卡片展示。
+ */
 export function DebugChat({ botId, botName, emoji, config }: Props) {
-  const { message } = App.useApp();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [verboseSteps, setVerboseSteps] = useState<VerboseStep[]>([]);
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
   const chatIdRef = useRef(genId());
-  const bodyRef = useRef<HTMLDivElement>(null);
-
-  // 消息变化（新增/流式增长）时滚到底部
-  useEffect(() => {
-    const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, verboseSteps]);
 
   const send = async (text: string) => {
     const content = text.trim();
@@ -73,12 +70,33 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
         (event, data) => {
           const d = data as {
             content?: string;
+            reasoning?: string;
             node_id?: string;
             title?: string;
             workflow?: string;
           };
           if (event === SSE_EVENTS.MESSAGE_DELTA && d.content) {
             setMessages((prev) => appendDelta(prev, asstId, d.content ?? ''));
+          } else if (
+            event === SSE_EVENTS.REASONING_DELTA &&
+            d.content
+          ) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === asstId
+                  ? { ...m, reasoning: (m.reasoning ?? '') + (d.content ?? '') }
+                  : m,
+              ),
+            );
+          } else if (
+            event === SSE_EVENTS.REASONING_COMPLETED &&
+            d.reasoning != null
+          ) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === asstId ? { ...m, reasoning: d.reasoning } : m,
+              ),
+            );
           } else if (event === 'workflow.node.started') {
             setVerboseSteps((prev) => [
               ...prev.filter((s) => s.nodeId !== d.node_id),
@@ -124,11 +142,10 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
             : m,
         ),
       );
-    } catch (e) {
+    } catch {
       setMessages((prev) =>
         prev.map((m) => (m.id === asstId ? { ...m, status: 'failed' } : m)),
       );
-      message.error(e instanceof Error ? e.message : '对话失败');
     } finally {
       setStreaming(false);
     }
@@ -142,22 +159,99 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
   };
 
   const showGreeting = messages.length === 0;
-  const canSend = input.trim().length > 0 && !streaming;
-  const bgStyle =
-    config.chat_background && /^#[0-9a-fA-F]{3,8}$/.test(config.chat_background)
-      ? { background: config.chat_background }
-      : undefined;
   const showVerbose = verboseSteps.length > 0;
 
   // 输入 / 唤起快捷指令
-  const commands = (config.shortcut_commands ?? []).filter((c) =>
-    c.name.trim(),
-  );
+  const commands = (config.shortcut_commands ?? []).filter((c) => c.name.trim());
   const showCommandMenu = input.startsWith('/') && commands.length > 0;
   const commandKeyword = input.slice(1).toLowerCase();
   const filteredCommands = commands.filter((c) =>
     c.name.toLowerCase().includes(commandKeyword),
   );
+
+  const suggested = config.suggested_questions.filter((q) => q.trim());
+
+  /** 组装消息列表项（Bubble.List.items） */
+  const items = useMemo(() => {
+    const list: {
+      key: string;
+      role: string;
+      content: ReactNode;
+    }[] = [];
+
+    for (const m of messages) {
+      if (m.role === 'user') {
+        list.push({ key: m.id, role: 'user', content: m.content });
+        continue;
+      }
+      const streamingNow = m.status === 'streaming';
+      const hasVerbose = showVerbose && streamingNow;
+      const isThinking =
+        streamingNow && !m.content && m.reasoning;
+      const isWaitingWorkflow =
+        streamingNow && !m.content && !m.reasoning && showVerbose;
+      const failed = m.status === 'failed';
+
+      list.push({
+        key: m.id,
+        role: 'assistant',
+        content: (
+          <div className="mc-assistant-content">
+            {hasVerbose && verboseSteps.length > 0 && (
+              <div className="verbose-card">
+                <div className="verbose-card-title">
+                  工作流执行过程 · {verboseSteps[0]?.workflow}
+                </div>
+                {verboseSteps.map((s) => (
+                  <div key={s.nodeId} className="verbose-step">
+                    {s.status === 'succeeded' ? (
+                      <CheckCircleOutlined
+                        style={{ color: 'var(--mc-primary)' }}
+                      />
+                    ) : (
+                      <span className="verbose-step-dot" />
+                    )}
+                    <span>{s.title}</span>
+                    {s.status === 'running' && (
+                      <Tag color="processing" style={{ marginLeft: 'auto' }}>
+                        执行中
+                      </Tag>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {isThinking ? (
+              <div className="mc-thinking-row">
+                <Think loading title="思考过程" className="mc-think">
+                  <MarkdownMessage content={m.reasoning ?? ''} />
+                </Think>
+              </div>
+            ) : m.reasoning ? (
+              <Think title="思考过程" className="mc-think" defaultExpanded={false}>
+                <MarkdownMessage content={m.reasoning ?? ''} />
+              </Think>
+            ) : null}
+            {m.content ? (
+              <MarkdownMessage content={m.content} />
+            ) : isWaitingWorkflow ? (
+              <span className="text-tertiary">执行工作流中…</span>
+            ) : streamingNow ? (
+              <span className="text-tertiary">思考中…</span>
+            ) : failed ? (
+              <span className="text-danger">回复失败，请重试</span>
+            ) : null}
+          </div>
+        ),
+      });
+    }
+    return list;
+  }, [messages, verboseSteps, showVerbose]);
+
+  const bgStyle =
+    config.chat_background && /^#[0-9a-fA-F]{3,8}$/.test(config.chat_background)
+      ? { background: config.chat_background }
+      : undefined;
 
   return (
     <div className="debug-chat">
@@ -176,23 +270,23 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
         </Tooltip>
       </div>
 
-      <div className="debug-chat-body" ref={bodyRef} style={bgStyle}>
-        {showGreeting && (
-          <div className="msg-row assistant" style={{ display: 'block' }}>
-            {config.opening_statement.trim() ? (
-              <div className="greeting-bubble">
-                <MarkdownMessage content={config.opening_statement} />
-              </div>
-            ) : (
-              <div className="greeting-bubble">
-                调试面板：输入消息开始与「{botName}」对话。
-              </div>
-            )}
-            {config.suggested_questions.filter((q) => q.trim()).length > 0 && (
-              <div className="suggest-chips">
-                {config.suggested_questions
-                  .filter((q) => q.trim())
-                  .map((q, i) => (
+      <div className="debug-chat-body" style={bgStyle}>
+        {showGreeting ? (
+          <div className="debug-welcome">
+            <Welcome
+              variant="borderless"
+              title={`你好，我是 ${botName}`}
+              description={
+                config.opening_statement.trim() ? (
+                  <MarkdownMessage content={config.opening_statement} />
+                ) : (
+                  `调试面板：输入消息开始与「${botName}」对话。`
+                )
+              }
+            extra={
+              suggested.length > 0 ? (
+                <div className="suggest-chips">
+                  {suggested.map((q, i) => (
                     <span
                       key={i}
                       className="suggest-chip"
@@ -201,67 +295,27 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
                       {q}
                     </span>
                   ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {messages.map((m) =>
-          m.role === 'user' ? (
-            <div className="msg-row user" key={m.id}>
-              <div className="msg-bubble">{m.content}</div>
-            </div>
-          ) : (
-            <div className="msg-row assistant" key={m.id}>
-              <div className="msg-avatar">{emoji}</div>
-              <div className="msg-with-verbose">
-                {showVerbose && (
-                  <div className="verbose-card">
-                    <div className="verbose-card-title">
-                      工作流执行过程 · {verboseSteps[0]?.workflow}
-                    </div>
-                    {verboseSteps.map((s) => (
-                      <div key={s.nodeId} className="verbose-step">
-                        {s.status === 'succeeded' ? (
-                          <CheckCircleOutlined
-                            style={{ color: 'var(--mc-primary)' }}
-                          />
-                        ) : (
-                          <span className="verbose-step-dot" />
-                        )}
-                        <span>{s.title}</span>
-                        {s.status === 'running' && (
-                          <Tag
-                            color="processing"
-                            style={{ marginLeft: 'auto' }}
-                          >
-                            执行中
-                          </Tag>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <div
-                  className={`msg-bubble${
-                    m.status === 'streaming' ? ' streaming-cursor' : ''
-                  }${m.status === 'failed' ? ' msg-failed' : ''}`}
-                >
-                  {m.content ? (
-                    <MarkdownMessage content={m.content} />
-                  ) : m.status === 'streaming' ? (
-                    verboseSteps.length > 0 ? (
-                      '执行工作流中…'
-                    ) : (
-                      '思考中…'
-                    )
-                  ) : (
-                    <span className="msg-failed">回复失败，请重试</span>
-                  )}
                 </div>
-              </div>
-            </div>
-          ),
+              ) : null
+            }
+            />
+          </div>
+        ) : (
+          <Bubble.List
+            autoScroll
+            className="mc-bubble-list"
+            items={items}
+            role={{
+              assistant: {
+                placement: 'start',
+                avatar: <span className="mc-avatar-emoji">{emoji}</span>,
+              },
+              user: {
+                placement: 'end',
+                variant: 'filled',
+              },
+            }}
+          />
         )}
       </div>
 
@@ -286,29 +340,16 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
             ))}
           </div>
         )}
-        <div className="debug-chat-input">
-          <Input.TextArea
-            rows={2}
-            maxLength={2000}
-            placeholder={streaming ? '回复中…' : '输入消息调试智能体'}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onPressEnter={(e) => {
-              if (!e.shiftKey) {
-                e.preventDefault();
-                if (canSend) send(input);
-              }
-            }}
-          />
-          <Button
-            type="primary"
-            icon={<SendOutlined />}
-            disabled={!canSend}
-            loading={streaming}
-            onClick={() => send(input)}
-          />
-        </div>
-        <div className="chat-input-hint">Enter 发送 · Shift + Enter 换行</div>
+        <Sender
+          value={input}
+          onChange={setInput}
+          onSubmit={(msg) => send(msg)}
+          loading={streaming}
+          placeholder={streaming ? '回复中…' : '输入消息调试智能体'}
+          submitType="enter"
+          autoSize={{ minRows: 1, maxRows: 4 }}
+          footer={<span className="chat-input-hint">Enter 发送 · Shift + Enter 换行</span>}
+        />
       </div>
     </div>
   );

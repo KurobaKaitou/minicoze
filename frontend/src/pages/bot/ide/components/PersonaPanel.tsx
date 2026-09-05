@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   Alert,
   Button,
@@ -29,7 +29,11 @@ const PROMPT_VARIABLES = [
   { label: '对话轮次', value: '{{dialog_round}}' },
 ];
 
-export function OrchestrateTab({ config, onChange }: Props) {
+/**
+ * 板块二「人设与回复逻辑」：智能体的人格 Prompt + 模型与推理参数 + 兜底回复。
+ * 常驻于中间宽面板，与右侧预览调试同屏，便于「边写人设边看效果」。
+ */
+export function PersonaPanel({ config, onChange }: Props) {
   const navigate = useNavigate();
   const { data: models = [] } = useQuery({
     queryKey: ['models'],
@@ -44,7 +48,7 @@ export function OrchestrateTab({ config, onChange }: Props) {
   });
 
   return (
-    <>
+    <div className="ide-panel-scroll">
       <section className="ide-panel-section">
         <div className="section-head">
           <h3>人设与回复逻辑</h3>
@@ -66,7 +70,9 @@ export function OrchestrateTab({ config, onChange }: Props) {
                           </div>
                         ),
                         onClick: () =>
-                          onChange({ prompt: `${config.prompt}${p.content}` }),
+                          onChange({
+                            prompt: `${config.prompt}${p.content}`,
+                          }),
                       }))
                     : [
                         {
@@ -218,6 +224,6 @@ export function OrchestrateTab({ config, onChange }: Props) {
           />
         </div>
       </section>
-    </>
+    </div>
   );
 }

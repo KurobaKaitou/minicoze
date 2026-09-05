@@ -23,6 +23,8 @@ const SSE_EVENTS = {
   MESSAGE_COMPLETED: 'conversation.message.completed',
   CHAT_COMPLETED: 'conversation.chat.completed',
   CHAT_FAILED: 'conversation.chat.failed',
+  REASONING_DELTA: 'conversation.message.reasoning_delta',
+  REASONING_COMPLETED: 'conversation.message.reasoning_completed',
   DONE: 'done',
 } as const;
 
@@ -52,6 +54,15 @@ function buildAnswer(botId: number, content: string): string {
   }
   answer += '还想测点什么？';
   return answer;
+}
+
+/** 依据用户输入生成一段"思考过程"文本（Mock，用于前端演示 reasoning 流式展示） */
+function buildReasoning(content: string): string {
+  return (
+    `用户的问题是：「${content.slice(0, 40)}」。\n` +
+    `我需要先拆解意图：判断是否涉及外部数据或既定流程，再决定是直接回答还是走工作流/技能。\n` +
+    `确认无需调用额外工具，直接基于内置知识组织一段简洁、结构化的回复。`
+  );
 }
 
 /** 试运行请求里的节点（graph.nodes 的最小子集） */
@@ -174,6 +185,26 @@ export function mockSsePlugin(): Plugin {
             new Promise<void>((r) => setTimeout(r, ms));
 
           send(SSE_EVENTS.CHAT_CREATED, { chat_id: chatId });
+
+          // 思考过程（reasoning）：先流式下发一段"思考"再进入正文，模拟真实大模型先推理后作答。
+          const reasoning = buildReasoning(content);
+          const reasoningChunks =
+            reasoning.match(/[\s\S]{1,8}/g) ?? [];
+          for (let r = 0; r < reasoningChunks.length; r++) {
+            if (aborted) return;
+            send(SSE_EVENTS.REASONING_DELTA, {
+              id: msgId,
+              role: 'assistant',
+              type: 'reasoning',
+              content: reasoningChunks[r],
+            });
+            await sleep(18);
+          }
+          if (aborted) return;
+          send(SSE_EVENTS.REASONING_COMPLETED, {
+            id: msgId,
+            reasoning,
+          });
 
           // 挂载了工作流的 bot：先流式下发节点执行过程（verbose 事件）
           const wf = BOT_WORKFLOWS[botId];
