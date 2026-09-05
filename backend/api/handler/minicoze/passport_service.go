@@ -5,182 +5,151 @@ package minicoze
 import (
 	"context"
 
-	passport "github.com/KurobaKaitou/minicoze/backend/api/model/passport"
+	minicoze "github.com/KurobaKaitou/minicoze/backend/api/model/minicoze"
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/protocol/consts"
 )
 
-// PassportWebEmailRegisterV2Post 邮箱注册。
-// @Summary 邮箱注册
-// @Description 使用邮箱和密码创建用户，注册成功后建立登录会话。
-// @Tags 用户认证
-// @Accept json
-// @Produce json
-// @Param request body passport.PassportWebEmailRegisterV2PostRequest true "注册信息"
-// @Success 200 {object} passport.PassportWebEmailRegisterV2PostResponse
-// @Failure 400 {string} string "请求参数不合法"
-// @Failure 500 {string} string "服务器内部错误"
-// @Router /api/passport/web/email/register/v2/ [post]
-func PassportWebEmailRegisterV2Post(ctx context.Context, c *app.RequestContext) {
+// Register .
+// @router /api/auth/register [POST]
+func Register(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req passport.PassportWebEmailRegisterV2PostRequest
+	var req minicoze.RegisterRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
 
-	resp := new(passport.PassportWebEmailRegisterV2PostResponse)
+	resp := new(minicoze.RegisterResponse)
 
 	c.JSON(consts.StatusOK, resp)
 }
 
-// PassportWebLogoutGet 退出登录。
-// @Summary 退出登录
-// @Description 清除当前用户的登录会话。请求需要携带 session_key Cookie。
-// @Tags 用户认证
-// @Produce json
-// @Success 200 {object} passport.PassportWebLogoutGetResponse
-// @Failure 401 {string} string "未登录或会话已失效"
-// @Failure 500 {string} string "服务器内部错误"
-// @Router /api/passport/web/logout/ [get]
-func PassportWebLogoutGet(ctx context.Context, c *app.RequestContext) {
+// Login .
+// @router /api/auth/login [POST]
+func Login(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req passport.PassportWebLogoutGetRequest
+	var req minicoze.LoginRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
 
-	resp := new(passport.PassportWebLogoutGetResponse)
+	resp := new(minicoze.LoginResponse)
 
 	c.JSON(consts.StatusOK, resp)
 }
 
-// PassportWebEmailLoginPost 邮箱密码登录。
-// @Summary 邮箱密码登录
-// @Description 校验邮箱和密码，成功后写入 session_key Cookie。
-// @Tags 用户认证
-// @Accept json
-// @Produce json
-// @Param request body passport.PassportWebEmailLoginPostRequest true "登录信息"
-// @Success 200 {object} passport.PassportWebEmailLoginPostResponse
-// @Failure 400 {string} string "请求参数不合法"
-// @Failure 401 {string} string "邮箱或密码错误"
-// @Failure 500 {string} string "服务器内部错误"
-// @Router /api/passport/web/email/login/ [post]
-func PassportWebEmailLoginPost(ctx context.Context, c *app.RequestContext) {
+// Logout .
+// @router /api/auth/logout [POST]
+func Logout(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req passport.PassportWebEmailLoginPostRequest
+	var req minicoze.LogoutRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
 
-	resp := new(passport.PassportWebEmailLoginPostResponse)
+	resp := new(minicoze.LogoutResponse)
 
 	c.JSON(consts.StatusOK, resp)
 }
 
-// PassportWebEmailPasswordResetGet 重置邮箱密码。
-// @Summary 重置邮箱密码
-// @Description 使用邮箱和验证码重置密码。
-// @Tags 用户认证
-// @Produce json
-// @Param email query string true "邮箱"
-// @Param code query string true "验证码"
-// @Param password query string true "新密码"
-// @Success 200 {object} passport.PassportWebEmailPasswordResetGetResponse
-// @Failure 400 {string} string "请求参数不合法"
-// @Failure 500 {string} string "服务器内部错误"
-// @Router /api/passport/web/email/password/reset/ [get]
-func PassportWebEmailPasswordResetGet(ctx context.Context, c *app.RequestContext) {
+// GetAccountInfo .
+// @router /api/account/info [GET]
+func GetAccountInfo(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req passport.PassportWebEmailPasswordResetGetRequest
+	var req minicoze.GetAccountInfoRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
 
-	resp := new(passport.PassportWebEmailPasswordResetGetResponse)
+	resp := new(minicoze.GetAccountInfoResponse)
 
 	c.JSON(consts.StatusOK, resp)
 }
 
-// PassportAccountInfoV2 获取当前用户信息。
-// @Summary 获取当前用户信息
-// @Description 根据 session_key Cookie 返回当前登录用户的资料。
-// @Tags 用户
-// @Produce json
-// @Success 200 {object} passport.PassportAccountInfoV2Response
-// @Failure 401 {string} string "未登录或会话已失效"
-// @Failure 500 {string} string "服务器内部错误"
-// @Router /api/passport/account/info/v2/ [post]
-func PassportAccountInfoV2(ctx context.Context, c *app.RequestContext) {
+// UpdateProfile .
+// @router /api/account/info [PUT]
+func UpdateProfile(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req passport.PassportAccountInfoV2Request
+	var req minicoze.UpdateProfileRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
 
-	resp := new(passport.PassportAccountInfoV2Response)
+	resp := new(minicoze.UpdateProfileResponse)
 
 	c.JSON(consts.StatusOK, resp)
 }
 
-// UserUpdateAvatar 更新用户头像。
-// @Summary 更新用户头像
-// @Description 上传图片并更新当前用户头像。请求需要携带 session_key Cookie。
-// @Tags 用户
-// @Accept multipart/form-data
-// @Produce json
-// @Param avatar formData file true "头像文件"
-// @Success 200 {object} passport.UserUpdateAvatarResponse
-// @Failure 400 {string} string "头像文件不合法"
-// @Failure 401 {string} string "未登录或会话已失效"
-// @Failure 500 {string} string "服务器内部错误"
-// @Router /api/web/user/update/upload_avatar/ [post]
-func UserUpdateAvatar(ctx context.Context, c *app.RequestContext) {
+// UpdateAvatar .
+// @router /api/account/info/avatar [POST]
+func UpdateAvatar(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req passport.UserUpdateAvatarRequest
+	var req minicoze.UpdateAvatarRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
 
-	resp := new(passport.UserUpdateAvatarResponse)
+	resp := new(minicoze.UpdateAvatarResponse)
 
 	c.JSON(consts.StatusOK, resp)
 }
 
-// UserUpdateProfile 更新用户资料。
-// @Summary 更新用户资料
-// @Description 更新当前用户的昵称、唯一用户名、简介或语言。请求需要携带 session_key Cookie。
-// @Tags 用户
-// @Accept json
-// @Produce json
-// @Param request body passport.UserUpdateProfileRequest true "待更新的用户资料"
-// @Success 200 {object} passport.UserUpdateProfileResponse
-// @Failure 400 {string} string "请求参数不合法"
-// @Failure 401 {string} string "未登录或会话已失效"
-// @Failure 500 {string} string "服务器内部错误"
-// @Router /api/user/update_profile [post]
-func UserUpdateProfile(ctx context.Context, c *app.RequestContext) {
+// ChangePassword .
+// @router /api/account/info/password [POST]
+func ChangePassword(ctx context.Context, c *app.RequestContext) {
 	var err error
-	var req passport.UserUpdateProfileRequest
+	var req minicoze.ChangePasswordRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
 		c.String(consts.StatusBadRequest, err.Error())
 		return
 	}
 
-	resp := new(passport.UserUpdateProfileResponse)
+	resp := new(minicoze.ChangePasswordResponse)
+
+	c.JSON(consts.StatusOK, resp)
+}
+
+// RequestPasswordReset .
+// @router /api/auth/password_reset/request [POST]
+func RequestPasswordReset(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req minicoze.RequestPasswordResetRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		c.String(consts.StatusBadRequest, err.Error())
+		return
+	}
+
+	resp := new(minicoze.RequestPasswordResetResponse)
+
+	c.JSON(consts.StatusOK, resp)
+}
+
+// ConfirmPasswordReset .
+// @router /api/auth/password_reset/confirm [POST]
+func ConfirmPasswordReset(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req minicoze.ConfirmPasswordResetRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		c.String(consts.StatusBadRequest, err.Error())
+		return
+	}
+
+	resp := new(minicoze.ConfirmPasswordResetResponse)
 
 	c.JSON(consts.StatusOK, resp)
 }

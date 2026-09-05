@@ -1,128 +1,144 @@
-namespace go passport
+namespace go minicoze
 
-struct AppUserInfo {
-    1: required string user_unique_name
+// 空响应数据，保持统一的 { code, msg, data } 响应结构
+struct EmptyData {
 }
 
 struct User {
     // Align with the original interface field name
-    1: required i64 user_id_str (agw.js_conv = "str", api.js_conv = "true")
+    1: required i64 user_id (agw.js_conv = "str", api.js_conv = "true")
     2: required string name
     3: required string user_unique_name
     4: required string email
     5: required string description
     6: required string avatar_url
-    7: optional string screen_name
-    8: optional AppUserInfo app_user_info
-    9: optional string locale
-
-    10: i64 user_create_time // unix timestamp in seconds
+    7: optional string locale
+    8: i64 create_at // unix timestamp in seconds
+}
+// Register
+struct RegisterRequest {
+    1: required string email
+    2: required string password
+    3: required string name
 }
 
-struct PassportWebEmailRegisterV2PostRequest {
-    11: required string password
-
-    23: string email
+struct RegisterResponse {
+    1: required i32 code
+    2: required string msg
+    3: required User data
 }
 
-struct PassportWebEmailRegisterV2PostResponse {
-
-    1: required User data
-
-    253: required i32            code
-    254: required string         msg
+// Login
+struct LoginRequest {
+    1: required string email
+    2: required string password
 }
 
-struct PassportWebLogoutGetRequest {
+struct LoginResponse {
+    1: required i32 code
+    2: required string msg
+    3: required User data
 }
 
-struct PassportWebLogoutGetResponse {
-    1: required string redirect_url
+// Logout
+struct LogoutRequest {
 
-    253: required i32            code
-    254: required string         msg
 }
 
-
-struct PassportWebEmailLoginPostRequest {
-    6: required string email
-    7: required string password
+struct LogoutResponse {
+    1: required i32 code
+    2: required string msg
+    3: EmptyData data
 }
 
-struct PassportWebEmailLoginPostResponse {
-    1: required User data
-
-    253: required i32            code
-    254: required string         msg
+// Current user
+struct GetAccountInfoRequest {
 }
 
-struct PassportWebEmailPasswordResetGetRequest {
-    1: string password
-    2: string code
-    3: string email
+struct GetAccountInfoResponse {
+    1: required i32 code
+    2: required string msg
+    3: required User data
 }
 
-struct PassportWebEmailPasswordResetGetResponse {
-    253: required i32            code
-    254: required string         msg
+// Update profile
+struct UpdateProfileRequest {
+    1: optional string name
+    2: optional string unique_name
+    3: optional string description
+    4: optional string locale
 }
 
-struct PassportAccountInfoV2Request {
-}
-struct PassportAccountInfoV2Response {
-    1: required User data
-
-    253: required i32            code
-    254: required string         msg
+struct UpdateProfileResponse {
+    1: required i32 code
+    2: required string msg
+    3: required User data
 }
 
-struct UserUpdateAvatarRequest {
-    3: required binary avatar (api.form = "avatar")
+// Update Avatar
+struct UpdateAvatarRequest {
+    1: required binary avatar (api.form = "avatar")
 }
 
-struct UserUpdateAvatarResponseData {
-    1: required string web_uri
+struct UpdateAvatarResponse {
+    1: required i32 code
+    2: required string msg
+    3: required User data
 }
 
-struct UserUpdateAvatarResponse {
-    1: required UserUpdateAvatarResponseData data
-
-    253: required i32            code
-    254: required string         msg
+// Change password
+struct ChangePasswordRequest {
+    1: required string old_password
+    2: required string new_password
 }
 
-struct UserUpdateProfileRequest {
-    2: optional string name
-    3: optional string user_unique_name
-    5: optional string description
-    6: optional string locale
+struct ChangePasswordResponse {
+    1: required i32 code
+    2: required string msg
+    3: required EmptyData data
 }
 
-struct UserUpdateProfileResponse {
+// Forget password
+// Step 1: Send verification code to email
+struct RequestPasswordResetRequest {
+    1: required string email
+}
 
-    253: required i32            code
-    254: required string         msg
+struct RequestPasswordResetResponse {
+    1: required i32 code
+    2: required string msg
+    3: required EmptyData data
+}
+
+// Step 2: Use verification code to set new password
+struct ConfirmPasswordResetRequest {
+    1: required string email
+    2: required string verification_code
+    3: required string new_password
+}
+
+struct ConfirmPasswordResetResponse {
+    1: required i32 code
+    2: required string msg
+    3: required EmptyData data
 }
 
 service PassportService {
+    RegisterResponse Register(1: RegisterRequest request) (api.post = "/api/auth/register")
 
-    // Email password registration
-    PassportWebEmailRegisterV2PostResponse PassportWebEmailRegisterV2Post(1: PassportWebEmailRegisterV2PostRequest req) (api.post = "/api/passport/web/email/register/v2/")
+    LoginResponse Login(1: LoginRequest request) (api.post = "/api/auth/login")
 
-    // log out
-    PassportWebLogoutGetResponse PassportWebLogoutGet(1: PassportWebLogoutGetRequest req) (api.get = "/api/passport/web/logout/")
+    LogoutResponse Logout(1: LogoutRequest request) (api.post = "/api/auth/logout")
 
-    // Email account password login
-    PassportWebEmailLoginPostResponse PassportWebEmailLoginPost(1: PassportWebEmailLoginPostRequest req) (api.post = "/api/passport/web/email/login/")
+    GetAccountInfoResponse GetAccountInfo(1: GetAccountInfoRequest request) (api.get = "/api/account/info")
 
+    UpdateProfileResponse UpdateProfile(1: UpdateProfileRequest request) (api.put = "/api/account/info")
 
-    // Reset password via email
-    PassportWebEmailPasswordResetGetResponse PassportWebEmailPasswordResetGet(1: PassportWebEmailPasswordResetGetRequest req) (api.get = "/api/passport/web/email/password/reset/")
+    UpdateAvatarResponse UpdateAvatar(1: UpdateAvatarRequest request) (api.post = "/api/account/info/avatar", api.serializer = "form")
 
-    // account information
-    PassportAccountInfoV2Response PassportAccountInfoV2(1: PassportAccountInfoV2Request req) (api.post = "/api/passport/account/info/v2/")
+    ChangePasswordResponse ChangePassword(1: ChangePasswordRequest request) (api.post = "/api/account/info/password")
 
-    UserUpdateAvatarResponse UserUpdateAvatar(1: UserUpdateAvatarRequest req) (api.post = "/api/web/user/update/upload_avatar/", api.serializer = "form")
+    RequestPasswordResetResponse RequestPasswordReset(1: RequestPasswordResetRequest request) (api.post = "/api/auth/password_reset/request")
 
-    UserUpdateProfileResponse UserUpdateProfile(1: UserUpdateProfileRequest req) (api.post = "/api/user/update_profile")
+    ConfirmPasswordResetResponse ConfirmPasswordReset(1: ConfirmPasswordResetRequest request) (api.post = "/api/auth/password_reset/confirm")
 }

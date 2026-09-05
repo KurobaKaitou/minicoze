@@ -16,11 +16,6 @@ func _apiMw() []app.HandlerFunc {
 	return nil
 }
 
-func _passportMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
 func _accountMw() []app.HandlerFunc {
 	// your code...
 	return nil
@@ -31,22 +26,27 @@ func _infoMw() []app.HandlerFunc {
 	return nil
 }
 
-func _v2Mw() []app.HandlerFunc {
+func _getaccountinfoMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
 
-func _passportaccountinfov2Mw() []app.HandlerFunc {
+func _updateavatarMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
 
-func _webMw() []app.HandlerFunc {
+func _changepasswordMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
 
-func _emailMw() []app.HandlerFunc {
+func _updateprofileMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _authMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
@@ -56,22 +56,7 @@ func _loginMw() []app.HandlerFunc {
 	return nil
 }
 
-func _passportwebemailloginpostMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _passwordMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _resetMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _passportwebemailpasswordresetgetMw() []app.HandlerFunc {
+func _logoutMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
@@ -81,57 +66,17 @@ func _registerMw() []app.HandlerFunc {
 	return nil
 }
 
-func _v20Mw() []app.HandlerFunc {
+func _password_resetMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
 
-func _passportwebemailregisterv2postMw() []app.HandlerFunc {
+func _confirmpasswordresetMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
 
-func _logoutMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _passportweblogoutgetMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _userMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _userupdateprofileMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _web0Mw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _user0Mw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _updateMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _upload_avatarMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _userupdateavatarMw() []app.HandlerFunc {
+func _requestpasswordresetMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
