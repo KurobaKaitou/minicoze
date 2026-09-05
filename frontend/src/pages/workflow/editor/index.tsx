@@ -24,22 +24,35 @@ import {
   useClientContext,
   usePlaygroundTools,
   useService,
-  WorkflowOperationBaseService,
 } from '@flowgram.ai/free-layout-editor';
 import { useUndoRedo } from '@flowgram.ai/free-history-plugin';
 import { useAutoLayout } from '@flowgram.ai/free-layout-editor';
 import { WorkflowNodePanelService } from '@flowgram.ai/free-node-panel-plugin';
 import type { EditorBridge } from './editor-props';
 import { NodePanelProvider } from './node-panel-context';
+import {
+  CanvasContextMenu,
+  type ContextMenuHandlers,
+} from './canvas-context-menu';
+import { openNodeDetail } from './node-events';
 import '@flowgram.ai/free-layout-editor/index.css';
 import { validateGraph, workflowApi } from '@/service/workflow';
 import { formatTime } from '@/utils/format';
 import type { WorkflowPublishRecord } from '@/service/types';
 import { NODE_KIND_META, ADDABLE_NODE_TYPES } from './nodes/constants';
+import { NODE_GROUPS } from './node-groups';
 import { useEditorProps } from './editor-props';
 import { TestRunDrawer } from './test-run';
 import type { WorkflowGraphJSON } from '@/service/types';
 import './editor.css';
+
+/**
+ * 右键菜单「详细配置」：按 nodeId 找到画布节点自身登记的打开闭包。
+ * 节点未渲染时静默失败（不打断菜单交互）。
+ */
+function openDetailById(nodeId: string) {
+  openNodeDetail(nodeId);
+}
 
 export function WorkflowEditorPage() {
   const { workflowId } = useParams();
@@ -294,17 +307,17 @@ export function WorkflowEditorPage() {
 /** 画布拖放区：接收左侧面板拖入的节点 + 右键菜单（空白加节点/节点操作） */
 function CanvasDropArea({ children }: { children: React.ReactNode }) {
   const ctx = useClientContext();
-  const operationService = useService<{
-    deleteNode: (n: unknown) => void;
-  }>(WorkflowOperationBaseService);
-  const [menu, setMenu] = useState<{
-    x: number;
-    y: number;
-    canvasPos: { x: number; y: number };
-    nodeId: string | null;
-    nodeType: string;
-    nodeTitle: string;
-  } | null>(null);
+  // 菜单句柄由 CanvasContextMenu 反向注册，这里只负责转发 DOM 事件
+  const menuRef = useRef<ContextMenuHandlers | null>(null);
+  const registerHandlers = useCallback(
+    (handlers: ContextMenuHandlers) => {
+      menuRef.current = handlers;
+      return () => {
+        menuRef.current = null;
+      };
+    },
+    [],
+  );
 
   const mouseToCanvas = (e: React.MouseEvent) => {
     const config = (
@@ -329,48 +342,6 @@ function CanvasDropArea({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const onContextMenu = (e: React.MouseEvent) => {
-    e.preventDefault();
-    const pos = mouseToCanvas(e);
-    const nodeEl = (e.target as HTMLElement).closest(
-      '[data-node-id]',
-    ) as HTMLElement | null;
-    const nodeId = nodeEl?.dataset.nodeId ?? null;
-    const node = nodeId
-      ? ctx.document.getAllNodes().find((n) => String(n.id) === nodeId)
-      : undefined;
-    const jsonData = node?.toJSON() as
-      { data?: { title?: string } } | undefined;
-    setMenu({
-      x: e.clientX,
-      y: e.clientY,
-      canvasPos: pos,
-      nodeId,
-      nodeType: String(node?.flowNodeType ?? ''),
-      nodeTitle: String(jsonData?.data?.title ?? nodeId ?? ''),
-    });
-  };
-
-  const closeMenu = () => setMenu(null);
-
-  const copyNode = (nodeId: string) => {
-    const json = ctx.document.toJSON() as WorkflowGraphJSON;
-    const source = json.nodes.find((n) => n.id === nodeId);
-    if (!source) return;
-    ctx.document.createWorkflowNodeByType(
-      source.type,
-      { x: source.position.x + 40, y: source.position.y + 40 },
-      { data: { ...source.data, title: `${source.data?.title ?? ''} 副本` } },
-    );
-  };
-
-  const deleteNodeById = (nodeId: string) => {
-    const node = ctx.document
-      .getAllNodes()
-      .find((n) => String(n.id) === nodeId);
-    if (node) operationService.deleteNode(node);
-  };
-
   return (
     <div
       className="wf-canvas-wrap"
@@ -379,69 +350,14 @@ function CanvasDropArea({ children }: { children: React.ReactNode }) {
         e.dataTransfer.dropEffect = 'copy';
       }}
       onDrop={onDrop}
-      onContextMenu={onContextMenu}
-      onClick={closeMenu}
+      onContextMenu={(e) => menuRef.current?.open(e)}
+      onClick={() => menuRef.current?.close()}
     >
       {children}
-      {menu && (
-        <div
-          className="canvas-context-menu"
-          style={{ left: menu.x, top: menu.y }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {menu.nodeId ? (
-            <>
-              <div className="canvas-context-menu-title">{menu.nodeTitle}</div>
-              <div
-                className="canvas-context-menu-item"
-                onClick={() => {
-                  copyNode(menu.nodeId!);
-                  closeMenu();
-                }}
-              >
-                📋 复制节点
-              </div>
-              <div
-                className="canvas-context-menu-item danger"
-                onClick={() => {
-                  deleteNodeById(menu.nodeId!);
-                  closeMenu();
-                }}
-              >
-                🗑️ 删除节点
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="canvas-context-menu-title">添加节点</div>
-              {ADDABLE_NODE_TYPES.map((type) => (
-                <div
-                  key={type}
-                  className="canvas-context-menu-item"
-                  onClick={() => {
-                    ctx.document.createWorkflowNodeByType(
-                      type,
-                      menu.canvasPos,
-                      {
-                        data: { title: NODE_KIND_META[type].title },
-                      },
-                    );
-                    closeMenu();
-                  }}
-                >
-                  <span
-                    className="wf-palette-icon"
-                    style={{ background: NODE_KIND_META[type].color }}
-                  >
-                    {NODE_KIND_META[type].icon}
-                  </span>
-                  {NODE_KIND_META[type].title}
-                </div>
-              ))}
-            </>
-          )}
-        </div>
-      )}
+      <CanvasContextMenu
+        registerHandlers={registerHandlers}
+        onOpenDetail={openDetailById}
+      />
     </div>
   );
 }
@@ -473,30 +389,35 @@ function NodePalette() {
       <div className="wf-palette-title">
         <PlusOutlined /> 添加节点
       </div>
-      {ADDABLE_NODE_TYPES.map((type) => {
-        const meta = NODE_KIND_META[type];
-        return (
-          <Tooltip key={type} title={meta.description} placement="right">
-            <div
-              className="wf-palette-item"
-              draggable
-              onDragStart={(e) => {
-                e.dataTransfer.setData('application/minicoze-node', type);
-                e.dataTransfer.effectAllowed = 'copy';
-              }}
-              onClick={() => addNodeFallback(type)}
-            >
-              <span
-                className="wf-palette-icon"
-                style={{ background: meta.color }}
-              >
-                {meta.icon}
-              </span>
-              <span>{meta.title}</span>
-            </div>
-          </Tooltip>
-        );
-      })}
+      {NODE_GROUPS.map((group) => (
+        <div key={group.key} className="wf-palette-group">
+          <div className="wf-palette-group-title">{group.title}</div>
+          {group.types.map((type) => {
+            const meta = NODE_KIND_META[type];
+            return (
+              <Tooltip key={type} title={meta.description} placement="right">
+                <div
+                  className="wf-palette-item"
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('application/minicoze-node', type);
+                    e.dataTransfer.effectAllowed = 'copy';
+                  }}
+                  onClick={() => addNodeFallback(type)}
+                >
+                  <span
+                    className="wf-palette-icon"
+                    style={{ background: meta.color }}
+                  >
+                    {meta.icon}
+                  </span>
+                  <span>{meta.title}</span>
+                </div>
+              </Tooltip>
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }

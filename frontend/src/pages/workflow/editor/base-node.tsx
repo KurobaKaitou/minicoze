@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   useClientContext,
   useNodeRender,
@@ -26,6 +27,17 @@ export function BaseNode() {
   const { node, deleteNode, readonly } = nodeRender;
 
   const type = String(node.flowNodeType);
+  const nodeId = String(node.id);
+
+  // 登记「打开详情」闭包：右键菜单等画布外部入口按 nodeId 唤起详情面板
+  useEffect(() => {
+    nodePanelBus.detailOpeners.set(nodeId, () =>
+      nodePanelBus.openDetail?.(nodeId, form, type),
+    );
+    return () => {
+      nodePanelBus.detailOpeners.delete(nodeId);
+    };
+  }, [nodeId, form, type]);
 
   const copyNode = () => {
     // 复制 = 读取节点 JSON → 偏移 40px 创建副本
