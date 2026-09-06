@@ -3,8 +3,8 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { mockSsePlugin } from './build/mock-sse-plugin';
 
-// 开发期 /api 代理到本地 Go 后端（MSW 开启时不会走到代理）。
-// 对接后端时：设置 VITE_ENABLE_MOCK=false，再 `go run ./backend` 即可。
+// 开发期 /api 代理到本地 Go 后端(默认 :8888,由 backend LISTEN_ADDR 决定)。
+// MSW 开启时 mock 域的请求不会走到代理;未 mock 的域(如已对接的用户域)直连后端。
 export default defineConfig({
   plugins: [react(), mockSsePlugin()],
   resolve: {
@@ -16,7 +16,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8080',
+        target: 'http://127.0.0.1:8888',
         changeOrigin: false,
       },
     },

@@ -41,6 +41,21 @@ export async function request<T>(
     throw new ApiError('未登录或会话已过期', 40100);
   }
 
+  // 兼容非 2xx:后端部分错误以 HTTP 500/400 + JSON {code,msg} 返回,
+  // 也可能返回空 body(panic 被 recovery 兜底时)
+  if (!res.ok) {
+    let msg = `请求失败（HTTP ${res.status}）`;
+    let code = res.status;
+    try {
+      const errBody = (await res.json()) as Partial<ApiEnvelope<T>>;
+      if (errBody?.msg) msg = errBody.msg;
+      if (typeof errBody?.code === 'number') code = errBody.code;
+    } catch {
+      // 空 body 保持默认文案
+    }
+    throw new ApiError(msg, code);
+  }
+
   const body = (await res.json()) as ApiEnvelope<T>;
   if (body.code !== 0) {
     throw new ApiError(body.msg || `请求失败（${body.code}）`, body.code);
@@ -52,3 +67,6 @@ export const get = <T>(path: string) => request<T>(path);
 
 export const post = <T>(path: string, json?: unknown) =>
   request<T>(path, { method: 'POST', json });
+
+export const put = <T>(path: string, json?: unknown) =>
+  request<T>(path, { method: 'PUT', json });

@@ -4,15 +4,21 @@
  * 后端 Go 结构体 json tag 按此对齐即可零改动对接。
  */
 
+/**
+ * 用户(与后端 passport.User 对齐,2026-09 实测字段)。
+ * user_id 为字符串雪花 ID;avatar_emoji 是前端本地扩展(后端无此字段,
+ * 持久化在 localStorage,仅用于本地头像展示)。
+ */
 export interface User {
-  user_id: number;
+  user_id: string;
   name: string;
   unique_name: string;
   email: string;
-  icon_url?: string;
-  /** 学习版用 emoji 当头像 */
-  avatar_emoji?: string;
+  description?: string;
+  avatar_url?: string;
   locale: string;
+  /** 前端本地扩展:本地 emoji 头像,存 localStorage */
+  avatar_emoji?: string;
 }
 
 export interface Space {

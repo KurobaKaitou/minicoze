@@ -17,11 +17,12 @@ export function SettingsPage() {
   const [emoji, setEmoji] = useState<string>('🙂');
 
   // user 变化时同步到本地 UI 状态(渲染期重置模式)
-  const [syncedUserId, setSyncedUserId] = useState<number | null>(null);
+  const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
   if (user && user.user_id !== syncedUserId) {
     setSyncedUserId(user.user_id);
     profileForm.setFieldsValue({ name: user.name });
-    setEmoji(user.avatar_emoji ?? '🙂');
+    // emoji 头像是前端本地扩展,持久化在 localStorage
+    setEmoji(localStorage.getItem('minicoze_avatar_emoji') ?? '🙂');
   }
 
   const updateMutation = useMutation({
@@ -51,12 +52,14 @@ export function SettingsPage() {
           form={profileForm}
           layout="vertical"
           requiredMark={false}
-          onFinish={(values) =>
+          onFinish={(values) => {
+            // emoji 头像为前端本地展示(后端 passport.User 无此字段)
+            localStorage.setItem('minicoze_avatar_emoji', emoji);
             updateMutation.mutate({
               name: values.name,
-              avatar_emoji: emoji,
-            })
-          }
+              locale: user?.locale ?? 'zh-CN',
+            });
+          }}
         >
           <Form.Item label="头像">
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

@@ -101,10 +101,12 @@ export const db = {
 // ---------- 种子数据 ----------
 
 db.users.push({
-  user_id: 1,
+  user_id: '7682372215437787136',
   name: '小雨',
   unique_name: 'xiaoyu',
   email: 'test@minicoze.dev',
+  description: '',
+  avatar_url: '',
   locale: 'zh-CN',
   password: '123456',
 });

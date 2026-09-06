@@ -26,8 +26,10 @@ const spaceMembers: SpaceMember[] = [
 
 function findUserBySession(request: Request): MockUser | undefined {
   const key = parseCookies(request)[SESSION_COOKIE];
-  const userId = key ? sessionStore.get(key) : undefined;
-  return db.users.find((u) => u.user_id === userId);
+  if (!key) return undefined;
+  const userId = sessionStore.get(key);
+  if (userId === undefined) return undefined;
+  return db.users.find((u) => u.user_id === String(userId));
 }
 
 export const miscHandlers = [
@@ -55,7 +57,7 @@ export const miscHandlers = [
       return fail(40001, '邮箱格式不正确');
     const existing = db.users.find((u) => u.email === email);
     const member: SpaceMember = {
-      user_id: existing?.user_id ?? db.users.length + 100,
+      user_id: existing ? Number(existing.user_id) : db.users.length + 100,
       name: existing?.name ?? email.split('@')[0],
       role: body.role ?? 'member',
       joined_at: Date.now(),
