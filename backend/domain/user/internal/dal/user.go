@@ -20,6 +20,30 @@ type UserDAO struct {
 	query *query.Query
 }
 
+func (dao *UserDAO) ChangePassword(ctx context.Context, userID int64, password string) error {
+	_, err := dao.query.User.WithContext(ctx).Where(dao.query.User.ID.Eq(userID)).Updates(
+		map[string]interface{}{
+			"password":   password,
+			"updated_at": time.Now().UnixMilli(),
+		},
+	)
+	return err
+}
+
+func (dao *UserDAO) UpdateAvatar(ctx context.Context, userID int64, iconURI string) error {
+	_, err := dao.query.User.WithContext(ctx).Where(dao.query.User.ID.Eq(userID)).Updates(
+		map[string]interface{}{
+			"icon_uri":   iconURI,
+			"updated_at": time.Now().UnixMilli(),
+		})
+	return err
+}
+
+func (dao *UserDAO) UpdateProfile(ctx context.Context, userID int64, updates map[string]interface{}) error {
+	_, err := dao.query.User.WithContext(ctx).Where(dao.query.User.ID.Eq(userID)).Updates(updates)
+	return err
+}
+
 func (dao *UserDAO) GetUserBySessionKey(ctx context.Context, sessionKey string) (*model.User, bool, error) {
 	user, err := dao.query.User.WithContext(ctx).Where(dao.query.User.SessionKey.Eq(sessionKey)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {

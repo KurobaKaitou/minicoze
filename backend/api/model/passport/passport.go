@@ -94,13 +94,13 @@ func (p *EmptyData) String() string {
 
 type User struct {
 	// Align with the original interface field name
-	UserID         int64   `thrift:"user_id,1,required" form:"user_id,required" json:"user_id,string,required" query:"user_id,required"`
-	Name           string  `thrift:"name,2,required" form:"name,required" json:"name,required" query:"name,required"`
-	UserUniqueName string  `thrift:"user_unique_name,3,required" form:"user_unique_name,required" json:"user_unique_name,required" query:"user_unique_name,required"`
-	Email          string  `thrift:"email,4,required" form:"email,required" json:"email,required" query:"email,required"`
-	Description    string  `thrift:"description,5,required" form:"description,required" json:"description,required" query:"description,required"`
-	AvatarURL      string  `thrift:"avatar_url,6,required" form:"avatar_url,required" json:"avatar_url,required" query:"avatar_url,required"`
-	Locale         *string `thrift:"locale,7,optional" form:"locale" json:"locale,omitempty" query:"locale"`
+	UserID      int64   `thrift:"user_id,1,required" form:"user_id,required" json:"user_id,string,required" query:"user_id,required"`
+	Name        string  `thrift:"name,2,required" form:"name,required" json:"name,required" query:"name,required"`
+	UniqueName  string  `thrift:"unique_name,3,required" form:"unique_name,required" json:"unique_name,required" query:"unique_name,required"`
+	Email       string  `thrift:"email,4,required" form:"email,required" json:"email,required" query:"email,required"`
+	Description string  `thrift:"description,5,required" form:"description,required" json:"description,required" query:"description,required"`
+	AvatarURL   string  `thrift:"avatar_url,6,required" form:"avatar_url,required" json:"avatar_url,required" query:"avatar_url,required"`
+	Locale      *string `thrift:"locale,7,optional" form:"locale" json:"locale,omitempty" query:"locale"`
 	// unix timestamp in seconds
 	CreateAt int64 `thrift:"create_at,8" form:"create_at" json:"create_at" query:"create_at"`
 }
@@ -120,8 +120,8 @@ func (p *User) GetName() (v string) {
 	return p.Name
 }
 
-func (p *User) GetUserUniqueName() (v string) {
-	return p.UserUniqueName
+func (p *User) GetUniqueName() (v string) {
+	return p.UniqueName
 }
 
 func (p *User) GetEmail() (v string) {
@@ -152,7 +152,7 @@ func (p *User) GetCreateAt() (v int64) {
 var fieldIDToName_User = map[int16]string{
 	1: "user_id",
 	2: "name",
-	3: "user_unique_name",
+	3: "unique_name",
 	4: "email",
 	5: "description",
 	6: "avatar_url",
@@ -170,7 +170,7 @@ func (p *User) Read(iprot thrift.TProtocol) (err error) {
 	var fieldId int16
 	var issetUserID bool = false
 	var issetName bool = false
-	var issetUserUniqueName bool = false
+	var issetUniqueName bool = false
 	var issetEmail bool = false
 	var issetDescription bool = false
 	var issetAvatarURL bool = false
@@ -212,7 +212,7 @@ func (p *User) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField3(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetUserUniqueName = true
+				issetUniqueName = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -282,7 +282,7 @@ func (p *User) Read(iprot thrift.TProtocol) (err error) {
 		goto RequiredFieldNotSetError
 	}
 
-	if !issetUserUniqueName {
+	if !issetUniqueName {
 		fieldId = 3
 		goto RequiredFieldNotSetError
 	}
@@ -349,7 +349,7 @@ func (p *User) ReadField3(iprot thrift.TProtocol) error {
 	} else {
 		_field = v
 	}
-	p.UserUniqueName = _field
+	p.UniqueName = _field
 	return nil
 }
 func (p *User) ReadField4(iprot thrift.TProtocol) error {
@@ -499,10 +499,10 @@ WriteFieldEndError:
 }
 
 func (p *User) writeField3(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("user_unique_name", thrift.STRING, 3); err != nil {
+	if err = oprot.WriteFieldBegin("unique_name", thrift.STRING, 3); err != nil {
 		goto WriteFieldBeginError
 	}
-	if err := oprot.WriteString(p.UserUniqueName); err != nil {
+	if err := oprot.WriteString(p.UniqueName); err != nil {
 		return err
 	}
 	if err = oprot.WriteFieldEnd(); err != nil {
@@ -3000,10 +3000,158 @@ func (p *UpdateAvatarRequest) String() string {
 
 }
 
+type UpdateAvatarResponseData struct {
+	WebURI string `thrift:"web_uri,1,required" form:"web_uri,required" json:"web_uri,required" query:"web_uri,required"`
+}
+
+func NewUpdateAvatarResponseData() *UpdateAvatarResponseData {
+	return &UpdateAvatarResponseData{}
+}
+
+func (p *UpdateAvatarResponseData) InitDefault() {
+}
+
+func (p *UpdateAvatarResponseData) GetWebURI() (v string) {
+	return p.WebURI
+}
+
+var fieldIDToName_UpdateAvatarResponseData = map[int16]string{
+	1: "web_uri",
+}
+
+func (p *UpdateAvatarResponseData) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+	var issetWebURI bool = false
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetWebURI = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	if !issetWebURI {
+		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_UpdateAvatarResponseData[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+RequiredFieldNotSetError:
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_UpdateAvatarResponseData[fieldId]))
+}
+
+func (p *UpdateAvatarResponseData) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.WebURI = _field
+	return nil
+}
+
+func (p *UpdateAvatarResponseData) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("UpdateAvatarResponseData"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *UpdateAvatarResponseData) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("web_uri", thrift.STRING, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.WebURI); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *UpdateAvatarResponseData) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("UpdateAvatarResponseData(%+v)", *p)
+
+}
+
 type UpdateAvatarResponse struct {
-	Code int32  `thrift:"code,1,required" form:"code,required" json:"code,required" query:"code,required"`
-	Msg  string `thrift:"msg,2,required" form:"msg,required" json:"msg,required" query:"msg,required"`
-	Data *User  `thrift:"data,3,required" form:"data,required" json:"data,required" query:"data,required"`
+	Code int32                     `thrift:"code,1,required" form:"code,required" json:"code,required" query:"code,required"`
+	Msg  string                    `thrift:"msg,2,required" form:"msg,required" json:"msg,required" query:"msg,required"`
+	Data *UpdateAvatarResponseData `thrift:"data,3,required" form:"data,required" json:"data,required" query:"data,required"`
 }
 
 func NewUpdateAvatarResponse() *UpdateAvatarResponse {
@@ -3021,9 +3169,9 @@ func (p *UpdateAvatarResponse) GetMsg() (v string) {
 	return p.Msg
 }
 
-var UpdateAvatarResponse_Data_DEFAULT *User
+var UpdateAvatarResponse_Data_DEFAULT *UpdateAvatarResponseData
 
-func (p *UpdateAvatarResponse) GetData() (v *User) {
+func (p *UpdateAvatarResponse) GetData() (v *UpdateAvatarResponseData) {
 	if !p.IsSetData() {
 		return UpdateAvatarResponse_Data_DEFAULT
 	}
@@ -3157,7 +3305,7 @@ func (p *UpdateAvatarResponse) ReadField2(iprot thrift.TProtocol) error {
 	return nil
 }
 func (p *UpdateAvatarResponse) ReadField3(iprot thrift.TProtocol) error {
-	_field := NewUser()
+	_field := NewUpdateAvatarResponseData()
 	if err := _field.Read(iprot); err != nil {
 		return err
 	}

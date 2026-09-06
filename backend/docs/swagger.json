@@ -12,148 +12,14 @@
     "host": "localhost:8888",
     "basePath": "/",
     "paths": {
-        "/api/passport/account/info/v2/": {
-            "post": {
-                "description": "根据 session_key Cookie 返回当前登录用户的资料。",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "用户"
-                ],
-                "summary": "获取当前用户信息",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/passport.PassportAccountInfoV2Response"
-                        }
-                    },
-                    "401": {
-                        "description": "未登录或会话已失效",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "500": {
-                        "description": "服务器内部错误",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/passport/web/email/login/": {
-            "post": {
-                "description": "校验邮箱和密码，成功后写入 session_key Cookie。",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "用户认证"
-                ],
-                "summary": "邮箱密码登录",
-                "parameters": [
-                    {
-                        "description": "登录信息",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/passport.PassportWebEmailLoginPostRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/passport.PassportWebEmailLoginPostResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "请求参数不合法",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "401": {
-                        "description": "邮箱或密码错误",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "500": {
-                        "description": "服务器内部错误",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/passport/web/email/password/reset/": {
+        "/api/account/info": {
             "get": {
-                "description": "使用邮箱和验证码重置密码。",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "用户认证"
-                ],
-                "summary": "重置邮箱密码",
-                "parameters": [
+                "security": [
                     {
-                        "type": "string",
-                        "description": "邮箱",
-                        "name": "email",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "验证码",
-                        "name": "code",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "新密码",
-                        "name": "password",
-                        "in": "query",
-                        "required": true
+                        "SessionAuth": []
                     }
                 ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/passport.PassportWebEmailPasswordResetGetResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "请求参数不合法",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "500": {
-                        "description": "服务器内部错误",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/passport/web/email/register/v2/": {
-            "post": {
-                "description": "使用邮箱和密码创建用户，注册成功后建立登录会话。",
+                "description": "根据会话中的用户 ID 返回当前登录用户的账号信息",
                 "consumes": [
                     "application/json"
                 ],
@@ -161,77 +27,37 @@
                     "application/json"
                 ],
                 "tags": [
-                    "用户认证"
+                    "账号"
                 ],
-                "summary": "邮箱注册",
-                "parameters": [
-                    {
-                        "description": "注册信息",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/passport.PassportWebEmailRegisterV2PostRequest"
-                        }
-                    }
-                ],
+                "summary": "获取账号信息",
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "当前用户信息(业务错误时 code != 0)",
                         "schema": {
-                            "$ref": "#/definitions/passport.PassportWebEmailRegisterV2PostResponse"
+                            "$ref": "#/definitions/passport.GetAccountInfoResponse"
                         }
                     },
                     "400": {
-                        "description": "请求参数不合法",
+                        "description": "参数校验失败,响应体: {\\\"code\\\":400,\\\"msg\\\":\\\"\u003c错误信息\u003e\\\"}",
                         "schema": {
                             "type": "string"
                         }
                     },
                     "500": {
-                        "description": "服务器内部错误",
+                        "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
                         "schema": {
                             "type": "string"
                         }
                     }
                 }
-            }
-        },
-        "/api/passport/web/logout/": {
-            "get": {
-                "description": "清除当前用户的登录会话。请求需要携带 session_key Cookie。",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "用户认证"
-                ],
-                "summary": "退出登录",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/passport.PassportWebLogoutGetResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "未登录或会话已失效",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "500": {
-                        "description": "服务器内部错误",
-                        "schema": {
-                            "type": "string"
-                        }
+            },
+            "put": {
+                "security": [
+                    {
+                        "SessionAuth": []
                     }
-                }
-            }
-        },
-        "/api/user/update_profile": {
-            "post": {
-                "description": "更新当前用户的昵称、唯一用户名、简介或语言。请求需要携带 session_key Cookie。",
+                ],
+                "description": "按字段更新昵称、唯一用户名、简介、语言,未传的字段不更新(unique_name 需 4-20 字符且唯一)",
                 "consumes": [
                     "application/json"
                 ],
@@ -239,41 +65,35 @@
                     "application/json"
                 ],
                 "tags": [
-                    "用户"
+                    "账号"
                 ],
-                "summary": "更新用户资料",
+                "summary": "更新个人资料",
                 "parameters": [
                     {
-                        "description": "待更新的用户资料",
+                        "description": "资料字段(均可选)",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/passport.UserUpdateProfileRequest"
+                            "$ref": "#/definitions/passport.UpdateProfileRequest"
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "更新后的用户信息(业务错误时 code != 0)",
                         "schema": {
-                            "$ref": "#/definitions/passport.UserUpdateProfileResponse"
+                            "$ref": "#/definitions/passport.UpdateProfileResponse"
                         }
                     },
                     "400": {
-                        "description": "请求参数不合法",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "401": {
-                        "description": "未登录或会话已失效",
+                        "description": "参数校验失败,响应体: {\\\"code\\\":400,\\\"msg\\\":\\\"\u003c错误信息\u003e\\\"}",
                         "schema": {
                             "type": "string"
                         }
                     },
                     "500": {
-                        "description": "服务器内部错误",
+                        "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
                         "schema": {
                             "type": "string"
                         }
@@ -281,9 +101,14 @@
                 }
             }
         },
-        "/api/web/user/update/upload_avatar/": {
+        "/api/account/info/avatar": {
             "post": {
-                "description": "上传图片并更新当前用户头像。请求需要携带 session_key Cookie。",
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "以 multipart/form-data 上传图片文件,仅支持 image/jpeg、image/png、image/gif、image/webp",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -291,13 +116,13 @@
                     "application/json"
                 ],
                 "tags": [
-                    "用户"
+                    "账号"
                 ],
-                "summary": "更新用户头像",
+                "summary": "更新头像",
                 "parameters": [
                     {
                         "type": "file",
-                        "description": "头像文件",
+                        "description": "头像图片文件",
                         "name": "avatar",
                         "in": "formData",
                         "required": true
@@ -305,25 +130,299 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "返回头像访问地址 data.web_uri(业务错误时 code != 0)",
                         "schema": {
-                            "$ref": "#/definitions/passport.UserUpdateAvatarResponse"
+                            "$ref": "#/definitions/passport.UpdateAvatarResponse"
                         }
                     },
                     "400": {
-                        "description": "头像文件不合法",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "401": {
-                        "description": "未登录或会话已失效",
+                        "description": "参数缺失或文件类型不合法,响应体: {\\\"code\\\":400,\\\"msg\\\":\\\"\u003c错误信息\u003e\\\"}",
                         "schema": {
                             "type": "string"
                         }
                     },
                     "500": {
-                        "description": "服务器内部错误",
+                        "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/account/info/password": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "校验旧密码通过后设置新密码,需要登录状态",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "账号"
+                ],
+                "summary": "修改密码",
+                "parameters": [
+                    {
+                        "description": "旧密码与新密码",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/passport.ChangePasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "修改成功(业务错误时 code != 0,如旧密码错误)",
+                        "schema": {
+                            "$ref": "#/definitions/passport.ChangePasswordResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败,响应体: {\\\"code\\\":400,\\\"msg\\\":\\\"\u003c错误信息\u003e\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/auth/login": {
+            "post": {
+                "description": "邮箱 + 密码登录,成功后通过 Set-Cookie 下发 session_key 会话 Cookie",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "认证"
+                ],
+                "summary": "用户登录",
+                "parameters": [
+                    {
+                        "description": "登录请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/passport.LoginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "登录成功并返回用户信息(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/passport.LoginResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败,响应体: {\\\"code\\\":400,\\\"msg\\\":\\\"\u003c错误信息\u003e\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/auth/logout": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "清除当前用户的会话,使 session_key 失效",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "认证"
+                ],
+                "summary": "用户登出",
+                "responses": {
+                    "200": {
+                        "description": "登出成功(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/passport.LogoutResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败,响应体: {\\\"code\\\":400,\\\"msg\\\":\\\"\u003c错误信息\u003e\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/auth/password_reset/confirm": {
+            "post": {
+                "description": "校验邮箱验证码,通过后设置新密码并使验证码失效;无需登录状态",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "认证"
+                ],
+                "summary": "确认密码重置",
+                "parameters": [
+                    {
+                        "description": "邮箱、验证码与新密码",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/passport.ConfirmPasswordResetRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "重置成功(业务错误时 code != 0,如验证码过期或错误)",
+                        "schema": {
+                            "$ref": "#/definitions/passport.ConfirmPasswordResetResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败,响应体: {\\\"code\\\":400,\\\"msg\\\":\\\"\u003c错误信息\u003e\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/auth/password_reset/request": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "向邮箱发送重置验证码并写入 Redis(10 分钟有效,1 分钟内仅允许发送一次);当前实现要求登录状态且 email 与会话一致",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "认证"
+                ],
+                "summary": "发送密码重置验证码",
+                "parameters": [
+                    {
+                        "description": "接收验证码的邮箱",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/passport.RequestPasswordResetRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "验证码已发送(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/passport.RequestPasswordResetResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败,响应体: {\\\"code\\\":400,\\\"msg\\\":\\\"\u003c错误信息\u003e\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/auth/register": {
+            "post": {
+                "description": "注册新用户并自动登录,成功后通过 Set-Cookie 下发 session_key 会话 Cookie",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "认证"
+                ],
+                "summary": "用户注册",
+                "parameters": [
+                    {
+                        "description": "注册请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/passport.RegisterRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "注册成功并返回用户信息(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/passport.RegisterResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败,响应体: {\\\"code\\\":400,\\\"msg\\\":\\\"\u003c错误信息\u003e\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
                         "schema": {
                             "type": "string"
                         }
@@ -333,15 +432,63 @@
         }
     },
     "definitions": {
-        "passport.AppUserInfo": {
+        "passport.ChangePasswordRequest": {
             "type": "object",
             "properties": {
-                "user_unique_name": {
+                "new_password": {
+                    "type": "string"
+                },
+                "old_password": {
                     "type": "string"
                 }
             }
         },
-        "passport.PassportAccountInfoV2Response": {
+        "passport.ChangePasswordResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/passport.EmptyData"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "passport.ConfirmPasswordResetRequest": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "new_password": {
+                    "type": "string"
+                },
+                "verification_code": {
+                    "type": "string"
+                }
+            }
+        },
+        "passport.ConfirmPasswordResetResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/passport.EmptyData"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "passport.EmptyData": {
+            "type": "object"
+        },
+        "passport.GetAccountInfoResponse": {
             "type": "object",
             "properties": {
                 "code": {
@@ -355,7 +502,7 @@
                 }
             }
         },
-        "passport.PassportWebEmailLoginPostRequest": {
+        "passport.LoginRequest": {
             "type": "object",
             "properties": {
                 "email": {
@@ -366,7 +513,7 @@
                 }
             }
         },
-        "passport.PassportWebEmailLoginPostResponse": {
+        "passport.LoginResponse": {
             "type": "object",
             "properties": {
                 "code": {
@@ -380,21 +527,27 @@
                 }
             }
         },
-        "passport.PassportWebEmailPasswordResetGetResponse": {
+        "passport.LogoutResponse": {
             "type": "object",
             "properties": {
                 "code": {
                     "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/passport.EmptyData"
                 },
                 "msg": {
                     "type": "string"
                 }
             }
         },
-        "passport.PassportWebEmailRegisterV2PostRequest": {
+        "passport.RegisterRequest": {
             "type": "object",
             "properties": {
                 "email": {
+                    "type": "string"
+                },
+                "name": {
                     "type": "string"
                 },
                 "password": {
@@ -402,7 +555,7 @@
                 }
             }
         },
-        "passport.PassportWebEmailRegisterV2PostResponse": {
+        "passport.RegisterResponse": {
             "type": "object",
             "properties": {
                 "code": {
@@ -416,16 +569,77 @@
                 }
             }
         },
-        "passport.PassportWebLogoutGetResponse": {
+        "passport.RequestPasswordResetRequest": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                }
+            }
+        },
+        "passport.RequestPasswordResetResponse": {
             "type": "object",
             "properties": {
                 "code": {
                     "type": "integer"
                 },
+                "data": {
+                    "$ref": "#/definitions/passport.EmptyData"
+                },
                 "msg": {
                     "type": "string"
+                }
+            }
+        },
+        "passport.UpdateAvatarResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
                 },
-                "redirect_url": {
+                "data": {
+                    "$ref": "#/definitions/passport.UpdateAvatarResponseData"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "passport.UpdateAvatarResponseData": {
+            "type": "object",
+            "properties": {
+                "web_uri": {
+                    "type": "string"
+                }
+            }
+        },
+        "passport.UpdateProfileRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "locale": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "unique_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "passport.UpdateProfileResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/passport.User"
+                },
+                "msg": {
                     "type": "string"
                 }
             }
@@ -433,11 +647,12 @@
         "passport.User": {
             "type": "object",
             "properties": {
-                "app_user_info": {
-                    "$ref": "#/definitions/passport.AppUserInfo"
-                },
                 "avatar_url": {
                     "type": "string"
+                },
+                "create_at": {
+                    "description": "unix timestamp in seconds",
+                    "type": "integer"
                 },
                 "description": {
                     "type": "string"
@@ -451,14 +666,7 @@
                 "name": {
                     "type": "string"
                 },
-                "screen_name": {
-                    "type": "string"
-                },
-                "user_create_time": {
-                    "description": "unix timestamp in seconds",
-                    "type": "integer"
-                },
-                "user_id_str": {
+                "user_id": {
                     "description": "Align with the original interface field name",
                     "type": "string",
                     "example": "0"
@@ -467,56 +675,14 @@
                     "type": "string"
                 }
             }
-        },
-        "passport.UserUpdateAvatarResponse": {
-            "type": "object",
-            "properties": {
-                "code": {
-                    "type": "integer"
-                },
-                "data": {
-                    "$ref": "#/definitions/passport.UserUpdateAvatarResponseData"
-                },
-                "msg": {
-                    "type": "string"
-                }
-            }
-        },
-        "passport.UserUpdateAvatarResponseData": {
-            "type": "object",
-            "properties": {
-                "web_uri": {
-                    "type": "string"
-                }
-            }
-        },
-        "passport.UserUpdateProfileRequest": {
-            "type": "object",
-            "properties": {
-                "description": {
-                    "type": "string"
-                },
-                "locale": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "user_unique_name": {
-                    "type": "string"
-                }
-            }
-        },
-        "passport.UserUpdateProfileResponse": {
-            "type": "object",
-            "properties": {
-                "code": {
-                    "type": "integer"
-                },
-                "msg": {
-                    "type": "string"
-                }
-            }
+        }
+    },
+    "securityDefinitions": {
+        "SessionAuth": {
+            "description": "登录/注册成功后由服务端下发的会话 Cookie,受保护接口自动携带",
+            "type": "apiKey",
+            "name": "session_key",
+            "in": "cookie"
         }
     }
 }

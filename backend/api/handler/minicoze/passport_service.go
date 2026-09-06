@@ -4,19 +4,31 @@ package minicoze
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"strings"
 
 	passport "github.com/KurobaKaitou/minicoze/backend/api/model/passport"
 	"github.com/KurobaKaitou/minicoze/backend/application/user"
 	"github.com/KurobaKaitou/minicoze/backend/domain/user/entity"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/hertzutil/domain"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/i18n"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/KurobaKaitou/minicoze/backend/types/consts"
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/protocol"
 )
 
-// Register .
+// Register 用户注册
+// @Summary 用户注册
+// @Description 注册新用户并自动登录,成功后通过 Set-Cookie 下发 session_key 会话 Cookie
+// @Tags 认证
+// @Accept json
+// @Produce json
+// @Param request body passport.RegisterRequest true "注册请求"
+// @Success 200 {object} passport.RegisterResponse "注册成功并返回用户信息(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}"
+// @Failure 500 {string} string "服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}"
 // @router /api/auth/register [POST]
 func Register(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -45,7 +57,16 @@ func Register(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// Login .
+// Login 用户登录
+// @Summary 用户登录
+// @Description 邮箱 + 密码登录,成功后通过 Set-Cookie 下发 session_key 会话 Cookie
+// @Tags 认证
+// @Accept json
+// @Produce json
+// @Param request body passport.LoginRequest true "登录请求"
+// @Success 200 {object} passport.LoginResponse "登录成功并返回用户信息(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}"
+// @Failure 500 {string} string "服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}"
 // @router /api/auth/login [POST]
 func Login(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -56,11 +77,33 @@ func Login(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	resp := new(passport.LoginResponse)
+	resp, sessionKey, err := user.ApplicationSVC.Login(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.SetCookie(
+		entity.SessionKey,
+		sessionKey,
+		consts.SessionMaxAgeSecond,
+		"/", domain.GetOriginHost(c),
+		protocol.CookieSameSiteDefaultMode,
+		false, true)
+
 	c.JSON(http.StatusOK, resp)
 }
 
-// Logout .
+// Logout 用户登出
+// @Summary 用户登出
+// @Description 清除当前用户的会话,使 session_key 失效
+// @Tags 认证
+// @Accept json
+// @Produce json
+// @Security SessionAuth
+// @Success 200 {object} passport.LogoutResponse "登出成功(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}"
+// @Failure 500 {string} string "服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}"
 // @router /api/auth/logout [POST]
 func Logout(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -70,12 +113,24 @@ func Logout(ctx context.Context, c *app.RequestContext) {
 		invalidParamRequestResponse(c, err.Error())
 		return
 	}
-
-	resp := new(passport.LogoutResponse)
+	resp, err := user.ApplicationSVC.Logout(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 	c.JSON(http.StatusOK, resp)
 }
 
-// GetAccountInfo .
+// GetAccountInfo 获取当前登录用户的账号信息
+// @Summary 获取账号信息
+// @Description 根据会话中的用户 ID 返回当前登录用户的账号信息
+// @Tags 账号
+// @Accept json
+// @Produce json
+// @Security SessionAuth
+// @Success 200 {object} passport.GetAccountInfoResponse "当前用户信息(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}"
+// @Failure 500 {string} string "服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}"
 // @router /api/account/info [GET]
 func GetAccountInfo(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -85,12 +140,26 @@ func GetAccountInfo(ctx context.Context, c *app.RequestContext) {
 		invalidParamRequestResponse(c, err.Error())
 		return
 	}
+	resp, err := user.ApplicationSVC.GetAccountInfo(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
-	resp := new(passport.GetAccountInfoResponse)
 	c.JSON(http.StatusOK, resp)
 }
 
-// UpdateProfile .
+// UpdateProfile 更新当前用户的资料
+// @Summary 更新个人资料
+// @Description 按字段更新昵称、唯一用户名、简介、语言,未传的字段不更新(unique_name 需 4-20 字符且唯一)
+// @Tags 账号
+// @Accept json
+// @Produce json
+// @Security SessionAuth
+// @Param request body passport.UpdateProfileRequest true "资料字段(均可选)"
+// @Success 200 {object} passport.UpdateProfileResponse "更新后的用户信息(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}"
+// @Failure 500 {string} string "服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}"
 // @router /api/account/info [PUT]
 func UpdateProfile(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -100,27 +169,72 @@ func UpdateProfile(ctx context.Context, c *app.RequestContext) {
 		invalidParamRequestResponse(c, err.Error())
 		return
 	}
-
-	resp := new(passport.UpdateProfileResponse)
+	resp, err := user.ApplicationSVC.UpdateProfile(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 	c.JSON(http.StatusOK, resp)
 }
 
-// UpdateAvatar .
+// UpdateAvatar 更新当前用户的头像
+// @Summary 更新头像
+// @Description 以 multipart/form-data 上传图片文件,仅支持 image/jpeg、image/png、image/gif、image/webp
+// @Tags 账号
+// @Accept multipart/form-data
+// @Produce json
+// @Security SessionAuth
+// @Param avatar formData file true "头像图片文件"
+// @Success 200 {object} passport.UpdateAvatarResponse "返回头像访问地址 data.web_uri(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数缺失或文件类型不合法,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}"
+// @Failure 500 {string} string "服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}"
 // @router /api/account/info/avatar [POST]
 func UpdateAvatar(ctx context.Context, c *app.RequestContext) {
 	var err error
 	var req passport.UpdateAvatarRequest
-	err = c.BindAndValidate(&req)
+	file, err := c.FormFile("avatar")
 	if err != nil {
-		invalidParamRequestResponse(c, err.Error())
+		logs.CtxErrorf(ctx, "Get Avatar File failed, err = %v", err)
+		invalidParamRequestResponse(c, "missing avatar file")
 		return
 	}
 
-	resp := new(passport.UpdateAvatarResponse)
+	// Check file type
+	if !strings.HasPrefix(file.Header.Get("Content-Type"), "image/") {
+		invalidParamRequestResponse(c, "invalid file type, only image allowed")
+		return
+	}
+	source, err := file.Open()
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+	fileContent, err := io.ReadAll(source)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+	req.Avatar = fileContent
+	mimeType := file.Header.Get("Content-Type")
+	resp, err := user.ApplicationSVC.UpdateAvatar(ctx, mimeType, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 	c.JSON(http.StatusOK, resp)
 }
 
-// ChangePassword .
+// ChangePassword 修改当前用户的密码
+// @Summary 修改密码
+// @Description 校验旧密码通过后设置新密码,需要登录状态
+// @Tags 账号
+// @Accept json
+// @Produce json
+// @Security SessionAuth
+// @Param request body passport.ChangePasswordRequest true "旧密码与新密码"
+// @Success 200 {object} passport.ChangePasswordResponse "修改成功(业务错误时 code != 0,如旧密码错误)"
+// @Failure 400 {string} string "参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}"
+// @Failure 500 {string} string "服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}"
 // @router /api/account/info/password [POST]
 func ChangePassword(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -130,12 +244,25 @@ func ChangePassword(ctx context.Context, c *app.RequestContext) {
 		invalidParamRequestResponse(c, err.Error())
 		return
 	}
-
-	resp := new(passport.ChangePasswordResponse)
+	resp, err := user.ApplicationSVC.ChangePassword(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 	c.JSON(http.StatusOK, resp)
 }
 
-// RequestPasswordReset .
+// RequestPasswordReset 请求发送密码重置验证码
+// @Summary 发送密码重置验证码
+// @Description 向邮箱发送重置验证码并写入 Redis(10 分钟有效,1 分钟内仅允许发送一次);当前实现要求登录状态且 email 与会话一致
+// @Tags 认证
+// @Accept json
+// @Produce json
+// @Security SessionAuth
+// @Param request body passport.RequestPasswordResetRequest true "接收验证码的邮箱"
+// @Success 200 {object} passport.RequestPasswordResetResponse "验证码已发送(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}"
+// @Failure 500 {string} string "服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}"
 // @router /api/auth/password_reset/request [POST]
 func RequestPasswordReset(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -145,12 +272,24 @@ func RequestPasswordReset(ctx context.Context, c *app.RequestContext) {
 		invalidParamRequestResponse(c, err.Error())
 		return
 	}
-
-	resp := new(passport.RequestPasswordResetResponse)
+	resp, err := user.ApplicationSVC.RequestPasswordReset(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 	c.JSON(http.StatusOK, resp)
 }
 
-// ConfirmPasswordReset .
+// ConfirmPasswordReset 通过邮箱验证码重置密码
+// @Summary 确认密码重置
+// @Description 校验邮箱验证码,通过后设置新密码并使验证码失效;无需登录状态
+// @Tags 认证
+// @Accept json
+// @Produce json
+// @Param request body passport.ConfirmPasswordResetRequest true "邮箱、验证码与新密码"
+// @Success 200 {object} passport.ConfirmPasswordResetResponse "重置成功(业务错误时 code != 0,如验证码过期或错误)"
+// @Failure 400 {string} string "参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}"
+// @Failure 500 {string} string "服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}"
 // @router /api/auth/password_reset/confirm [POST]
 func ConfirmPasswordReset(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -160,7 +299,10 @@ func ConfirmPasswordReset(ctx context.Context, c *app.RequestContext) {
 		invalidParamRequestResponse(c, err.Error())
 		return
 	}
-
-	resp := new(passport.ConfirmPasswordResetResponse)
+	resp, err := user.ApplicationSVC.ConfirmPasswordReset(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 	c.JSON(http.StatusOK, resp)
 }

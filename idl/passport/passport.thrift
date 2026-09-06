@@ -8,7 +8,7 @@ struct User {
     // Align with the original interface field name
     1: required i64 user_id (agw.js_conv = "str", api.js_conv = "true")
     2: required string name
-    3: required string user_unique_name
+    3: required string unique_name
     4: required string email
     5: required string description
     6: required string avatar_url
@@ -74,16 +74,18 @@ struct UpdateProfileResponse {
     2: required string msg
     3: required User data
 }
-
 // Update Avatar
 struct UpdateAvatarRequest {
     1: required binary avatar (api.form = "avatar")
 }
 
+struct UpdateAvatarResponseData {
+    1: required string web_uri
+}
 struct UpdateAvatarResponse {
     1: required i32 code
     2: required string msg
-    3: required User data
+    3: required UpdateAvatarResponseData data
 }
 
 // Change password

@@ -6,6 +6,7 @@ package query
 
 import (
 	"context"
+	"database/sql"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -14,8 +15,9 @@ import (
 	"gorm.io/gen"
 	"gorm.io/gen/field"
 
-	"github.com/KurobaKaitou/minicoze/backend/domain/user/internal/dal/model"
 	"gorm.io/plugin/dbresolver"
+
+	"github.com/KurobaKaitou/minicoze/backend/domain/user/internal/dal/model"
 )
 
 func newUser(db *gorm.DB, opts ...gen.DOOption) user {
@@ -45,7 +47,6 @@ func newUser(db *gorm.DB, opts ...gen.DOOption) user {
 	return _user
 }
 
-// user User Table
 type user struct {
 	userDo
 
@@ -191,6 +192,8 @@ type IUserDo interface {
 	FirstOrCreate() (*model.User, error)
 	FindByPage(offset int, limit int) (result []*model.User, count int64, err error)
 	ScanByPage(result interface{}, offset int, limit int) (count int64, err error)
+	Rows() (*sql.Rows, error)
+	Row() *sql.Row
 	Scan(result interface{}) (err error)
 	Returning(value interface{}, columns ...string) IUserDo
 	UnderlyingDB() *gorm.DB

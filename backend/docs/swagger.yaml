@@ -1,11 +1,42 @@
 basePath: /
 definitions:
-  passport.AppUserInfo:
+  passport.ChangePasswordRequest:
     properties:
-      user_unique_name:
+      new_password:
+        type: string
+      old_password:
         type: string
     type: object
-  passport.PassportAccountInfoV2Response:
+  passport.ChangePasswordResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/passport.EmptyData'
+      msg:
+        type: string
+    type: object
+  passport.ConfirmPasswordResetRequest:
+    properties:
+      email:
+        type: string
+      new_password:
+        type: string
+      verification_code:
+        type: string
+    type: object
+  passport.ConfirmPasswordResetResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/passport.EmptyData'
+      msg:
+        type: string
+    type: object
+  passport.EmptyData:
+    type: object
+  passport.GetAccountInfoResponse:
     properties:
       code:
         type: integer
@@ -14,14 +45,14 @@ definitions:
       msg:
         type: string
     type: object
-  passport.PassportWebEmailLoginPostRequest:
+  passport.LoginRequest:
     properties:
       email:
         type: string
       password:
         type: string
     type: object
-  passport.PassportWebEmailLoginPostResponse:
+  passport.LoginResponse:
     properties:
       code:
         type: integer
@@ -30,79 +61,62 @@ definitions:
       msg:
         type: string
     type: object
-  passport.PassportWebEmailPasswordResetGetResponse:
-    properties:
-      code:
-        type: integer
-      msg:
-        type: string
-    type: object
-  passport.PassportWebEmailRegisterV2PostRequest:
-    properties:
-      email:
-        type: string
-      password:
-        type: string
-    type: object
-  passport.PassportWebEmailRegisterV2PostResponse:
+  passport.LogoutResponse:
     properties:
       code:
         type: integer
       data:
-        $ref: '#/definitions/passport.User'
+        $ref: '#/definitions/passport.EmptyData'
       msg:
         type: string
     type: object
-  passport.PassportWebLogoutGetResponse:
+  passport.RegisterRequest:
     properties:
-      code:
-        type: integer
-      msg:
-        type: string
-      redirect_url:
-        type: string
-    type: object
-  passport.User:
-    properties:
-      app_user_info:
-        $ref: '#/definitions/passport.AppUserInfo'
-      avatar_url:
-        type: string
-      description:
-        type: string
       email:
-        type: string
-      locale:
         type: string
       name:
         type: string
-      screen_name:
-        type: string
-      user_create_time:
-        description: unix timestamp in seconds
-        type: integer
-      user_id_str:
-        description: Align with the original interface field name
-        example: "0"
-        type: string
-      user_unique_name:
+      password:
         type: string
     type: object
-  passport.UserUpdateAvatarResponse:
+  passport.RegisterResponse:
     properties:
       code:
         type: integer
       data:
-        $ref: '#/definitions/passport.UserUpdateAvatarResponseData'
+        $ref: '#/definitions/passport.User'
       msg:
         type: string
     type: object
-  passport.UserUpdateAvatarResponseData:
+  passport.RequestPasswordResetRequest:
+    properties:
+      email:
+        type: string
+    type: object
+  passport.RequestPasswordResetResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/passport.EmptyData'
+      msg:
+        type: string
+    type: object
+  passport.UpdateAvatarResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/passport.UpdateAvatarResponseData'
+      msg:
+        type: string
+    type: object
+  passport.UpdateAvatarResponseData:
     properties:
       web_uri:
         type: string
     type: object
-  passport.UserUpdateProfileRequest:
+  passport.UpdateProfileRequest:
     properties:
       description:
         type: string
@@ -110,14 +124,38 @@ definitions:
         type: string
       name:
         type: string
-      user_unique_name:
+      unique_name:
         type: string
     type: object
-  passport.UserUpdateProfileResponse:
+  passport.UpdateProfileResponse:
     properties:
       code:
         type: integer
+      data:
+        $ref: '#/definitions/passport.User'
       msg:
+        type: string
+    type: object
+  passport.User:
+    properties:
+      avatar_url:
+        type: string
+      create_at:
+        description: unix timestamp in seconds
+        type: integer
+      description:
+        type: string
+      email:
+        type: string
+      locale:
+        type: string
+      name:
+        type: string
+      user_id:
+        description: Align with the original interface field name
+        example: "0"
+        type: string
+      user_unique_name:
         type: string
     type: object
 host: localhost:8888
@@ -127,190 +165,69 @@ info:
   title: MiniCoze API
   version: "0.1"
 paths:
-  /api/passport/account/info/v2/:
-    post:
-      description: 根据 session_key Cookie 返回当前登录用户的资料。
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/passport.PassportAccountInfoV2Response'
-        "401":
-          description: 未登录或会话已失效
-          schema:
-            type: string
-        "500":
-          description: 服务器内部错误
-          schema:
-            type: string
-      summary: 获取当前用户信息
-      tags:
-      - 用户
-  /api/passport/web/email/login/:
-    post:
-      consumes:
-      - application/json
-      description: 校验邮箱和密码，成功后写入 session_key Cookie。
-      parameters:
-      - description: 登录信息
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/passport.PassportWebEmailLoginPostRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/passport.PassportWebEmailLoginPostResponse'
-        "400":
-          description: 请求参数不合法
-          schema:
-            type: string
-        "401":
-          description: 邮箱或密码错误
-          schema:
-            type: string
-        "500":
-          description: 服务器内部错误
-          schema:
-            type: string
-      summary: 邮箱密码登录
-      tags:
-      - 用户认证
-  /api/passport/web/email/password/reset/:
+  /api/account/info:
     get:
-      description: 使用邮箱和验证码重置密码。
-      parameters:
-      - description: 邮箱
-        in: query
-        name: email
-        required: true
-        type: string
-      - description: 验证码
-        in: query
-        name: code
-        required: true
-        type: string
-      - description: 新密码
-        in: query
-        name: password
-        required: true
-        type: string
+      consumes:
+      - application/json
+      description: 根据会话中的用户 ID 返回当前登录用户的账号信息
       produces:
       - application/json
       responses:
         "200":
-          description: OK
+          description: 当前用户信息(业务错误时 code != 0)
           schema:
-            $ref: '#/definitions/passport.PassportWebEmailPasswordResetGetResponse'
+            $ref: '#/definitions/passport.GetAccountInfoResponse'
         "400":
-          description: 请求参数不合法
+          description: '参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}'
           schema:
             type: string
         "500":
-          description: 服务器内部错误
+          description: '服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}'
           schema:
             type: string
-      summary: 重置邮箱密码
+      security:
+      - SessionAuth: []
+      summary: 获取账号信息
       tags:
-      - 用户认证
-  /api/passport/web/email/register/v2/:
-    post:
+      - 账号
+    put:
       consumes:
       - application/json
-      description: 使用邮箱和密码创建用户，注册成功后建立登录会话。
+      description: 按字段更新昵称、唯一用户名、简介、语言,未传的字段不更新(unique_name 需 4-20 字符且唯一)
       parameters:
-      - description: 注册信息
+      - description: 资料字段(均可选)
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/passport.PassportWebEmailRegisterV2PostRequest'
+          $ref: '#/definitions/passport.UpdateProfileRequest'
       produces:
       - application/json
       responses:
         "200":
-          description: OK
+          description: 更新后的用户信息(业务错误时 code != 0)
           schema:
-            $ref: '#/definitions/passport.PassportWebEmailRegisterV2PostResponse'
+            $ref: '#/definitions/passport.UpdateProfileResponse'
         "400":
-          description: 请求参数不合法
+          description: '参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}'
           schema:
             type: string
         "500":
-          description: 服务器内部错误
+          description: '服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}'
           schema:
             type: string
-      summary: 邮箱注册
+      security:
+      - SessionAuth: []
+      summary: 更新个人资料
       tags:
-      - 用户认证
-  /api/passport/web/logout/:
-    get:
-      description: 清除当前用户的登录会话。请求需要携带 session_key Cookie。
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/passport.PassportWebLogoutGetResponse'
-        "401":
-          description: 未登录或会话已失效
-          schema:
-            type: string
-        "500":
-          description: 服务器内部错误
-          schema:
-            type: string
-      summary: 退出登录
-      tags:
-      - 用户认证
-  /api/user/update_profile:
-    post:
-      consumes:
-      - application/json
-      description: 更新当前用户的昵称、唯一用户名、简介或语言。请求需要携带 session_key Cookie。
-      parameters:
-      - description: 待更新的用户资料
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/passport.UserUpdateProfileRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/passport.UserUpdateProfileResponse'
-        "400":
-          description: 请求参数不合法
-          schema:
-            type: string
-        "401":
-          description: 未登录或会话已失效
-          schema:
-            type: string
-        "500":
-          description: 服务器内部错误
-          schema:
-            type: string
-      summary: 更新用户资料
-      tags:
-      - 用户
-  /api/web/user/update/upload_avatar/:
+      - 账号
+  /api/account/info/avatar:
     post:
       consumes:
       - multipart/form-data
-      description: 上传图片并更新当前用户头像。请求需要携带 session_key Cookie。
+      description: 以 multipart/form-data 上传图片文件,仅支持 image/jpeg、image/png、image/gif、image/webp
       parameters:
-      - description: 头像文件
+      - description: 头像图片文件
         in: formData
         name: avatar
         required: true
@@ -319,24 +236,207 @@ paths:
       - application/json
       responses:
         "200":
-          description: OK
+          description: 返回头像访问地址 data.web_uri(业务错误时 code != 0)
           schema:
-            $ref: '#/definitions/passport.UserUpdateAvatarResponse'
+            $ref: '#/definitions/passport.UpdateAvatarResponse'
         "400":
-          description: 头像文件不合法
-          schema:
-            type: string
-        "401":
-          description: 未登录或会话已失效
+          description: '参数缺失或文件类型不合法,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}'
           schema:
             type: string
         "500":
-          description: 服务器内部错误
+          description: '服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}'
           schema:
             type: string
-      summary: 更新用户头像
+      security:
+      - SessionAuth: []
+      summary: 更新头像
       tags:
-      - 用户
+      - 账号
+  /api/account/info/password:
+    post:
+      consumes:
+      - application/json
+      description: 校验旧密码通过后设置新密码,需要登录状态
+      parameters:
+      - description: 旧密码与新密码
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/passport.ChangePasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 修改成功(业务错误时 code != 0,如旧密码错误)
+          schema:
+            $ref: '#/definitions/passport.ChangePasswordResponse'
+        "400":
+          description: '参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}'
+          schema:
+            type: string
+        "500":
+          description: '服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}'
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 修改密码
+      tags:
+      - 账号
+  /api/auth/login:
+    post:
+      consumes:
+      - application/json
+      description: 邮箱 + 密码登录,成功后通过 Set-Cookie 下发 session_key 会话 Cookie
+      parameters:
+      - description: 登录请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/passport.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 登录成功并返回用户信息(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/passport.LoginResponse'
+        "400":
+          description: '参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}'
+          schema:
+            type: string
+        "500":
+          description: '服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}'
+          schema:
+            type: string
+      summary: 用户登录
+      tags:
+      - 认证
+  /api/auth/logout:
+    post:
+      consumes:
+      - application/json
+      description: 清除当前用户的会话,使 session_key 失效
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 登出成功(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/passport.LogoutResponse'
+        "400":
+          description: '参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}'
+          schema:
+            type: string
+        "500":
+          description: '服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}'
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 用户登出
+      tags:
+      - 认证
+  /api/auth/password_reset/confirm:
+    post:
+      consumes:
+      - application/json
+      description: 校验邮箱验证码,通过后设置新密码并使验证码失效;无需登录状态
+      parameters:
+      - description: 邮箱、验证码与新密码
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/passport.ConfirmPasswordResetRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 重置成功(业务错误时 code != 0,如验证码过期或错误)
+          schema:
+            $ref: '#/definitions/passport.ConfirmPasswordResetResponse'
+        "400":
+          description: '参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}'
+          schema:
+            type: string
+        "500":
+          description: '服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}'
+          schema:
+            type: string
+      summary: 确认密码重置
+      tags:
+      - 认证
+  /api/auth/password_reset/request:
+    post:
+      consumes:
+      - application/json
+      description: 向邮箱发送重置验证码并写入 Redis(10 分钟有效,1 分钟内仅允许发送一次);当前实现要求登录状态且 email 与会话一致
+      parameters:
+      - description: 接收验证码的邮箱
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/passport.RequestPasswordResetRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 验证码已发送(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/passport.RequestPasswordResetResponse'
+        "400":
+          description: '参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}'
+          schema:
+            type: string
+        "500":
+          description: '服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}'
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 发送密码重置验证码
+      tags:
+      - 认证
+  /api/auth/register:
+    post:
+      consumes:
+      - application/json
+      description: 注册新用户并自动登录,成功后通过 Set-Cookie 下发 session_key 会话 Cookie
+      parameters:
+      - description: 注册请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/passport.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 注册成功并返回用户信息(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/passport.RegisterResponse'
+        "400":
+          description: '参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}'
+          schema:
+            type: string
+        "500":
+          description: '服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}'
+          schema:
+            type: string
+      summary: 用户注册
+      tags:
+      - 认证
 schemes:
 - http
+securityDefinitions:
+  SessionAuth:
+    description: 登录/注册成功后由服务端下发的会话 Cookie,受保护接口自动携带
+    in: cookie
+    name: session_key
+    type: apiKey
 swagger: "2.0"

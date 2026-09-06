@@ -31,6 +31,10 @@ import (
 // @host localhost:8888
 // @BasePath /
 // @schemes http
+// @securityDefinitions.apikey SessionAuth
+// @in cookie
+// @name session_key
+// @description 登录/注册成功后由服务端下发的会话 Cookie,受保护接口自动携带
 func main() {
 	ctx := context.Background()
 

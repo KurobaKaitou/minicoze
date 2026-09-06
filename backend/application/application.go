@@ -28,7 +28,7 @@ func Init(ctx context.Context) (err error) {
 }
 
 func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*basicServices, error) {
-	userSVC := user.InitService(ctx, infra.DB, infra.IDGenSVC)
+	userSVC := user.InitService(ctx, infra.DB, infra.IDGenSVC, infra.CacheCli)
 	return &basicServices{
 		infra:   infra,
 		userSVC: userSVC,

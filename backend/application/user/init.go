@@ -5,15 +5,17 @@ import (
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/user/repository"
 	"github.com/KurobaKaitou/minicoze/backend/domain/user/service"
+	"github.com/KurobaKaitou/minicoze/backend/infra/cache"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen"
 	"gorm.io/gorm"
 )
 
-func InitService(ctx context.Context, db *gorm.DB, generator idgen.IDGenerator) *ApplicationService {
-	return &ApplicationService{
-		DomainSVC: service.NewUserDomain(ctx, &service.Components{
-			IDGen:    generator,
-			UserRepo: repository.NewUserRepo(db),
-		}),
-	}
+func InitService(ctx context.Context, db *gorm.DB, generator idgen.IDGenerator, cacheCli cache.Cmdable) *ApplicationService {
+	ApplicationSVC.DomainSVC = service.NewUserDomain(ctx, &service.Components{
+		IDGen:     generator,
+		UserRepo:  repository.NewUserRepo(db),
+		SpaceRepo: repository.NewSpaceRepo(db),
+	})
+	ApplicationSVC.CacheCli = cacheCli
+	return ApplicationSVC
 }

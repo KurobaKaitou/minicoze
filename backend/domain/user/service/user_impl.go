@@ -8,22 +8,29 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	userEntity "github.com/KurobaKaitou/minicoze/backend/domain/user/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/user/internal/dal/model"
 	"github.com/KurobaKaitou/minicoze/backend/domain/user/repository"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/ptr"
 	"github.com/KurobaKaitou/minicoze/backend/types/consts"
+	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 	"github.com/cloudwego/hertz/pkg/common/json"
 	"golang.org/x/crypto/argon2"
 )
 
 type Components struct {
-	IDGen    idgen.IDGenerator
-	UserRepo repository.UserRepository
+	IDGen     idgen.IDGenerator
+	UserRepo  repository.UserRepository
+	SpaceRepo repository.SpaceRepository
 }
 
 func NewUserDomain(ctx context.Context, c *Components) UserService {
@@ -34,6 +41,159 @@ func NewUserDomain(ctx context.Context, c *Components) UserService {
 
 type userImpl struct {
 	*Components
+}
+
+func (u *userImpl) GetUserSpaceList(ctx context.Context, userID int64) (spaces []*userEntity.Space, err error) {
+	userSpaces, err := u.SpaceRepo.GetSpaceList(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	spaceIDs := slices.Transform(userSpaces, func(us *model.SpaceUser) int64 {
+		return us.SpaceID
+	})
+	spaceModels, err := u.SpaceRepo.GetSpaceByIDs(ctx, spaceIDs)
+	if err != nil {
+		return nil, err
+	}
+	uris := slices.ToMap(spaceModels, func(sm *model.Space) (string, bool) {
+		return sm.IconURI, false
+	})
+	urls := make(map[string]string, len(uris))
+	// TODO fetch Icon url
+	return slices.Transform(spaceModels, func(sm *model.Space) *userEntity.Space {
+		return spacePo2Do(sm, urls[sm.IconURI])
+	}), nil
+}
+
+func (u *userImpl) GetUserSpaceBySpaceIDs(ctx context.Context, spaceIDs []int64) (spaces []*userEntity.Space, err error) {
+	if len(spaceIDs) == 0 {
+		return nil, errorx.New(errno.ErrUserInvalidParamCode, errorx.KV("msg", "spaceID cannot be empty"))
+	}
+	spaceModels, err := u.SpaceRepo.GetSpaceByIDs(ctx, spaceIDs)
+	if err != nil {
+		return nil, err
+	}
+	if len(spaceModels) == 0 {
+		return []*userEntity.Space{}, nil
+	}
+	uris := slices.ToMap(spaceModels, func(sm *model.Space) (string, bool) {
+		return sm.IconURI, false
+	})
+
+	urls := make(map[string]string, len(uris))
+	// TODO fetch Icon url
+	return slices.Transform(spaceModels, func(sm *model.Space) *userEntity.Space {
+		return spacePo2Do(sm, urls[sm.IconURI])
+	}), nil
+}
+
+func (u *userImpl) ChangePassword(ctx context.Context, userID int64, oldPassword string, newPassword string) (err error) {
+	userModel, err := u.UserRepo.GetUserByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	valid, err := verifyPassword(oldPassword, userModel.Password)
+	if err != nil {
+		return err
+	}
+	if !valid {
+		return fmt.Errorf("old password is invalid")
+	}
+	return u.setPassword(ctx, userID, newPassword)
+}
+
+func (u *userImpl) ResetPassword(ctx context.Context, email, newPassword string) (err error) {
+	userInfo, exist, err := u.UserRepo.GetUserByEmail(ctx, email)
+	if err != nil {
+		return err
+	}
+	if !exist {
+		return errorx.New(errno.ErrUserResourceNotFound, errorx.KV("msg", "user not found"))
+	}
+	return u.setPassword(ctx, userInfo.ID, newPassword)
+}
+
+func (u *userImpl) setPassword(ctx context.Context, userID int64, newPassword string) (err error) {
+	if len(newPassword) < 8 {
+		return errorx.New(errno.ErrUserInvalidParamCode, errorx.KV("msg", "password too short"))
+	}
+	hashed, err := hashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	return u.UserRepo.ChangePassword(ctx, userID, hashed)
+}
+
+func (u *userImpl) UpdateAvatar(ctx context.Context, userID int64, ext string, avatar []byte) (url string, err error) {
+	avatarKey := "user_avatar/" + strconv.FormatInt(userID, 10) + "." + ext
+	err = u.UserRepo.UpdateAvatar(ctx, userID, avatarKey)
+	if err != nil {
+		return "", err
+	}
+	return avatarKey, nil
+}
+
+func (u *userImpl) ValidateProfileUpdate(ctx context.Context, req *ValidateProfileUpdateRequest) (resp *ValidateProfileUpdateResponse, err error) {
+	if req.UniqueName == nil && req.Email == nil {
+		return nil, errorx.New(errno.ErrUserInvalidParamCode, errorx.KV("msg", "missing parameter"))
+	}
+	if req.UniqueName != nil {
+		uniqueName := ptr.From(req.UniqueName)
+		charNum := utf8.RuneCountInString(uniqueName)
+		if charNum < 4 || charNum > 20 {
+			return &ValidateProfileUpdateResponse{
+				Code: UniqueNameTooShortOrTooLong,
+				Msg:  "unique name length should be between 4 and 20",
+			}, nil
+		}
+		exist, err := u.UserRepo.CheckUniqueNameExist(ctx, uniqueName)
+		if err != nil {
+			return nil, err
+		}
+		if exist {
+			return &ValidateProfileUpdateResponse{
+				Code: UniqueNameExist,
+				Msg:  "unique name existed",
+			}, nil
+		}
+	}
+	return &ValidateProfileUpdateResponse{
+		Code: ValidateSuccess,
+		Msg:  "success",
+	}, nil
+}
+
+func (u *userImpl) UpdateProfile(ctx context.Context, req *UpdateProfileRequest) (err error) {
+	updates := map[string]interface{}{
+		"updated_at": time.Now().UnixMilli(),
+	}
+	if req.UniqueName != nil {
+		resp, err := u.ValidateProfileUpdate(ctx, &ValidateProfileUpdateRequest{
+			UniqueName: req.UniqueName,
+		})
+		if err != nil {
+			return err
+		}
+		if resp.Code != ValidateSuccess {
+			return errorx.New(errno.ErrUserInvalidParamCode, errorx.KV("msg", resp.Msg))
+		}
+		updates["unique_name"] = ptr.From(req.UniqueName)
+	}
+	if req.Name != nil {
+		updates["name"] = ptr.From(req.Name)
+	}
+	if req.Description != nil {
+		updates["description"] = ptr.From(req.Description)
+	}
+	if req.Locale != nil {
+		updates["locale"] = ptr.From(req.Locale)
+	}
+	err = u.UserRepo.UpdateProfile(ctx, req.UserID, updates)
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (u *userImpl) ValidateSession(ctx context.Context, sessionKey string) (session *userEntity.Session, exist bool, err error) {
@@ -93,6 +253,29 @@ func (u *userImpl) Create(ctx context.Context, req *CreateUserRequest) (user *us
 	}
 
 	now := time.Now().UnixMilli()
+	spaceID := req.SpaceID
+	if spaceID <= 0 {
+		var sid int64
+		sid, err = u.IDGen.GenID(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to generate space id: %w", err)
+		}
+
+		err = u.SpaceRepo.CreateSpace(ctx, &model.Space{
+			ID:          sid,
+			Name:        "Personal Space",
+			Description: "This is your personal space",
+			IconURI:     "",
+			OwnerID:     userID,
+			CreatorID:   userID,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("create personal space failed: %w", err)
+		}
+		spaceID = sid
+	}
 	newUser := &model.User{
 		ID:           userID,
 		Name:         name,
@@ -108,6 +291,16 @@ func (u *userImpl) Create(ctx context.Context, req *CreateUserRequest) (user *us
 	err = u.UserRepo.CreateUser(ctx, newUser)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create user: %w", err)
+	}
+	err = u.SpaceRepo.AddSpaceUser(ctx, &model.SpaceUser{
+		SpaceID:   spaceID,
+		UserID:    userID,
+		RoleType:  1,
+		CreatedAt: now,
+		UpdatedAt: now,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to add user to space: %w", err)
 	}
 	return userPo2Do(newUser, ""), nil
 }
@@ -337,5 +530,19 @@ func userPo2Do(model *model.User, iconURL string) *userEntity.User {
 		SessionKey:   model.SessionKey,
 		CreatedAt:    model.CreatedAt,
 		UpdatedAt:    model.UpdatedAt,
+	}
+}
+
+func spacePo2Do(model *model.Space, iconURL string) *userEntity.Space {
+	return &userEntity.Space{
+		ID:          model.ID,
+		Name:        model.Name,
+		Description: model.Description,
+		IconURL:     iconURL,
+		SpaceType:   userEntity.SpaceTypePersonal,
+		OwnerID:     model.OwnerID,
+		CreatorID:   model.CreatorID,
+		CreatedAt:   model.CreatedAt,
+		UpdatedAt:   model.UpdatedAt,
 	}
 }
