@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/KurobaKaitou/minicoze/backend/api/middleware"
 	"github.com/KurobaKaitou/minicoze/backend/api/router"
 	"github.com/KurobaKaitou/minicoze/backend/application"
 	_ "github.com/KurobaKaitou/minicoze/backend/docs"
@@ -80,10 +81,12 @@ func startHttpServer() {
 	corsConfig := cors.DefaultConfig()
 	corsConfig.AllowAllOrigins = true
 	corsConfig.AllowHeaders = []string{"*"}
-
 	corsHandler := cors.New(corsConfig)
 
+	// Middleware order matters
+	s.Use(middleware.ContextCacheMW())
 	s.Use(corsHandler)
+	s.Use(middleware.SessionAuthMW())
 
 	s.GET("/swagger/*any",
 		adaptor.HertzHandler(

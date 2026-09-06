@@ -39,6 +39,17 @@ func isValidEmail(email string) bool {
 	return err == nil
 }
 
+func (u *ApplicationService) ValidateSession(ctx context.Context, sessionKey string) (*entity.Session, error) {
+	session, exist, err := u.DomainSVC.ValidateSession(ctx, sessionKey)
+	if err != nil {
+		return nil, err
+	}
+	if !exist {
+		return nil, errorx.New(errno.ErrUserAuthenticationFailed, errorx.KV("reason", "session not exist"))
+	}
+	return session, nil
+}
+
 func (u *ApplicationService) Register(ctx context.Context, locale string, req *passport.RegisterRequest) (resp *passport.RegisterResponse, sessionKey string, err error) {
 
 	if !isValidEmail(req.Email) {
