@@ -518,7 +518,7 @@ func verifyPassword(password, encodedHash string) (bool, error) {
 
 func userPo2Do(model *model.User, iconURL string) *userEntity.User {
 	return &userEntity.User{
-		UserID:       model.ID,
+		ID:           model.ID,
 		Name:         model.Name,
 		UniqueName:   model.UniqueName,
 		Email:        model.Email,

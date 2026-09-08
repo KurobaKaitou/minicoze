@@ -97,32 +97,98 @@ export interface Bot {
   updated_at: number;
 }
 
-export type ModelProvider = 'openai' | 'volcengine' | 'ollama' | 'custom';
+// ---------- 模型服务 ----------
+
+/** 供应商协议族（M1 支持 openai 兼容与 ollama；gemini 等后续扩展） */
+export type ProviderProtocol = 'openai' | 'ollama';
+
+/** openai 族内的 API 面 */
+export type ApiProtocol = 'openai-completions' | 'openai-responses';
+
+/** 模型类型：0-LLM 1-Embedding 2-Rerank（对齐后端 model.type） */
+export type ModelType = 0 | 1 | 2;
+
+/** 模型来源：1-供应商同步 2-手动录入 */
+export type ModelSource = 1 | 2;
+
+/** 启用状态：1-启用 2-停用（对齐后端 status 约定） */
+export type ModelStatus = 1 | 2;
+
+export interface ModelProviderInfo {
+  provider_id: string; // 后端 int64 ID，API 边界统一字符串化（同 user_id 约定）
+  name: string;
+  protocol: ProviderProtocol;
+  api_protocol: ApiProtocol;
+  base_url: string;
+  api_key_masked: string; // 脱敏仅展示；写入走 create/update 的 api_key
+  status: ModelStatus;
+  created_at: number;
+  updated_at: number;
+}
+
+/** 供应商创建/编辑入参（api_key 仅写入不回传；编辑留空 = 不修改） */
+export interface ModelProviderDraft {
+  name: string;
+  protocol: ProviderProtocol;
+  api_protocol: ApiProtocol;
+  base_url: string;
+  api_key?: string;
+}
+
+/** 模型能力开关（jsonb；同步接口拿不到，默认全关手动维护） */
+export interface ModelCapability {
+  function_call?: boolean;
+  json_output?: boolean;
+  multi_modal?: boolean;
+  image_understanding?: boolean;
+}
+
+/** 模型参数元数据（非参数值）：渲染参数表单 + 运行时默认值兜底 */
+export interface ModelParamMeta {
+  name: string; // temperature / max_tokens / top_p
+  label?: string;
+  type: 'float' | 'int' | 'bool';
+  min?: number;
+  max?: number;
+  default?: number;
+}
 
 export interface ModelInfo {
   model_id: string;
-  name: string; // 如 gpt-4o / doubao-pro-32k
-  provider: ModelProvider;
-  base_url: string;
-  api_key_masked: string; // 脱敏后的 key，仅展示
-  context_tokens: number;
+  provider_id: string;
+  /** 列表接口 join 回的供应商显示名 */
+  provider_name?: string;
+  /** API 调用名，如 deepseek-chat；provider 内唯一（同步 upsert 去重键，不可改） */
+  name: string;
+  display_name: string;
+  type: ModelType;
+  /** 上下文上限（tokens），0 = 未知（模型事实属性，非可调参数） */
+  context_window: number;
+  /** 单次输出上限（tokens），0 = 未知；区别于 parameters 里的 max_tokens 旋钮 */
   max_output_tokens: number;
-  abilities: string[]; // function_call / multimodal / reasoning ...
-  enabled: boolean;
-  temperature: number;
-  top_p: number;
+  capability: ModelCapability;
+  parameters: ModelParamMeta[];
+  source: ModelSource;
+  status: ModelStatus;
+  created_at: number;
+  updated_at: number;
 }
 
-/** 模型创建/编辑入参（api_key 仅写入，查询不回传） */
+/** 手动添加模型入参（编辑时 name 不可改：同步去重键） */
 export interface ModelDraft {
+  provider_id: string;
   name: string;
-  provider: ModelProvider;
-  base_url: string;
-  api_key?: string;
-  context_tokens: number;
-  max_output_tokens: number;
-  temperature: number;
-  top_p: number;
+  display_name?: string;
+  type?: ModelType;
+  context_window?: number;
+  max_output_tokens?: number;
+  capability?: ModelCapability;
+}
+
+/** 供应商同步模型结果 */
+export interface ModelSyncResult {
+  added: number;
+  updated: number;
 }
 
 // ---------- 对话 ----------

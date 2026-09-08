@@ -25,6 +25,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	"github.com/joho/godotenv"
 	"gorm.io/driver/postgres"
 	"gorm.io/gen"
@@ -37,6 +38,13 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 		"user":       {},
 		"space":      {},
 		"space_user": {},
+	},
+	"domain/modelmgr/internal/dal/query": {
+		"model_instance": {
+			"capability": &entity.Capability{},
+			"parameters": &[]entity.Parameter{},
+		},
+		"model_provider": {},
 	},
 }
 

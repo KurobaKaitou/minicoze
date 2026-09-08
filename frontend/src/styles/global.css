@@ -354,6 +354,7 @@ body {
   width: 46px;
   height: 46px;
   border-radius: 4px;
+  border: 1px solid var(--mc-border);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -560,6 +561,52 @@ body {
   overflow: hidden;
 }
 
+/* ---------- 模型服务：供应商卡片 ---------- */
+.provider-card {
+  border: 1px solid var(--mc-border);
+  border-radius: 6px;
+  background: var(--mc-bg-container);
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.provider-card:last-child {
+  margin-bottom: 0;
+}
+
+/* 头部与表格分区：底色 + 分隔线 */
+.provider-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--mc-border);
+  background: var(--mc-fill-quaternary);
+}
+
+.provider-card .ant-table-cell {
+  padding-block: 10px;
+}
+
+/* 能力开关选项格（弹窗内 2×2） */
+.capability-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.capability-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  border: 1px solid var(--mc-border);
+  border-radius: 6px;
+}
+
 /* ---------- 暗色模式下的代码高亮（github.css 是亮色调色板） ---------- */
 [data-theme='dark'] .md-body pre {
   background: #161b22;
@@ -664,11 +711,6 @@ body {
 /* 表格卡片内紧凑行 */
 .table-card .ant-table-cell {
   padding-block: 10px;
-}
-
-/* 列表卡片 emoji 头像加边框区分背景 */
-.bot-card-emoji {
-  border: 1px solid var(--mc-border);
 }
 
 /* 空态图标统一弱化 */

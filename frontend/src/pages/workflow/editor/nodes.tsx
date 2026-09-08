@@ -187,8 +187,8 @@ function useModelOptions() {
     queryFn: modelApi.list,
   });
   return models
-    .filter((m) => m.enabled)
-    .map((m) => ({ value: m.model_id, label: m.name }));
+    .filter((m) => m.status === 1)
+    .map((m) => ({ value: m.model_id, label: m.display_name || m.name }));
 }
 
 function useSkillOptions(kind: 'plugin' | 'knowledge' | 'database') {

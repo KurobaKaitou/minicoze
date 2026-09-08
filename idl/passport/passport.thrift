@@ -6,7 +6,7 @@ struct EmptyData {
 
 struct User {
     // Align with the original interface field name
-    1: required i64 user_id (agw.js_conv = "str", api.js_conv = "true")
+    1: required i64 id (agw.js_conv = "str", api.js_conv = "true")
     2: required string name
     3: required string unique_name
     4: required string email

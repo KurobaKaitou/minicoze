@@ -39,7 +39,7 @@ export function PersonaPanel({ config, onChange }: Props) {
     queryKey: ['models'],
     queryFn: modelApi.list,
   });
-  const enabledModels = models.filter((m) => m.enabled);
+  const enabledModels = models.filter((m) => m.status === 1);
 
   // 提示词库：一键引用
   const { data: prompts = [] } = useQuery({
@@ -138,7 +138,7 @@ export function PersonaPanel({ config, onChange }: Props) {
             onChange={(v) => onChange({ model_id: v ?? '' })}
             options={enabledModels.map((m) => ({
               value: m.model_id,
-              label: `${m.name}（${m.provider}）`,
+              label: `${m.display_name || m.name}（${m.provider_name ?? ''}）`,
             }))}
           />
         )}

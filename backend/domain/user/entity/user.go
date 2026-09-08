@@ -1,7 +1,7 @@
 package entity
 
 type User struct {
-	UserID int64
+	ID int64
 
 	Name         string // nickname
 	UniqueName   string // unique name

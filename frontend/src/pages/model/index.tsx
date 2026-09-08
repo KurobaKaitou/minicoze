@@ -14,191 +14,414 @@ import {
   Switch,
   Table,
   Tag,
+  Typography,
 } from 'antd';
 import type { TableProps } from 'antd';
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import {
+  DeleteOutlined,
+  EditOutlined,
+  PlusOutlined,
+  SyncOutlined,
+} from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
 import { PageHeader } from '@/components/PageHeader';
-import { modelApi } from '@/service/model';
+import { modelApi, providerApi } from '@/service/model';
 import { formatTokens } from '@/utils/format';
-import type { ModelDraft, ModelInfo, ModelProvider } from '@/service/types';
+import type {
+  ApiProtocol,
+  ModelCapability,
+  ModelInfo,
+  ModelProviderDraft,
+  ModelProviderInfo,
+  ModelType,
+  ProviderProtocol,
+} from '@/service/types';
 
-const PROVIDERS: Record<
-  ModelProvider,
-  { label: string; color: string; placeholder: string }
+const PROTOCOL_META: Record<
+  ProviderProtocol,
+  { label: string; color: string; baseUrlPlaceholder: string }
 > = {
   openai: {
-    label: 'OpenAI',
+    label: 'OpenAI 兼容',
     color: 'green',
-    placeholder: 'https://api.openai.com/v1',
-  },
-  volcengine: {
-    label: '火山方舟',
-    color: 'blue',
-    placeholder: 'https://ark.cn-beijing.volces.com/api/v3',
+    baseUrlPlaceholder: 'https://api.deepseek.com/v1',
   },
   ollama: {
-    label: 'Ollama（本地）',
+    label: 'Ollama',
     color: 'purple',
-    placeholder: 'http://127.0.0.1:11434',
+    baseUrlPlaceholder: 'http://127.0.0.1:11434',
   },
-  custom: { label: '自定义', color: 'default', placeholder: 'https://...' },
 };
 
-const ABILITY_LABELS: Record<string, string> = {
-  function_call: 'Function Call',
-  multimodal: '多模态',
-  reasoning: '推理',
+const API_PROTOCOL_LABELS: Record<ApiProtocol, string> = {
+  'openai-completions': 'Chat Completions',
+  'openai-responses': 'Responses',
 };
 
-interface FormValues extends ModelDraft {
+const TYPE_META: Record<ModelType, { label: string; color: string }> = {
+  0: { label: 'LLM', color: 'blue' },
+  1: { label: 'Embedding', color: 'geekblue' },
+  2: { label: 'Rerank', color: 'gold' },
+};
+
+const CAPABILITY_ITEMS: { key: keyof ModelCapability; label: string }[] = [
+  { key: 'function_call', label: 'Function Call' },
+  { key: 'json_output', label: 'JSON 输出' },
+  { key: 'multi_modal', label: '多模态' },
+  { key: 'image_understanding', label: '图像理解' },
+];
+
+const SOURCE_META: Record<ModelInfo['source'], { label: string; color: string }> =
+  {
+    1: { label: '同步', color: 'cyan' },
+    2: { label: '手动', color: 'default' },
+  };
+
+interface ProviderFormValues {
+  name: string;
+  protocol: ProviderProtocol;
+  api_protocol: ApiProtocol;
+  base_url: string;
   api_key?: string;
+}
+
+interface ModelFormValues {
+  name?: string;
+  display_name?: string;
+  type: ModelType;
+  context_window?: number;
+  max_output_tokens?: number;
+  function_call?: boolean;
+  json_output?: boolean;
+  multi_modal?: boolean;
+  image_understanding?: boolean;
+}
+
+function readCapability(v: ModelFormValues): ModelCapability {
+  const cap: ModelCapability = {};
+  if (v.function_call) cap.function_call = true;
+  if (v.json_output) cap.json_output = true;
+  if (v.multi_modal) cap.multi_modal = true;
+  if (v.image_understanding) cap.image_understanding = true;
+  return cap;
+}
+
+/** 能力开关选项：左标签右开关，接受 Form 注入的 value/onChange */
+function CapabilitySwitch({
+  value,
+  onChange,
+  label,
+}: {
+  value?: boolean;
+  onChange?: (v: boolean) => void;
+  label: string;
+}) {
+  return (
+    <div className="capability-item">
+      <span style={{ fontSize: 13 }}>{label}</span>
+      <Switch size="small" checked={value} onChange={onChange} />
+    </div>
+  );
 }
 
 export function ModelPage() {
   const queryClient = useQueryClient();
   const { message } = App.useApp();
-  const { data: models = [], isLoading } = useQuery({
+
+  const { data: providers = [], isLoading: providersLoading } = useQuery({
+    queryKey: ['model-providers'],
+    queryFn: providerApi.list,
+  });
+  const { data: models = [], isLoading: modelsLoading } = useQuery({
     queryKey: ['models'],
     queryFn: modelApi.list,
   });
 
-  const [editing, setEditing] = useState<ModelInfo | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [form] = Form.useForm<FormValues>();
+  // 供应商弹窗（新建 / 编辑共用）
+  const [providerModal, setProviderModal] = useState<{
+    open: boolean;
+    editing: ModelProviderInfo | null;
+  }>({ open: false, editing: null });
+  const [providerForm] = Form.useForm<ProviderFormValues>();
+  const watchedProtocol = Form.useWatch('protocol', providerForm);
 
-  const invalidate = () =>
+  // 模型弹窗（手动添加 / 编辑，绑定在某个供应商下）
+  const [modelModal, setModelModal] = useState<{
+    open: boolean;
+    provider: ModelProviderInfo | null;
+    editing: ModelInfo | null;
+  }>({ open: false, provider: null, editing: null });
+  const [modelForm] = Form.useForm<ModelFormValues>();
+
+  const [syncingId, setSyncingId] = useState<string | null>(null);
+
+  const invalidateModels = () =>
     queryClient.invalidateQueries({ queryKey: ['models'] });
+  const invalidateProviders = () => {
+    queryClient.invalidateQueries({ queryKey: ['model-providers'] });
+    invalidateModels(); // 供应商变更会级联影响模型列表展示
+  };
 
-  const toggleMutation = useMutation({
-    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
-      modelApi.toggle(id, enabled),
-    onSuccess: invalidate,
-    onError: (e) => message.error(e.message),
-  });
+  // ---------- 供应商 mutations ----------
 
-  const removeMutation = useMutation({
-    mutationFn: (id: string) => modelApi.remove(id),
-    onSuccess: () => {
-      invalidate();
-      message.success('已删除');
+  const saveProviderMutation = useMutation({
+    mutationFn: (values: ProviderFormValues) => {
+      const payload: ModelProviderDraft = {
+        name: values.name.trim(),
+        protocol: values.protocol,
+        // ollama 无 API 面之分，固定占位
+        api_protocol:
+          values.protocol === 'ollama'
+            ? 'openai-completions'
+            : values.api_protocol,
+        base_url: values.base_url?.trim() ?? '',
+        api_key: values.api_key || undefined,
+      };
+      const editing = providerModal.editing;
+      return editing
+        ? providerApi.update({ ...payload, provider_id: editing.provider_id })
+        : providerApi.create(payload);
+    },
+    onSuccess: (_, values) => {
+      invalidateProviders();
+      setProviderModal({ open: false, editing: null });
+      message.success(
+        providerModal.editing
+          ? '供应商已保存'
+          : `供应商「${values.name}」已添加，点击「同步模型」拉取模型列表`,
+      );
     },
     onError: (e) => message.error(e.message),
   });
 
-  const openEdit = (m: ModelInfo) => {
-    setEditing(m);
-    setCreating(true);
-    form.setFieldsValue({ ...m, api_key: '' });
-  };
+  const toggleProviderMutation = useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      providerApi.toggle(id, enabled),
+    onSuccess: invalidateProviders,
+    onError: (e) => message.error(e.message),
+  });
 
-  const openCreate = () => {
-    setEditing(null);
-    setCreating(true);
-    form.setFieldsValue({
-      provider: 'openai',
-      context_tokens: 8192,
-      max_output_tokens: 4096,
-      temperature: 0.7,
-      top_p: 0.9,
+  const removeProviderMutation = useMutation({
+    mutationFn: (id: string) => providerApi.remove(id),
+    onSuccess: () => {
+      invalidateProviders();
+      message.success('供应商及其模型已删除');
+    },
+    onError: (e) => message.error(e.message),
+  });
+
+  const syncProviderMutation = useMutation({
+    mutationFn: (id: string) => providerApi.sync(id),
+    onSuccess: (r) => {
+      invalidateModels();
+      message.success(`同步完成：新增 ${r.added} 个，已有 ${r.updated} 个`);
+    },
+    onError: (e) => message.error(e.message),
+    onSettled: () => setSyncingId(null),
+  });
+
+  // ---------- 模型 mutations ----------
+
+  const saveModelMutation = useMutation({
+    mutationFn: (values: ModelFormValues) => {
+      const provider = modelModal.provider;
+      const editing = modelModal.editing;
+      if (!provider && !editing) throw new Error('缺少供应商上下文');
+      const capability = readCapability(values);
+      if (editing) {
+        return modelApi.update({
+          model_id: editing.model_id,
+          display_name: values.display_name?.trim() || editing.name,
+          type: values.type,
+          context_window: values.context_window ?? 0,
+          max_output_tokens: values.max_output_tokens ?? 0,
+          capability,
+        });
+      }
+      return modelApi.create({
+        provider_id: provider!.provider_id,
+        name: values.name!.trim(),
+        display_name: values.display_name?.trim() || undefined,
+        type: values.type,
+        context_window: values.context_window ?? 0,
+        max_output_tokens: values.max_output_tokens ?? 0,
+        capability,
+      });
+    },
+    onSuccess: () => {
+      invalidateModels();
+      setModelModal({ open: false, provider: null, editing: null });
+      message.success(modelModal.editing ? '模型已保存' : '模型已添加');
+    },
+    onError: (e) => message.error(e.message),
+  });
+
+  const toggleModelMutation = useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      modelApi.toggle(id, enabled),
+    onSuccess: invalidateModels,
+    onError: (e) => message.error(e.message),
+  });
+
+  const removeModelMutation = useMutation({
+    mutationFn: (id: string) => modelApi.remove(id),
+    onSuccess: invalidateModels,
+    onError: (e) => message.error(e.message),
+  });
+
+  // ---------- 弹窗控制 ----------
+
+  const openCreateProvider = () => {
+    setProviderModal({ open: true, editing: null });
+    providerForm.setFieldsValue({
+      name: '',
+      protocol: 'openai',
+      api_protocol: 'openai-completions',
+      base_url: '',
+      api_key: '',
     });
   };
 
-  const submit = async (values: FormValues) => {
-    try {
-      if (editing) {
-        await modelApi.update({ ...values, model_id: editing.model_id });
-        message.success('已保存');
-      } else {
-        await modelApi.create(values);
-        message.success('模型已添加');
-      }
-      invalidate();
-      setCreating(false);
-      setEditing(null);
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : '保存失败');
-    }
+  const openEditProvider = (p: ModelProviderInfo) => {
+    setProviderModal({ open: true, editing: p });
+    providerForm.setFieldsValue({
+      name: p.name,
+      protocol: p.protocol,
+      api_protocol: p.api_protocol,
+      base_url: p.base_url,
+      api_key: '',
+    });
   };
 
-  const columns: TableProps<ModelInfo>['columns'] = [
+  const openAddModel = (p: ModelProviderInfo) => {
+    setModelModal({ open: true, provider: p, editing: null });
+    modelForm.setFieldsValue({
+      name: '',
+      display_name: '',
+      type: 0,
+      context_window: undefined,
+      max_output_tokens: undefined,
+      function_call: false,
+      json_output: false,
+      multi_modal: false,
+      image_understanding: false,
+    });
+  };
+
+  const openEditModel = (p: ModelProviderInfo, m: ModelInfo) => {
+    setModelModal({ open: true, provider: p, editing: m });
+    modelForm.setFieldsValue({
+      name: m.name,
+      display_name: m.display_name,
+      type: m.type,
+      context_window: m.context_window || undefined,
+      max_output_tokens: m.max_output_tokens || undefined,
+      function_call: Boolean(m.capability.function_call),
+      json_output: Boolean(m.capability.json_output),
+      multi_modal: Boolean(m.capability.multi_modal),
+      image_understanding: Boolean(m.capability.image_understanding),
+    });
+  };
+
+  // ---------- 模型表格列（各供应商分区共用） ----------
+
+  const modelColumns: TableProps<ModelInfo>['columns'] = [
     {
       title: '模型',
-      dataIndex: 'name',
+      dataIndex: 'display_name',
       render: (_, r) => (
         <div>
-          <div style={{ fontWeight: 600 }}>{r.name}</div>
+          <div style={{ fontWeight: 600 }}>{r.display_name || r.name}</div>
           <span className="text-tertiary" style={{ fontSize: 12 }}>
-            {r.model_id}
+            {r.name}
           </span>
         </div>
       ),
     },
     {
-      title: '供应商',
-      dataIndex: 'provider',
-      width: 130,
-      render: (p: ModelProvider) => (
-        <Tag color={PROVIDERS[p]?.color ?? 'default'}>
-          {PROVIDERS[p]?.label ?? p}
-        </Tag>
+      title: '类型',
+      dataIndex: 'type',
+      width: 100,
+      render: (t: ModelType) => (
+        <Tag color={TYPE_META[t]?.color}>{TYPE_META[t]?.label ?? t}</Tag>
       ),
     },
     {
-      title: '上下文长度',
-      dataIndex: 'context_tokens',
-      width: 130,
-      render: (v: number) => `${formatTokens(v)} tokens`,
+      title: '上下文',
+      dataIndex: 'context_window',
+      width: 100,
+      render: (v: number) =>
+        v ? `${formatTokens(v)} tokens` : <span className="text-tertiary">未知</span>,
     },
     {
       title: '最大输出',
       dataIndex: 'max_output_tokens',
-      width: 110,
-      render: (v: number) => `${formatTokens(v)} tokens`,
+      width: 100,
+      render: (v: number) =>
+        v ? `${formatTokens(v)} tokens` : <span className="text-tertiary">未知</span>,
     },
     {
       title: '能力',
-      dataIndex: 'abilities',
-      width: 200,
-      render: (abilities: string[]) =>
-        abilities.length === 0 ? (
+      dataIndex: 'capability',
+      width: 190,
+      render: (cap: ModelCapability) => {
+        const enabled = CAPABILITY_ITEMS.filter((item) => cap?.[item.key]);
+        return enabled.length === 0 ? (
           <span className="text-tertiary">-</span>
         ) : (
           <Flex gap={4} wrap>
-            {abilities.map((a) => (
-              <Tag key={a}>{ABILITY_LABELS[a] ?? a}</Tag>
+            {enabled.map((item) => (
+              <Tag key={item.key}>{item.label}</Tag>
             ))}
           </Flex>
-        ),
+        );
+      },
+    },
+    {
+      title: '来源',
+      dataIndex: 'source',
+      width: 80,
+      render: (s: ModelInfo['source']) => (
+        <Tag color={SOURCE_META[s]?.color}>{SOURCE_META[s]?.label ?? s}</Tag>
+      ),
     },
     {
       title: '启用',
-      dataIndex: 'enabled',
-      width: 90,
+      dataIndex: 'status',
+      width: 80,
       render: (_, r) => (
         <Switch
-          checked={r.enabled}
-          loading={toggleMutation.isPending}
+          checked={r.status === 1}
+          loading={toggleModelMutation.isPending}
           onChange={(v) =>
-            toggleMutation.mutate({ id: r.model_id, enabled: v })
+            toggleModelMutation.mutate({ id: r.model_id, enabled: v })
           }
         />
       ),
     },
     {
       title: '操作',
-      width: 130,
+      width: 110,
       render: (_, r) => (
         <>
-          <Button type="text" size="small" onClick={() => openEdit(r)}>
+          <Button
+            type="text"
+            size="small"
+            onClick={() => {
+              const p = providers.find(
+                (x) => x.provider_id === r.provider_id,
+              );
+              if (p) openEditModel(p, r);
+            }}
+          >
             编辑
           </Button>
           <Popconfirm
             title="删除模型"
-            description="已挂载该模型的智能体将无法使用它，确定删除？"
+            description="删除后引用它的智能体将无法使用，确定？"
             okText="删除"
             okButtonProps={{ danger: true }}
-            onConfirm={() => removeMutation.mutate(r.model_id)}
+            onConfirm={() => removeModelMutation.mutate(r.model_id)}
           >
             <Button type="text" danger size="small" icon={<DeleteOutlined />} />
           </Popconfirm>
@@ -207,14 +430,20 @@ export function ModelPage() {
     },
   ];
 
+  const isLoading = providersLoading || modelsLoading;
+
   return (
     <div className="page">
       <PageHeader
         title="模型服务"
-        subtitle="管理可用的模型接入（OpenAI / 火山方舟 / Ollama / 自定义），智能体只能选择「已启用」的模型"
+        subtitle="先接入模型供应商（base_url + API Key），再从供应商同步模型；智能体只能选择「已启用」的模型"
         extra={
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            添加模型
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={openCreateProvider}
+          >
+            添加供应商
           </Button>
         }
       />
@@ -223,93 +452,259 @@ export function ModelPage() {
         <div className="page-loading">
           <Spin size="large" />
         </div>
-      ) : (
+      ) : providers.length === 0 ? (
         <div className="table-card">
-          <Table
-            columns={columns}
-            dataSource={models}
-            rowKey="model_id"
-            pagination={false}
-            locale={{
-              emptyText: <EmptyState description="还没有模型，先添加一个吧" />,
-            }}
-          />
+          <EmptyState description="还没有模型供应商，先添加一个吧" />
         </div>
+      ) : (
+        providers.map((p) => {
+          const meta = PROTOCOL_META[p.protocol];
+          const providerModels = models.filter(
+            (m) => m.provider_id === p.provider_id,
+          );
+          return (
+            <div className="provider-card" key={p.provider_id}>
+              <div className="provider-card-header">
+                <Flex vertical gap={4}>
+                  <Flex align="center" gap={8} wrap>
+                    <Typography.Text strong style={{ fontSize: 15 }}>
+                      {p.name}
+                    </Typography.Text>
+                    <Tag color={meta?.color}>{meta?.label ?? p.protocol}</Tag>
+                    {p.protocol === 'openai' && (
+                      <Tag>{API_PROTOCOL_LABELS[p.api_protocol]}</Tag>
+                    )}
+                  </Flex>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {p.base_url}
+                    {p.api_key_masked ? ` · ${p.api_key_masked}` : ''}
+                  </Typography.Text>
+                </Flex>
+                <Flex gap={8} align="center" wrap>
+                  <Switch
+                    checked={p.status === 1}
+                    checkedChildren="启用"
+                    unCheckedChildren="停用"
+                    loading={toggleProviderMutation.isPending}
+                    onChange={(v) =>
+                      toggleProviderMutation.mutate({
+                        id: p.provider_id,
+                        enabled: v,
+                      })
+                    }
+                  />
+                  <Button
+                    size="small"
+                    icon={<SyncOutlined />}
+                    loading={syncingId === p.provider_id}
+                    onClick={() => {
+                      setSyncingId(p.provider_id);
+                      syncProviderMutation.mutate(p.provider_id);
+                    }}
+                  >
+                    同步模型
+                  </Button>
+                  <Button
+                    size="small"
+                    icon={<PlusOutlined />}
+                    onClick={() => openAddModel(p)}
+                  >
+                    添加模型
+                  </Button>
+                  <Button
+                    size="small"
+                    icon={<EditOutlined />}
+                    onClick={() => openEditProvider(p)}
+                  />
+                  <Popconfirm
+                    title="删除供应商"
+                    description={`将同时删除「${p.name}」下所有模型，确定？`}
+                    okText="删除"
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() =>
+                      removeProviderMutation.mutate(p.provider_id)
+                    }
+                  >
+                    <Button danger size="small" icon={<DeleteOutlined />} />
+                  </Popconfirm>
+                </Flex>
+              </div>
+              <Table
+                columns={modelColumns}
+                dataSource={providerModels}
+                rowKey="model_id"
+                pagination={false}
+                size="small"
+                locale={{
+                  emptyText: (
+                    <EmptyState description="还没有模型，点击「同步模型」从供应商拉取，或手动添加" />
+                  ),
+                }}
+              />
+            </div>
+          );
+        })
       )}
 
+      {/* 供应商 新建/编辑 弹窗 */}
       <Modal
-        title={editing ? '编辑模型' : '添加模型'}
-        open={creating}
-        onCancel={() => {
-          setCreating(false);
-          setEditing(null);
-        }}
+        title={providerModal.editing ? '编辑供应商' : '添加供应商'}
+        open={providerModal.open}
+        onCancel={() => setProviderModal({ open: false, editing: null })}
         footer={null}
         width={520}
         destroyOnHidden
       >
-        <Form form={form} layout="vertical" onFinish={submit}>
+        <Form
+          form={providerForm}
+          layout="vertical"
+          onFinish={(v) => saveProviderMutation.mutate(v)}
+        >
           <Form.Item
             name="name"
-            label="模型名称"
-            rules={[{ required: true, message: '请输入模型名称' }]}
+            label="供应商名称"
+            rules={[{ required: true, message: '请输入供应商名称' }]}
           >
-            <Input placeholder="如 gpt-4o / doubao-pro-32k / qwen2.5:7b" />
+            <Input placeholder="如 DeepSeek 官方 / 本地 Ollama" />
           </Form.Item>
+          <div className="form-grid-2">
+            <Form.Item
+              name="protocol"
+              label="协议族"
+              rules={[{ required: true, message: '请选择协议族' }]}
+            >
+              <Select
+                options={Object.entries(PROTOCOL_META).map(
+                  ([value, meta]) => ({ value, label: meta.label }),
+                )}
+              />
+            </Form.Item>
+            {watchedProtocol === 'openai' && (
+              <Form.Item name="api_protocol" label="API 协议">
+                <Select
+                  options={Object.entries(API_PROTOCOL_LABELS).map(
+                    ([value, label]) => ({ value, label }),
+                  )}
+                />
+              </Form.Item>
+            )}
+          </div>
           <Form.Item
-            name="provider"
-            label="供应商"
-            rules={[{ required: true, message: '请选择供应商' }]}
+            name="base_url"
+            label="Base URL"
+            rules={[{ required: true, message: '请输入 Base URL' }]}
           >
-            <Select
-              options={Object.entries(PROVIDERS).map(([value, meta]) => ({
-                value,
-                label: meta.label,
-              }))}
+            <Input
+              placeholder={
+                PROTOCOL_META[watchedProtocol ?? 'openai']?.baseUrlPlaceholder
+              }
             />
-          </Form.Item>
-          <Form.Item name="base_url" label="Base URL">
-            <Input placeholder="https://..." />
           </Form.Item>
           <Form.Item name="api_key" label="API Key">
             <Input.Password
               placeholder={
-                editing ? '留空则不修改' : 'sk-...（本地模型可留空）'
+                providerModal.editing
+                  ? '留空则不修改'
+                  : watchedProtocol === 'ollama'
+                    ? '本地模型可留空'
+                    : 'sk-...'
               }
               autoComplete="new-password"
             />
           </Form.Item>
-          <div className="form-grid-2">
-            <Form.Item name="context_tokens" label="上下文长度（tokens）">
-              <InputNumber min={512} step={1024} style={{ width: '100%' }} />
-            </Form.Item>
-            <Form.Item name="max_output_tokens" label="最大输出（tokens）">
-              <InputNumber min={256} step={256} style={{ width: '100%' }} />
-            </Form.Item>
-            <Form.Item name="temperature" label="默认温度">
-              <InputNumber
-                min={0}
-                max={2}
-                step={0.1}
-                style={{ width: '100%' }}
-              />
-            </Form.Item>
-            <Form.Item name="top_p" label="默认 Top P">
-              <InputNumber
-                min={0}
-                max={1}
-                step={0.05}
-                style={{ width: '100%' }}
-              />
-            </Form.Item>
-          </div>
           <Button
             type="primary"
             htmlType="submit"
             block
+            loading={saveProviderMutation.isPending}
             style={{ marginTop: 8 }}
           >
-            {editing ? '保存' : '添加'}
+            {providerModal.editing ? '保存' : '添加'}
+          </Button>
+        </Form>
+      </Modal>
+
+      {/* 模型 手动添加/编辑 弹窗 */}
+      <Modal
+        title={
+          modelModal.editing
+            ? `编辑模型 · ${modelModal.provider?.name ?? ''}`
+            : `添加模型 · ${modelModal.provider?.name ?? ''}`
+        }
+        open={modelModal.open}
+        onCancel={() =>
+          setModelModal({ open: false, provider: null, editing: null })
+        }
+        footer={null}
+        width={520}
+        destroyOnHidden
+      >
+        <Form
+          form={modelForm}
+          layout="vertical"
+          onFinish={(v) => saveModelMutation.mutate(v)}
+        >
+          <Form.Item
+            name="name"
+            label="模型名称（API 调用名）"
+            rules={[{ required: true, message: '请输入模型名称' }]}
+            extra={
+              modelModal.editing
+                ? '模型名称是同步去重键，不可修改'
+                : '须与供应商处的模型标识一致，如 qwen2.5:14b-instruct'
+            }
+          >
+            <Input
+              disabled={Boolean(modelModal.editing)}
+              placeholder="如 deepseek-chat / qwen2.5:14b-instruct"
+            />
+          </Form.Item>
+          <Form.Item name="display_name" label="显示名称">
+            <Input placeholder="留空则使用模型名称" />
+          </Form.Item>
+          <div className="form-grid-2">
+            <Form.Item name="type" label="模型类型">
+              <Select
+                options={Object.entries(TYPE_META).map(([value, meta]) => ({
+                  value: Number(value) as ModelType,
+                  label: meta.label,
+                }))}
+              />
+            </Form.Item>
+            <Form.Item name="context_window" label="上下文长度（tokens）">
+              <InputNumber
+                min={0}
+                step={1024}
+                placeholder="未知留空"
+                style={{ width: '100%' }}
+              />
+            </Form.Item>
+            <Form.Item name="max_output_tokens" label="最大输出（tokens）">
+              <InputNumber
+                min={0}
+                step={256}
+                placeholder="未知留空"
+                style={{ width: '100%' }}
+              />
+            </Form.Item>
+          </div>
+          <Form.Item label="能力" extra="同步接口拿不到能力信息，按需手动开启">
+            <div className="capability-grid">
+              {CAPABILITY_ITEMS.map((item) => (
+                <Form.Item key={item.key} name={item.key} noStyle>
+                  <CapabilitySwitch label={item.label} />
+                </Form.Item>
+              ))}
+            </div>
+          </Form.Item>
+          <Button
+            type="primary"
+            htmlType="submit"
+            block
+            loading={saveModelMutation.isPending}
+            style={{ marginTop: 8 }}
+          >
+            {modelModal.editing ? '保存' : '添加'}
           </Button>
         </Form>
       </Modal>

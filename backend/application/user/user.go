@@ -239,7 +239,7 @@ func userDo2PassportTo(userDo *entity.User) *passport.User {
 	}
 
 	return &passport.User{
-		UserID:      userDo.UserID,
+		ID:          userDo.ID,
 		Name:        userDo.Name,
 		UniqueName:  userDo.UniqueName,
 		Email:       userDo.Email,

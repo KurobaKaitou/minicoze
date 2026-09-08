@@ -94,7 +94,7 @@ func (p *EmptyData) String() string {
 
 type User struct {
 	// Align with the original interface field name
-	UserID      int64   `thrift:"user_id,1,required" form:"user_id,required" json:"user_id,string,required" query:"user_id,required"`
+	ID          int64   `thrift:"id,1,required" form:"id,required" json:"id,string,required" query:"id,required"`
 	Name        string  `thrift:"name,2,required" form:"name,required" json:"name,required" query:"name,required"`
 	UniqueName  string  `thrift:"unique_name,3,required" form:"unique_name,required" json:"unique_name,required" query:"unique_name,required"`
 	Email       string  `thrift:"email,4,required" form:"email,required" json:"email,required" query:"email,required"`
@@ -112,8 +112,8 @@ func NewUser() *User {
 func (p *User) InitDefault() {
 }
 
-func (p *User) GetUserID() (v int64) {
-	return p.UserID
+func (p *User) GetID() (v int64) {
+	return p.ID
 }
 
 func (p *User) GetName() (v string) {
@@ -150,7 +150,7 @@ func (p *User) GetCreateAt() (v int64) {
 }
 
 var fieldIDToName_User = map[int16]string{
-	1: "user_id",
+	1: "id",
 	2: "name",
 	3: "unique_name",
 	4: "email",
@@ -168,7 +168,7 @@ func (p *User) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
 	var fieldId int16
-	var issetUserID bool = false
+	var issetID bool = false
 	var issetName bool = false
 	var issetUniqueName bool = false
 	var issetEmail bool = false
@@ -194,7 +194,7 @@ func (p *User) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField1(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetUserID = true
+				issetID = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -272,7 +272,7 @@ func (p *User) Read(iprot thrift.TProtocol) (err error) {
 		goto ReadStructEndError
 	}
 
-	if !issetUserID {
+	if !issetID {
 		fieldId = 1
 		goto RequiredFieldNotSetError
 	}
@@ -327,7 +327,7 @@ func (p *User) ReadField1(iprot thrift.TProtocol) error {
 	} else {
 		_field = v
 	}
-	p.UserID = _field
+	p.ID = _field
 	return nil
 }
 func (p *User) ReadField2(iprot thrift.TProtocol) error {
@@ -465,10 +465,10 @@ WriteStructEndError:
 }
 
 func (p *User) writeField1(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("user_id", thrift.I64, 1); err != nil {
+	if err = oprot.WriteFieldBegin("id", thrift.I64, 1); err != nil {
 		goto WriteFieldBeginError
 	}
-	if err := oprot.WriteI64(p.UserID); err != nil {
+	if err := oprot.WriteI64(p.ID); err != nil {
 		return err
 	}
 	if err = oprot.WriteFieldEnd(); err != nil {
