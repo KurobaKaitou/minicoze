@@ -30,7 +30,7 @@ type ProviderDAO struct {
 func (dao *ProviderDAO) GetProvider(ctx context.Context, providerID int64) (*entity.Provider, error) {
 	providerInfo, err := dao.query.ModelProvider.WithContext(ctx).Where(dao.query.ModelProvider.ID.Eq(providerID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, errorx.New(errno.ErrProviderNotFoundCode, errorx.KV("msg", "provider not found"))
+		return nil, errorx.New(errno.ErrProviderNotFoundCode)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get provider: %w", err)

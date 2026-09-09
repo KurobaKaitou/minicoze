@@ -7,7 +7,8 @@ const (
 	ErrModelNotFoundCode     = 800000001
 	ErrModelsNotProvidedCode = 800000002
 
-	ErrProviderNotFoundCode = 800000003
+	ErrProviderNotFoundCode     = 800000003
+	ErrProviderInvalidParamCode = 800000004
 )
 
 func init() {
@@ -19,6 +20,16 @@ func init() {
 	code.Register(
 		ErrModelsNotProvidedCode,
 		"The models were not provided",
+		code.WithAffectStability(false),
+	)
+	code.Register(
+		ErrProviderNotFoundCode,
+		"The provider were not found",
+		code.WithAffectStability(false),
+	)
+	code.Register(
+		ErrProviderInvalidParamCode,
+		"invalid parameter {msg}",
 		code.WithAffectStability(false),
 	)
 }

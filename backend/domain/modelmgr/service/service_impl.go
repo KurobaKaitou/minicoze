@@ -16,7 +16,7 @@ type Components struct {
 	Fetcher      ModelListFetcher
 }
 
-func NewModelDomain(ctx context.Context, c *Components) Service {
+func NewModelDomain(ctx context.Context, c *Components) ModelService {
 	return &serviceImpl{
 		Components: c,
 	}
@@ -61,7 +61,7 @@ func (s *serviceImpl) SyncProviderModels(ctx context.Context, providerID int64) 
 	}
 	providerInfo, err := s.ProviderRepo.GetProvider(ctx, providerID)
 	if err != nil {
-		return nil, errorx.New(errno.ErrProviderNotFoundCode, errorx.KV("msg", "provider not found"))
+		return nil, errorx.New(errno.ErrProviderNotFoundCode)
 	}
 	remoteModels, err := s.Fetcher.ListModels(ctx, *providerInfo)
 	if err != nil {

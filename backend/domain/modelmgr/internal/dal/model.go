@@ -33,14 +33,14 @@ type modelWithProviderRow struct {
 func (m *ModelDAO) ListModelsByProvider(ctx context.Context, providerID int64) ([]*entity.Model, error) {
 	models, err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ProviderID.Eq(providerID)).Find()
 	if err != nil {
-		return nil, errorx.New(errno.ErrModelNotFoundCode, errorx.KV("msg", "model not found"))
+		return nil, errorx.New(errno.ErrModelNotFoundCode)
 	}
 	return slices.Transform(models, modelPo2Do), nil
 }
 
 func (m *ModelDAO) UpsertModels(ctx context.Context, providerID int64, models []*entity.Model) (int, error) {
 	if len(models) == 0 {
-		return 0, errorx.New(errno.ErrModelsNotProvidedCode, errorx.KV("msg", "no models provided"))
+		return 0, errorx.New(errno.ErrModelsNotProvidedCode)
 	}
 	var names []string
 	err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ProviderID.Eq(providerID)).Pluck(m.query.ModelInstance.Name, &names)
@@ -82,7 +82,7 @@ func (m *ModelDAO) UpsertModels(ctx context.Context, providerID int64, models []
 func (m *ModelDAO) GetModel(ctx context.Context, modelID int64) (*entity.Model, error) {
 	modelInfo, err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ID.Eq(modelID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, errorx.New(errno.ErrModelNotFoundCode, errorx.KV("msg", "model not found"))
+		return nil, errorx.New(errno.ErrModelNotFoundCode)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get model: %w", err)
