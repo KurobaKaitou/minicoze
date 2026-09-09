@@ -9,13 +9,16 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/internal/dal/model"
 	"github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/internal/dal/query"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/secret"
+	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 	"gorm.io/gorm"
 )
 
-func NewProviderDAO(db *gorm.DB) *ProviderDAO {
+func NewProviderDAO(db *gorm.DB, enc secret.Encryptor) *ProviderDAO {
 	return &ProviderDAO{
-		query: query.Use(db),
+		query:     query.Use(db),
+		encryptor: enc,
 	}
 }
 
@@ -27,12 +30,28 @@ type ProviderDAO struct {
 func (dao *ProviderDAO) GetProvider(ctx context.Context, providerID int64) (*entity.Provider, error) {
 	providerInfo, err := dao.query.ModelProvider.WithContext(ctx).Where(dao.query.ModelProvider.ID.Eq(providerID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, errors.New("provider not found")
+		return nil, errorx.New(errno.ErrProviderNotFoundCode, errorx.KV("msg", "provider not found"))
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get provider: %w", err)
 	}
-	return providerPo2Do(providerInfo), nil
+	return dao.providerPo2Do(providerInfo)
+}
+
+func (dao *ProviderDAO) ListProviders(ctx context.Context) ([]*entity.Provider, error) {
+	providers, err := dao.query.ModelProvider.WithContext(ctx).Find()
+	if err != nil {
+		return nil, fmt.Errorf("list providers: %w", err)
+	}
+	out := make([]*entity.Provider, len(providers))
+	for _, provider := range providers {
+		do, err := dao.providerPo2Do(provider)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, do)
+	}
+	return out, nil
 }
 
 func (dao *ProviderDAO) DeleteProvider(ctx context.Context, providerID int64) error {
@@ -41,6 +60,22 @@ func (dao *ProviderDAO) DeleteProvider(ctx context.Context, providerID int64) er
 		return fmt.Errorf("delete provider: %w", err)
 	}
 	return nil
+}
+
+func (dao *ProviderDAO) DeleteCascade(ctx context.Context, providerID int64) error {
+	return dao.query.Transaction(func(tx *query.Query) error {
+		info, err := tx.ModelProvider.WithContext(ctx).Where(dao.query.ModelProvider.ID.Eq(providerID)).Delete()
+		if err != nil {
+			return fmt.Errorf("delete provider: %w", err)
+		}
+		if info.RowsAffected > 0 {
+			_, err := dao.query.ModelInstance.WithContext(ctx).Where(dao.query.ModelInstance.ProviderID.Eq(providerID)).Delete()
+			if err != nil {
+				return fmt.Errorf("delete instance: %w", err)
+			}
+		}
+		return nil
+	})
 }
 
 func (dao *ProviderDAO) UpdateProviderCredential(ctx context.Context, providerID int64, plainApiKey string) error {
@@ -61,9 +96,6 @@ func (dao *ProviderDAO) UpdateProviderCredential(ctx context.Context, providerID
 }
 
 func (dao *ProviderDAO) UpdateProvider(ctx context.Context, providerDO *entity.Provider) error {
-	if providerDO.ID <= 0 {
-		return fmt.Errorf("update provider: invalid id %d", providerDO.ID)
-	}
 	providerPO := providerDo2Po(providerDO)
 	providerDO.UpdatedAt = time.Now().UnixMilli()
 	_, err := dao.query.ModelProvider.WithContext(ctx).
@@ -81,27 +113,50 @@ func (dao *ProviderDAO) UpdateProvider(ctx context.Context, providerDO *entity.P
 	return nil
 }
 
-func (dao *ProviderDAO) CreateProvider(ctx context.Context, provider *entity.Provider) error {
-	providerPO := providerDo2Po(provider)
-	err := dao.query.ModelProvider.WithContext(ctx).Create(providerPO)
+func (dao *ProviderDAO) UpdateProviderStatus(ctx context.Context, providerID int64, status int32) error {
+	_, err := dao.query.ModelProvider.WithContext(ctx).
+		Where(dao.query.ModelProvider.ID.Eq(providerID)).
+		UpdateSimple(
+			dao.query.ModelProvider.Status.Value(status),
+			dao.query.ModelProvider.UpdatedAt.Value(time.Now().UnixMilli()),
+		)
 	if err != nil {
-		return fmt.Errorf("create provider failed: %w", err)
+		return fmt.Errorf("update provider: %w", err)
 	}
 	return nil
 }
 
-func providerPo2Do(providerPO *model.ModelProvider) *entity.Provider {
+func (dao *ProviderDAO) CreateProvider(ctx context.Context, provider *entity.Provider) error {
+	providerPO := providerDo2Po(provider)
+	enc, err := dao.encryptor.Encrypt(providerPO.APIKey)
+	if err != nil {
+		return fmt.Errorf("create provider: encrypt api key: %w", err)
+	}
+	providerPO.APIKey = enc
+	err = dao.query.ModelProvider.WithContext(ctx).Create(providerPO)
+	if err != nil {
+		return fmt.Errorf("create provider failed: %w", err)
+	}
+	provider.ID = providerPO.ID
+	return nil
+}
+
+func (dao *ProviderDAO) providerPo2Do(providerPO *model.ModelProvider) (*entity.Provider, error) {
+	plain, err := dao.encryptor.Decrypt(providerPO.APIKey)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt api key: %w", err)
+	}
 	return &entity.Provider{
 		ID:          providerPO.ID,
 		Name:        providerPO.Name,
 		Protocol:    providerPO.Protocol,
 		APIProtocol: providerPO.APIProtocol,
 		BaseURL:     providerPO.BaseURL,
-		APIKey:      providerPO.APIKey,
+		APIKey:      plain,
 		Status:      entity.ProviderStatus(providerPO.Status),
 		CreatedAt:   providerPO.CreatedAt,
 		UpdatedAt:   providerPO.UpdatedAt,
-	}
+	}, nil
 }
 func providerDo2Po(providerDO *entity.Provider) *model.ModelProvider {
 	return &model.ModelProvider{

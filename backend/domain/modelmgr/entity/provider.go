@@ -3,8 +3,8 @@ package entity
 type ProviderStatus int32
 
 const (
-	ProviderStatusDisabled ProviderStatus = 0
-	ProviderStatusEnabled  ProviderStatus = 1
+	ProviderStatusDisabled ProviderStatus = 1
+	ProviderStatusEnabled  ProviderStatus = 2
 )
 
 type Provider struct {

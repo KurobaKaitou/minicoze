@@ -7,7 +7,13 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"os"
 )
+
+func New() (Encryptor, error) {
+	msk := os.Getenv("MODEL_SECRET_KEY")
+	return newAesGCM(msk)
+}
 
 type Encryptor interface {
 	Encrypt(plaintext string) (string, error)
@@ -18,7 +24,7 @@ type aesGCM struct {
 	gcm cipher.AEAD
 }
 
-func NewAesGCM(secret string) (Encryptor, error) {
+func newAesGCM(secret string) (Encryptor, error) {
 	if secret == "" {
 		return nil, fmt.Errorf("new aes-gcm: secret is empty")
 	}

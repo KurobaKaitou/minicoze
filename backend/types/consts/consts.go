@@ -22,6 +22,7 @@ const (
 	RunMode            = "RUN_MODE"
 	PostgresDSN        = "POSTGRES_DSN"
 	RedisAddr          = "REDIS_ADDR"
+	ModelSecretKey     = "MODEL_SECRET_KEY"
 	VeImageXAK         = "VE_IMAGEX_AK"
 	VeImageXSK         = "VE_IMAGEX_SK"
 	VeImageXServerID   = "VE_IMAGEX_SERVER_ID"

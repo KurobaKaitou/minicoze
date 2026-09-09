@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/internal/dal/model"
 	"github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/internal/dal/query"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 	"gorm.io/gorm"
 )
 
@@ -22,17 +25,22 @@ type ModelDAO struct {
 	query *query.Query
 }
 
+type modelWithProviderRow struct {
+	model.ModelInstance
+	ProviderName string `gorm:"column:provider_name"`
+}
+
 func (m *ModelDAO) ListModelsByProvider(ctx context.Context, providerID int64) ([]*entity.Model, error) {
 	models, err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ProviderID.Eq(providerID)).Find()
 	if err != nil {
-		return nil, errors.New("model not found")
+		return nil, errorx.New(errno.ErrModelNotFoundCode, errorx.KV("msg", "model not found"))
 	}
 	return slices.Transform(models, modelPo2Do), nil
 }
 
 func (m *ModelDAO) UpsertModels(ctx context.Context, providerID int64, models []*entity.Model) (int, error) {
 	if len(models) == 0 {
-		return 0, fmt.Errorf("no models provided")
+		return 0, errorx.New(errno.ErrModelsNotProvidedCode, errorx.KV("msg", "no models provided"))
 	}
 	var names []string
 	err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ProviderID.Eq(providerID)).Pluck(m.query.ModelInstance.Name, &names)
@@ -66,7 +74,7 @@ func (m *ModelDAO) UpsertModels(ctx context.Context, providerID int64, models []
 	}
 	err = m.query.ModelInstance.WithContext(ctx).Create(pos...)
 	if err != nil {
-		return 0, nil
+		return 0, fmt.Errorf("upsert models: %w", err)
 	}
 	return len(pos), nil
 }
@@ -74,12 +82,43 @@ func (m *ModelDAO) UpsertModels(ctx context.Context, providerID int64, models []
 func (m *ModelDAO) GetModel(ctx context.Context, modelID int64) (*entity.Model, error) {
 	modelInfo, err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ID.Eq(modelID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, errors.New("model not found")
+		return nil, errorx.New(errno.ErrModelNotFoundCode, errorx.KV("msg", "model not found"))
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get model: %w", err)
 	}
 	return modelPo2Do(modelInfo), nil
+}
+
+func (m *ModelDAO) CreateModel(ctx context.Context, modelDO *entity.Model) error {
+	modelPO := modelDo2Po(modelDO)
+	err := m.query.ModelInstance.WithContext(ctx).Create(modelPO)
+	if err != nil {
+		return fmt.Errorf("create model: %w", err)
+	}
+	return nil
+}
+
+func (m *ModelDAO) UpdateModel(ctx context.Context, modelDO *entity.Model) error {
+	modelDO.UpdatedAt = time.Now().UnixMilli()
+	_, err := m.query.ModelInstance.WithContext(ctx).Updates(modelDO)
+	if err != nil {
+		return fmt.Errorf("update model: %w", err)
+	}
+	return nil
+}
+
+func (m *ModelDAO) UpdateModelStatus(ctx context.Context, modelID int64, status int32) error {
+	_, err := m.query.ModelInstance.WithContext(ctx).
+		Where(m.query.ModelInstance.ID.Eq(modelID)).
+		UpdateSimple(
+			m.query.ModelInstance.Status.Value(status),
+			m.query.ModelInstance.UpdatedAt.Value(time.Now().UnixMilli()),
+		)
+	if err != nil {
+		return fmt.Errorf("update model status: %w", err)
+	}
+	return nil
 }
 
 func (m *ModelDAO) ListEnabledModels(ctx context.Context) ([]*entity.Model, error) {
@@ -90,10 +129,40 @@ func (m *ModelDAO) ListEnabledModels(ctx context.Context) ([]*entity.Model, erro
 	return slices.Transform(models, modelPo2Do), nil
 }
 
+func (m *ModelDAO) ListModelWithProvider(ctx context.Context) ([]*entity.ModelWithProvider, error) {
+	var rows []*modelWithProviderRow
+	err := m.query.ModelInstance.WithContext(ctx).
+		LeftJoin(
+			m.query.ModelProvider,
+			m.query.ModelInstance.ProviderID.EqCol(m.query.ModelProvider.ID)).
+		Select(m.query.ModelInstance.ALL, m.query.ModelProvider.Name.As("provider_name")).
+		Order(m.query.ModelInstance.ID).
+		Scan(&rows)
+	if err != nil {
+		return nil, fmt.Errorf("list models: %w", err)
+	}
+	out := make([]*entity.ModelWithProvider, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, &entity.ModelWithProvider{
+			Model:        *modelPo2Do(&row.ModelInstance),
+			ProviderName: row.ProviderName,
+		})
+	}
+	return out, nil
+}
+
 func (m *ModelDAO) DeleteModel(ctx context.Context, modelID int64) error {
 	_, err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ID.Eq(modelID)).Delete()
 	if err != nil {
 		return fmt.Errorf("delete model: %w", err)
+	}
+	return nil
+}
+
+func (m *ModelDAO) DeleteByProvider(ctx context.Context, providerID int64) error {
+	_, err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ProviderID.Eq(providerID)).Delete()
+	if err != nil {
+		return fmt.Errorf("delete models: %w", err)
 	}
 	return nil
 }

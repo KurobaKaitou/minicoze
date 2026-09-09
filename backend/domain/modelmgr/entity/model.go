@@ -11,15 +11,15 @@ const (
 type ModelSource int16
 
 const (
-	SourceSynced ModelSource = 1 // sync fetch
-	SourceManual ModelSource = 2 // manual add
+	ModelSourceSynced ModelSource = 1 // sync fetch
+	ModelSourceManual ModelSource = 2 // manual add
 )
 
 type ModelStatus int32
 
 const (
-	ModelStatusDisabled ModelStatus = 0
-	ModelStatusEnabled  ModelStatus = 1
+	ModelStatusDisabled ModelStatus = 1
+	ModelStatusEnabled  ModelStatus = 2
 )
 
 type Model struct {
@@ -42,7 +42,7 @@ type Model struct {
 type Capability struct {
 	FunctionCall       bool `json:"function_call,omitempty"`
 	JSONOutput         bool `json:"json_output,omitempty"`
-	MultiModel         bool `json:"multi_model,omitempty"`
+	MultiModal         bool `json:"multi_modal,omitempty"`
 	ImageUnderstanding bool `json:"image_understanding,omitempty"`
 }
 
@@ -52,5 +52,10 @@ type Parameter struct {
 	Type    string   `json:"type"`
 	Min     *float64 `json:"min,omitempty"`
 	Max     *float64 `json:"max,omitempty"`
-	Default string   `json:"default,omitempty"`
+	Default *float64 `json:"default,omitempty"`
+}
+
+type ModelWithProvider struct {
+	Model        Model
+	ProviderName string
 }
