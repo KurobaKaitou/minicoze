@@ -78,11 +78,13 @@ const CAPABILITY_ITEMS: { key: keyof ModelCapability; label: string }[] = [
   { key: 'image_understanding', label: '图像理解' },
 ];
 
-const SOURCE_META: Record<ModelInfo['source'], { label: string; color: string }> =
-  {
-    1: { label: '同步', color: 'cyan' },
-    2: { label: '手动', color: 'default' },
-  };
+const SOURCE_META: Record<
+  ModelInfo['source'],
+  { label: string; color: string }
+> = {
+  1: { label: '同步', color: 'cyan' },
+  2: { label: '手动', color: 'default' },
+};
 
 interface ProviderFormValues {
   name: string;
@@ -374,14 +376,22 @@ export function ModelPage() {
       dataIndex: 'context_window',
       width: 100,
       render: (v: number) =>
-        v ? `${formatTokens(v)} tokens` : <span className="text-tertiary">未知</span>,
+        v ? (
+          `${formatTokens(v)} tokens`
+        ) : (
+          <span className="text-tertiary">未知</span>
+        ),
     },
     {
       title: '最大输出',
       dataIndex: 'max_output_tokens',
       width: 100,
       render: (v: number) =>
-        v ? `${formatTokens(v)} tokens` : <span className="text-tertiary">未知</span>,
+        v ? (
+          `${formatTokens(v)} tokens`
+        ) : (
+          <span className="text-tertiary">未知</span>
+        ),
     },
     {
       title: '能力',
@@ -431,9 +441,7 @@ export function ModelPage() {
             type="text"
             size="small"
             onClick={() => {
-              const p = providers.find(
-                (x) => x.provider_id === r.provider_id,
-              );
+              const p = providers.find((x) => x.provider_id === r.provider_id);
               if (p) openEditModel(p, r);
             }}
           >
@@ -597,9 +605,10 @@ export function ModelPage() {
               rules={[{ required: true, message: '请选择协议族' }]}
             >
               <Select
-                options={Object.entries(PROTOCOL_META).map(
-                  ([value, meta]) => ({ value, label: meta.label }),
-                )}
+                options={Object.entries(PROTOCOL_META).map(([value, meta]) => ({
+                  value,
+                  label: meta.label,
+                }))}
               />
             </Form.Item>
             {watchedProtocol === 'openai' && (

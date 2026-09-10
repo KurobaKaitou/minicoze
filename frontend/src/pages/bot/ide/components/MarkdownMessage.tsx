@@ -1,6 +1,5 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { CodeHighlighter } from '@ant-design/x';
 
 /**
  * 聊天消息 Markdown 渲染：GFM 表格 + @ant-design/x 代码高亮。
@@ -18,17 +17,12 @@ export function MarkdownMessage({ content }: { content: string }) {
               className?: string;
               children?: React.ReactNode;
             };
-            const match = /language-(\w+)/.exec(className ?? '');
-            const text = String(children ?? '').replace(/\n$/, '');
-            if (match) {
+            const isBlock = /language-/.test(className ?? '');
+            if (isBlock) {
               return (
-                <CodeHighlighter
-                  lang={match[1]}
-                  header={false}
-                  style={{ margin: '8px 0', borderRadius: 6 }}
-                >
-                  {text}
-                </CodeHighlighter>
+                <pre>
+                  <code className={className}>{children}</code>
+                </pre>
               );
             }
             return <code className={className}>{children}</code>;

@@ -20,7 +20,10 @@ function maskKey(key: string): string {
  * 各协议族的 canned 远端模型列表，模拟
  * openai 兼容 GET /v1/models 与 ollama GET /api/tags 的返回。
  */
-const REMOTE_MODELS: Record<ProviderProtocol, { name: string; display_name: string }[]> = {
+const REMOTE_MODELS: Record<
+  ProviderProtocol,
+  { name: string; display_name: string }[]
+> = {
   openai: [
     { name: 'gpt-4o', display_name: 'GPT-4o' },
     { name: 'gpt-4o-mini', display_name: 'GPT-4o mini' },
@@ -42,9 +45,30 @@ function guessType(name: string): ModelType {
 
 /** 同步模型的默认参数元数据（远端同样拿不到，给聊天三件套兜底） */
 const defaultParamMeta: ModelInfo['parameters'] = [
-  { name: 'temperature', label: '温度', type: 'float', min: 0, max: 2, default: 0.7 },
-  { name: 'top_p', label: 'Top P', type: 'float', min: 0, max: 1, default: 0.9 },
-  { name: 'max_tokens', label: '最大回复长度', type: 'int', min: 1, max: 8192, default: 2048 },
+  {
+    name: 'temperature',
+    label: '温度',
+    type: 'float',
+    min: 0,
+    max: 2,
+    default: 0.7,
+  },
+  {
+    name: 'top_p',
+    label: 'Top P',
+    type: 'float',
+    min: 0,
+    max: 1,
+    default: 0.9,
+  },
+  {
+    name: 'max_tokens',
+    label: '最大回复长度',
+    type: 'int',
+    min: 1,
+    max: 8192,
+    default: 2048,
+  },
 ];
 
 let providerSeq = 100;
@@ -52,9 +76,7 @@ let modelSeq = 100;
 const nextId = (prefix: string, seq: number) => `${prefix}_${seq}`;
 
 function joinProviderName(m: ModelInfo): ModelInfo {
-  const p = db.modelProviders.find(
-    (p) => p.provider_id === m.provider_id,
-  );
+  const p = db.modelProviders.find((p) => p.provider_id === m.provider_id);
   return { ...m, provider_name: p?.name };
 }
 
@@ -67,8 +89,7 @@ export const modelHandlers = [
     const body = (await request.json()) as ModelProviderDraft;
     const name = (body.name ?? '').trim();
     if (!name) return fail(40001, '供应商名称不能为空');
-    if (!REMOTE_MODELS[body.protocol])
-      return fail(40001, '不支持的协议族');
+    if (!REMOTE_MODELS[body.protocol]) return fail(40001, '不支持的协议族');
     if (db.modelProviders.some((p) => p.name === name))
       return fail(40004, '供应商名称已存在');
 
@@ -112,8 +133,7 @@ export const modelHandlers = [
     if (body.api_protocol !== undefined)
       provider.api_protocol = body.api_protocol;
     if (body.base_url !== undefined) provider.base_url = body.base_url.trim();
-    if (body.api_key)
-      provider.api_key_masked = maskKey(body.api_key); // 留空 = 不修改
+    if (body.api_key) provider.api_key_masked = maskKey(body.api_key); // 留空 = 不修改
     provider.updated_at = Date.now();
     return ok(provider);
   }),
@@ -160,8 +180,7 @@ export const modelHandlers = [
     let updated = 0;
     for (const remote of REMOTE_MODELS[provider.protocol]) {
       const existing = db.models.find(
-        (m) =>
-          m.provider_id === provider.provider_id && m.name === remote.name,
+        (m) => m.provider_id === provider.provider_id && m.name === remote.name,
       );
       if (existing) {
         updated++;
@@ -240,8 +259,7 @@ export const modelHandlers = [
     if (!model) return fail(40402, '模型不存在');
 
     // name 是同步去重键，不接受修改
-    if (body.display_name !== undefined)
-      model.display_name = body.display_name;
+    if (body.display_name !== undefined) model.display_name = body.display_name;
     if (body.type !== undefined) model.type = body.type;
     if (body.context_window !== undefined)
       model.context_window = body.context_window;

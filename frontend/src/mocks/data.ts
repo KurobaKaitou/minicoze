@@ -148,9 +148,30 @@ db.modelProviders.push(
 
 /** 同步/手动模型的通用参数元数据（聊天模型三件套） */
 const chatParamMeta: ModelInfo['parameters'] = [
-  { name: 'temperature', label: '温度', type: 'float', min: 0, max: 2, default: 0.7 },
-  { name: 'top_p', label: 'Top P', type: 'float', min: 0, max: 1, default: 0.9 },
-  { name: 'max_tokens', label: '最大回复长度', type: 'int', min: 1, max: 8192, default: 2048 },
+  {
+    name: 'temperature',
+    label: '温度',
+    type: 'float',
+    min: 0,
+    max: 2,
+    default: 0.7,
+  },
+  {
+    name: 'top_p',
+    label: 'Top P',
+    type: 'float',
+    min: 0,
+    max: 1,
+    default: 0.9,
+  },
+  {
+    name: 'max_tokens',
+    label: '最大回复长度',
+    type: 'int',
+    min: 1,
+    max: 8192,
+    default: 2048,
+  },
 ];
 
 db.models.push(

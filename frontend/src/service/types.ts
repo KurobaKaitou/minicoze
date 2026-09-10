@@ -448,3 +448,22 @@ export interface BotTemplate {
   /** 模板预设的智能体配置 */
   config: Partial<BotConfig>;
 }
+
+// ---------- 对话（conversation 域，阶段三） ----------
+
+export interface Conversation {
+  conversation_id: string;
+  bot_id: number;
+  title: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ConversationMessage {
+  message_id: string;
+  conversation_id: string;
+  role: 'user' | 'assistant';
+  type: 'answer';
+  content: string;
+  created_at: number;
+}

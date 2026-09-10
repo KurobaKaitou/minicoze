@@ -21,6 +21,11 @@ export default defineConfig({
       },
     },
   },
+  optimizeDeps: {
+    // @ant-design/x 主包 re-export code-highlighter → react-syntax-highlighter,
+    // 该混合包默认预构建易失败(产物缺失导致依赖链 404 → 页面白屏), 显式收编
+    include: ['@ant-design/x', 'react-syntax-highlighter'],
+  },
   build: {
     rollupOptions: {
       output: {

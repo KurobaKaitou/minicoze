@@ -1,0 +1,208 @@
+/* ========== 对话页(独立会话界面) ========== */
+.chat-page {
+  display: flex;
+  height: 100%;
+  background: var(--mc-bg-layout);
+}
+
+/* 左侧:智能体 + 会话列表 */
+.chat-sider {
+  width: 264px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--mc-border);
+  background: var(--mc-bg-container);
+  overflow: hidden;
+}
+
+.chat-sider-section {
+  padding: 12px 12px 8px;
+}
+
+.chat-conv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+}
+
+.chat-conv-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chat-conv-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.chat-conv-item:hover {
+  background: var(--mc-fill-quaternary);
+}
+
+.chat-conv-item.active {
+  background: var(--mc-primary-bg);
+}
+
+.chat-conv-item.active .chat-conv-item-title {
+  color: var(--mc-primary);
+}
+
+.chat-conv-item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-conv-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-conv-item-time {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+}
+
+/* 右侧聊天区 */
+.chat-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-main-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  flex-shrink: 0;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mc-text-secondary);
+  border-bottom: 1px solid var(--mc-border);
+  background: var(--mc-bg-container);
+}
+
+.chat-main-header-name {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+.chat-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 14px 18px;
+}
+
+.chat-bubble-list {
+  flex: 1;
+  min-height: 0;
+}
+
+.chat-assistant-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 100%;
+}
+
+/* Welcome 区 */
+.chat-welcome {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+}
+
+.chat-welcome .ant-welcome {
+  background: transparent;
+  border: none;
+  padding: 0;
+  width: 100%;
+}
+
+.chat-welcome .ant-welcome-title {
+  font-size: 17px;
+  font-weight: 700;
+  justify-content: center;
+}
+
+.chat-welcome .ant-welcome-description {
+  justify-content: center;
+  color: var(--mc-text-secondary);
+}
+
+.chat-welcome-prompts {
+  width: 100%;
+  margin-top: 24px;
+  justify-content: center;
+}
+
+.chat-welcome-prompts .ant-prompts-item {
+  background: var(--mc-bg-container);
+  border: 1px solid var(--mc-border);
+  border-radius: 6px;
+}
+
+.chat-footer {
+  flex-shrink: 0;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--mc-border);
+  background: var(--mc-bg-container);
+}
+
+/* Think / verbose(与 IDE 同款) */
+.chat-assistant-content .ant-think-content {
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+  background: var(--mc-fill-quaternary);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-top: 6px;
+}
+
+.verbose-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.verbose-steps .verbose-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+}
+
+.verbose-steps .verbose-step-dot {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--mc-primary);
+  border-radius: 50%;
+  border-top-color: transparent;
+  animation: mc-spin 0.9s linear infinite;
+  flex-shrink: 0;
+}
