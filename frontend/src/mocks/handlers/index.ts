@@ -1,4 +1,5 @@
 import { botHandlers } from './bot';
+import { conversationHandlers } from './conversation';
 import { developHandlers } from './develop';
 import { databaseHandlers } from './database';
 import { knowledgeHandlers } from './knowledge';
@@ -13,6 +14,7 @@ import { workflowHandlers } from './workflow';
 export const handlers = [
   ...miscHandlers,
   ...botHandlers,
+  ...conversationHandlers,
   ...modelHandlers,
   ...workflowHandlers,
   ...knowledgeHandlers,

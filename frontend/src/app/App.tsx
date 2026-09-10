@@ -12,6 +12,7 @@ import { BRAND } from '@/styles/brand';
 const LoginPage = lazy(() => import('@/pages/login'));
 const BotListPage = lazy(() => import('@/pages/bot/list'));
 const AgentIdePage = lazy(() => import('@/pages/bot/ide'));
+const ChatPage = lazy(() => import('@/pages/chat'));
 const ModelPage = lazy(() => import('@/pages/model'));
 const LibraryPage = lazy(() => import('@/pages/library'));
 const WorkflowEditorPage = lazy(() => import('@/pages/workflow/editor'));
@@ -85,6 +86,7 @@ export default function App() {
                   <Route path="/" element={<Navigate to="/bot" replace />} />
                   <Route path="/bot" element={<BotListPage />} />
                   <Route path="/bot/:botId" element={<AgentIdePage />} />
+                  <Route path="/chat" element={<ChatPage />} />
                   <Route path="/models" element={<ModelPage />} />
                   <Route path="/library" element={<LibraryPage />} />
                   <Route

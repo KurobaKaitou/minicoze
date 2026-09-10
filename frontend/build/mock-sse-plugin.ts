@@ -65,6 +65,18 @@ function buildReasoning(content: string): string {
   );
 }
 
+/** 对话页（conversation 模式）的 Mock 回复文案 */
+function buildConversationAnswer(content: string): string {
+  return (
+    `收到！你说的是：**「${content}」**\n\n` +
+    `这是「对话页」的 Mock 回复（阶段 3：裸模型对话联调）。\n\n` +
+    `后端对话接口完成后，这里会切换为真实大模型的流式输出。` +
+    `当前这条消息同样在验证 SSE 流式链路与 Markdown 渲染：\n\n` +
+    `\`\`\`python\nprint("Hello, MiniCoze!")\n\`\`\`\n\n` +
+    `继续测点什么？`
+  );
+}
+
 /** 试运行请求里的节点（graph.nodes 的最小子集） */
 interface TestRunNode {
   id: string;
@@ -160,13 +172,16 @@ export function mockSsePlugin(): Plugin {
       server.middlewares.use('/api/chat/stream', (req, res) => {
         void readBody(req).then(async (raw) => {
           let botId = 0;
+          let conversationId = '';
           let content = '';
           try {
             const parsed = JSON.parse(raw) as {
               bot_id?: number;
+              conversation_id?: string;
               content?: string;
             };
             botId = Number(parsed.bot_id);
+            conversationId = String(parsed.conversation_id ?? '');
             content = String(parsed.content ?? '');
           } catch {
             // 非法请求体也按空内容处理，保持 mock 宽容
@@ -175,7 +190,10 @@ export function mockSsePlugin(): Plugin {
           const send = createSse(res);
           const chatId = `chat_${Date.now().toString(36)}`;
           const msgId = `msg_${Date.now().toString(36)}`;
-          const answer = buildAnswer(botId, content);
+          // 对话页模式（带 conversation_id）与 bot 调试模式的回复文案区分
+          const answer = conversationId
+            ? buildConversationAnswer(content)
+            : buildAnswer(botId, content);
           const chunks = answer.match(/[\s\S]{1,10}/g) ?? [];
           let aborted = false;
           res.on('close', () => {
@@ -206,7 +224,7 @@ export function mockSsePlugin(): Plugin {
           });
 
           // 挂载了工作流的 bot：先流式下发节点执行过程（verbose 事件）
-          const wf = BOT_WORKFLOWS[botId];
+          const wf = conversationId ? undefined : BOT_WORKFLOWS[botId];
           if (wf) {
             for (const nodeName of wf.nodes) {
               if (aborted) return;

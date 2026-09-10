@@ -206,6 +206,29 @@ export interface ChatMessage {
   reasoning?: string;
 }
 
+// ---------- 会话 ----------
+
+export interface ConversationInfo {
+  conversation_id: string; // 后端 int64 ID，API 边界统一字符串化
+  name: string;
+  model_id: string;
+  agent_id?: string; // 阶段 4 智能体接入后启用
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ConversationMessageInfo {
+  message_id: string;
+  conversation_id: string;
+  run_id: string;
+  role: 'user' | 'assistant' | 'system';
+  content_type: string;
+  content: string;
+  reasoning_content?: string;
+  status: number;
+  created_at: number;
+}
+
 /** 技能资源（插件/工作流/知识库/数据库）。P0 为静态 mock，后续替换为各域真实接口 */
 export interface SkillResource {
   id: number;
