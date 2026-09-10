@@ -46,6 +46,11 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 		},
 		"model_provider": {},
 	},
+	"domain/conversation/internal/dal/query": {
+		"conversation": {},
+		"run_record":   {},
+		"message":      {},
+	},
 }
 
 var fieldNullablePath = map[string]bool{}
