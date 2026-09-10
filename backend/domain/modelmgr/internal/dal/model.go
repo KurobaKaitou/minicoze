@@ -32,8 +32,11 @@ type modelWithProviderRow struct {
 
 func (m *ModelDAO) ListModelsByProvider(ctx context.Context, providerID int64) ([]*entity.Model, error) {
 	models, err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ProviderID.Eq(providerID)).Find()
-	if err != nil {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, errorx.New(errno.ErrModelNotFoundCode)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list models: %w", err)
 	}
 	return slices.Transform(models, modelPo2Do), nil
 }
@@ -100,8 +103,16 @@ func (m *ModelDAO) CreateModel(ctx context.Context, modelDO *entity.Model) error
 }
 
 func (m *ModelDAO) UpdateModel(ctx context.Context, modelDO *entity.Model) error {
-	modelDO.UpdatedAt = time.Now().UnixMilli()
-	_, err := m.query.ModelInstance.WithContext(ctx).Updates(modelDO)
+	modelPO := modelDo2Po(modelDO)
+	modelPO.UpdatedAt = time.Now().UnixMilli()
+	_, err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ID.Eq(modelPO.ID)).Select(
+		m.query.ModelInstance.DisplayName,
+		m.query.ModelInstance.Type,
+		m.query.ModelInstance.ContextWindow,
+		m.query.ModelInstance.MaxOutputTokens,
+		m.query.ModelInstance.Capability,
+		m.query.ModelInstance.UpdatedAt,
+	).Updates(modelPO)
 	if err != nil {
 		return fmt.Errorf("update model: %w", err)
 	}
@@ -113,12 +124,18 @@ func (m *ModelDAO) UpdateModelStatus(ctx context.Context, modelID int64, status 
 		Where(m.query.ModelInstance.ID.Eq(modelID)).
 		UpdateSimple(
 			m.query.ModelInstance.Status.Value(status),
-			m.query.ModelInstance.UpdatedAt.Value(time.Now().UnixMilli()),
 		)
 	if err != nil {
 		return fmt.Errorf("update model status: %w", err)
 	}
 	return nil
+}
+func (m *ModelDAO) ListModels(ctx context.Context) ([]*entity.Model, error) {
+	models, err := m.query.ModelInstance.WithContext(ctx).Find()
+	if err != nil {
+		return nil, fmt.Errorf("list models: %w", err)
+	}
+	return slices.Transform(models, modelPo2Do), nil
 }
 
 func (m *ModelDAO) ListEnabledModels(ctx context.Context) ([]*entity.Model, error) {
@@ -152,7 +169,10 @@ func (m *ModelDAO) ListModelWithProvider(ctx context.Context) ([]*entity.ModelWi
 }
 
 func (m *ModelDAO) DeleteModel(ctx context.Context, modelID int64) error {
-	_, err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ID.Eq(modelID)).Delete()
+	_, err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ID.Eq(modelID)).
+		Updates(map[string]interface{}{
+			"deleted_at": time.Now().UnixMilli(),
+		})
 	if err != nil {
 		return fmt.Errorf("delete model: %w", err)
 	}
@@ -160,7 +180,10 @@ func (m *ModelDAO) DeleteModel(ctx context.Context, modelID int64) error {
 }
 
 func (m *ModelDAO) DeleteByProvider(ctx context.Context, providerID int64) error {
-	_, err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ProviderID.Eq(providerID)).Delete()
+	_, err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ProviderID.Eq(providerID)).
+		Updates(map[string]interface{}{
+			"deleted_at": time.Now().UnixMilli(),
+		})
 	if err != nil {
 		return fmt.Errorf("delete models: %w", err)
 	}

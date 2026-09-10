@@ -127,7 +127,7 @@ export const modelHandlers = [
       (p) => p.provider_id === body.provider_id,
     );
     if (!provider) return fail(40402, '供应商不存在');
-    provider.status = body.enabled ? 1 : 2;
+    provider.status = body.enabled ? 1 : 0;
     provider.updated_at = Date.now();
     return ok(provider);
   }),
@@ -259,7 +259,7 @@ export const modelHandlers = [
     };
     const model = db.models.find((m) => m.model_id === body.model_id);
     if (!model) return fail(40402, '模型不存在');
-    model.status = body.enabled ? 1 : 2;
+    model.status = body.enabled ? 1 : 0;
     model.updated_at = Date.now();
     return ok(joinProviderName(model));
   }),

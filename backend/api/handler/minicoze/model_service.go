@@ -12,6 +12,11 @@ import (
 )
 
 // ListModelProviders .
+// @Summary 供应商列表
+// @Description 返回全部未删除的模型供应商(API Key 已脱敏)
+// @Tags 模型服务
+// @Produce json
+// @Success 200 {object} model.ListModelProvidersResponse "供应商列表(业务错误时 code != 0)"
 // @router /api/model_provider/list [GET]
 func ListModelProviders(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -30,6 +35,13 @@ func ListModelProviders(ctx context.Context, c *app.RequestContext) {
 }
 
 // CreateModelProvider .
+// @Summary 创建供应商
+// @Description 接入一个模型供应商,api_key 服务端加密存储,响应中仅返回脱敏值
+// @Tags 模型服务
+// @Accept json
+// @Produce json
+// @Param request body model.CreateModelProviderRequest true "创建请求"
+// @Success 200 {object} model.CreateModelProviderResponse "创建后的供应商(业务错误时 code != 0)"
 // @router /api/model_provider/create [POST]
 func CreateModelProvider(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -48,6 +60,13 @@ func CreateModelProvider(ctx context.Context, c *app.RequestContext) {
 }
 
 // UpdateModelProvider .
+// @Summary 编辑供应商
+// @Description 全量更新基础信息;api_key 不传则不修改
+// @Tags 模型服务
+// @Accept json
+// @Produce json
+// @Param request body model.UpdateModelProviderRequest true "编辑请求"
+// @Success 200 {object} model.UpdateModelProviderResponse "更新后的供应商(业务错误时 code != 0)"
 // @router /api/model_provider/update [POST]
 func UpdateModelProvider(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -67,6 +86,13 @@ func UpdateModelProvider(ctx context.Context, c *app.RequestContext) {
 }
 
 // ToggleModelProvider .
+// @Summary 启用/停用供应商
+// @Description 切换供应商启用状态,停用后其下模型不可被智能体选择
+// @Tags 模型服务
+// @Accept json
+// @Produce json
+// @Param request body model.ToggleModelProviderRequest true "启停请求"
+// @Success 200 {object} model.ToggleModelProviderResponse "更新后的供应商(业务错误时 code != 0)"
 // @router /api/model_provider/toggle [POST]
 func ToggleModelProvider(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -76,13 +102,23 @@ func ToggleModelProvider(ctx context.Context, c *app.RequestContext) {
 		invalidParamRequestResponse(c, err.Error())
 		return
 	}
-
-	resp := new(model.ToggleModelProviderResponse)
+	resp, err := modelmgr.ApplicationSVC.ToggleModelProvider(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
 	c.JSON(consts.StatusOK, resp)
 }
 
 // DeleteModelProvider .
+// @Summary 删除供应商
+// @Description 软删除供应商并级联删除其下所有模型
+// @Tags 模型服务
+// @Accept json
+// @Produce json
+// @Param request body model.DeleteModelProviderRequest true "删除请求"
+// @Success 200 {object} model.DeleteModelProviderResponse "删除成功(业务错误时 code != 0)"
 // @router /api/model_provider/delete [POST]
 func DeleteModelProvider(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -93,12 +129,24 @@ func DeleteModelProvider(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	resp := new(model.DeleteModelProviderResponse)
+	resp, err := modelmgr.ApplicationSVC.DeleteModelProvider(ctx, &req)
+
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
 	c.JSON(consts.StatusOK, resp)
 }
 
 // SyncModelProvider .
+// @Summary 同步供应商模型
+// @Description 从供应商拉取远端模型列表并补缺入库,已存在的模型不会被覆盖
+// @Tags 模型服务
+// @Accept json
+// @Produce json
+// @Param request body model.SyncModelProviderRequest true "同步请求"
+// @Success 200 {object} model.SyncModelProviderResponse "新增与已有数量(业务错误时 code != 0)"
 // @router /api/model_provider/sync [POST]
 func SyncModelProvider(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -108,13 +156,22 @@ func SyncModelProvider(ctx context.Context, c *app.RequestContext) {
 		invalidParamRequestResponse(c, err.Error())
 		return
 	}
+	resp, err := modelmgr.ApplicationSVC.SyncModels(ctx, &req)
 
-	resp := new(model.SyncModelProviderResponse)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
 	c.JSON(consts.StatusOK, resp)
 }
 
 // ListModels .
+// @Summary 模型列表
+// @Description 返回全部未删除的模型,附带所属供应商名称
+// @Tags 模型服务
+// @Produce json
+// @Success 200 {object} model.ListModelsResponse "模型列表(业务错误时 code != 0)"
 // @router /api/model/list [GET]
 func ListModels(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -124,13 +181,23 @@ func ListModels(ctx context.Context, c *app.RequestContext) {
 		invalidParamRequestResponse(c, err.Error())
 		return
 	}
-
-	resp := new(model.ListModelsResponse)
+	resp, err := modelmgr.ApplicationSVC.ListModels(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
 	c.JSON(consts.StatusOK, resp)
 }
 
 // CreateModel .
+// @Summary 手动添加模型
+// @Description 在指定供应商下手动录入模型,来源标记为手动
+// @Tags 模型服务
+// @Accept json
+// @Produce json
+// @Param request body model.CreateModelRequest true "添加请求"
+// @Success 200 {object} model.CreateModelResponse "添加后的模型(业务错误时 code != 0)"
 // @router /api/model/create [POST]
 func CreateModel(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -141,12 +208,23 @@ func CreateModel(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	resp := new(model.CreateModelResponse)
+	resp, err := modelmgr.ApplicationSVC.CreateModel(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
 	c.JSON(consts.StatusOK, resp)
 }
 
 // UpdateModel .
+// @Summary 编辑模型
+// @Description 更新显示名、类型、上下文长度、最大输出与能力开关;模型名(API 调用名)不可修改
+// @Tags 模型服务
+// @Accept json
+// @Produce json
+// @Param request body model.UpdateModelRequest true "编辑请求"
+// @Success 200 {object} model.UpdateModelResponse "更新后的模型(业务错误时 code != 0)"
 // @router /api/model/update [POST]
 func UpdateModel(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -156,13 +234,24 @@ func UpdateModel(ctx context.Context, c *app.RequestContext) {
 		invalidParamRequestResponse(c, err.Error())
 		return
 	}
+	resp, err := modelmgr.ApplicationSVC.UpdateModel(ctx, &req)
 
-	resp := new(model.UpdateModelResponse)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
 	c.JSON(consts.StatusOK, resp)
 }
 
 // ToggleModel .
+// @Summary 启用/停用模型
+// @Description 切换模型启用状态,停用后智能体不可选择
+// @Tags 模型服务
+// @Accept json
+// @Produce json
+// @Param request body model.ToggleModelRequest true "启停请求"
+// @Success 200 {object} model.ToggleModelResponse "更新后的模型(业务错误时 code != 0)"
 // @router /api/model/toggle [POST]
 func ToggleModel(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -173,12 +262,24 @@ func ToggleModel(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	resp := new(model.ToggleModelResponse)
+	resp, err := modelmgr.ApplicationSVC.ToggleModel(ctx, &req)
+
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
 	c.JSON(consts.StatusOK, resp)
 }
 
 // DeleteModel .
+// @Summary 删除模型
+// @Description 软删除模型,引用它的智能体将无法继续使用
+// @Tags 模型服务
+// @Accept json
+// @Produce json
+// @Param request body model.DeleteModelRequest true "删除请求"
+// @Success 200 {object} model.DeleteModelResponse "删除成功(业务错误时 code != 0)"
 // @router /api/model/delete [POST]
 func DeleteModel(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -189,7 +290,12 @@ func DeleteModel(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	resp := new(model.DeleteModelResponse)
+	resp, err := modelmgr.ApplicationSVC.DeleteModel(ctx, &req)
+
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
 	c.JSON(consts.StatusOK, resp)
 }

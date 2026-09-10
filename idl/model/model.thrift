@@ -222,7 +222,7 @@ service ModelService {
 
     DeleteModelProviderResponse DeleteModelProvider(1: DeleteModelProviderRequest request) (api.post = "/api/model_provider/delete")
 
-    SyncModelProviderResponse SyncModelProvider(1: SyncModelProviderRequest request) (api.post = "/api/model_provider/sync")
+    SyncModelProviderResponse SyncModels(1: SyncModelProviderRequest request) (api.post = "/api/model_provider/sync")
 
     // ---- model ----
     ListModelsResponse ListModels(1: ListModelsRequest request) (api.get = "/api/model/list")

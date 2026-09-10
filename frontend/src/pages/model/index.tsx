@@ -31,6 +31,7 @@ import type {
   ApiProtocol,
   ModelCapability,
   ModelInfo,
+  ModelParamMeta,
   ModelProviderDraft,
   ModelProviderInfo,
   ModelType,
@@ -56,6 +57,12 @@ const PROTOCOL_META: Record<
 const API_PROTOCOL_LABELS: Record<ApiProtocol, string> = {
   'openai-completions': 'Chat Completions',
   'openai-responses': 'Responses',
+};
+
+const PARAM_TYPE_COLORS: Record<string, string> = {
+  float: 'blue',
+  int: 'cyan',
+  bool: 'purple',
 };
 
 const TYPE_META: Record<ModelType, { label: string; color: string }> = {
@@ -122,6 +129,22 @@ function CapabilitySwitch({
       <Switch size="small" checked={value} onChange={onChange} />
     </div>
   );
+}
+
+/** 参数卡片的展示文案：范围 · 默认值（类型单独以 Tag 展示） */
+function describeParam(p: ModelParamMeta): string {
+  const parts: string[] = [];
+  if (p.min !== undefined && p.max !== undefined) {
+    parts.push(`范围 ${p.min} ~ ${p.max}`);
+  } else if (p.min !== undefined) {
+    parts.push(`最小 ${p.min}`);
+  } else if (p.max !== undefined) {
+    parts.push(`最大 ${p.max}`);
+  }
+  if (p.default !== undefined) {
+    parts.push(`默认 ${p.default}`);
+  }
+  return parts.join(' · ') || '无约束';
 }
 
 export function ModelPage() {
@@ -697,6 +720,35 @@ export function ModelPage() {
               ))}
             </div>
           </Form.Item>
+          {modelModal.editing && modelModal.editing.parameters.length > 0 && (
+            <Form.Item label="参数" extra="参数元数据，当前版本只读">
+              <div className="model-param-grid">
+                {modelModal.editing.parameters.map((p) => (
+                  <div key={p.name} className="model-param-card">
+                    <div className="model-param-card-head">
+                      <span style={{ fontSize: 13, fontWeight: 500 }}>
+                        {p.label || p.name}
+                      </span>
+                      <Tag
+                        style={{ marginInlineEnd: 0 }}
+                        color={PARAM_TYPE_COLORS[p.type] ?? 'default'}
+                      >
+                        {p.type}
+                      </Tag>
+                    </div>
+                    <div className="model-param-card-meta">
+                      <Typography.Text
+                        type="secondary"
+                        style={{ fontSize: 12 }}
+                      >
+                        {describeParam(p)}
+                      </Typography.Text>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Form.Item>
+          )}
           <Button
             type="primary"
             htmlType="submit"

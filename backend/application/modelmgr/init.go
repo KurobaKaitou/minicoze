@@ -16,6 +16,5 @@ func InitService(ctx context.Context, db *gorm.DB, encryptor secret.Encryptor) *
 		ModelRepo:    repository.NewModelRepo(db),
 		Fetcher:      modelfetch.New(),
 	})
-	ApplicationSVC.Encryptor = encryptor
 	return ApplicationSVC
 }

@@ -1,5 +1,313 @@
 basePath: /
 definitions:
+  model.CreateModelProviderRequest:
+    properties:
+      api_key:
+        type: string
+      api_protocol:
+        description: openai-completions / openai-responses
+        type: string
+      base_url:
+        type: string
+      name:
+        type: string
+      protocol:
+        description: openai / ollama
+        type: string
+    type: object
+  model.CreateModelProviderResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/model.ModelProviderInfo'
+      msg:
+        type: string
+    type: object
+  model.CreateModelRequest:
+    properties:
+      capability:
+        $ref: '#/definitions/model.ModelCapability'
+      context_window:
+        type: integer
+      display_name:
+        type: string
+      max_output_tokens:
+        type: integer
+      name:
+        type: string
+      provider_id:
+        example: "0"
+        type: string
+      type:
+        type: integer
+    type: object
+  model.CreateModelResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/model.ModelInfo'
+      msg:
+        type: string
+    type: object
+  model.DeleteModelProviderRequest:
+    properties:
+      provider_id:
+        example: "0"
+        type: string
+    type: object
+  model.DeleteModelProviderResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/model.EmptyData'
+      msg:
+        type: string
+    type: object
+  model.DeleteModelRequest:
+    properties:
+      model_id:
+        example: "0"
+        type: string
+    type: object
+  model.DeleteModelResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/model.EmptyData'
+      msg:
+        type: string
+    type: object
+  model.EmptyData:
+    type: object
+  model.ListModelProvidersResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/model.ModelProviderInfo'
+        type: array
+      msg:
+        type: string
+    type: object
+  model.ListModelsResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/model.ModelInfo'
+        type: array
+      msg:
+        type: string
+    type: object
+  model.ModelCapability:
+    properties:
+      function_call:
+        type: boolean
+      image_understanding:
+        type: boolean
+      json_output:
+        type: boolean
+      multi_modal:
+        type: boolean
+    type: object
+  model.ModelInfo:
+    properties:
+      capability:
+        $ref: '#/definitions/model.ModelCapability'
+      context_window:
+        description: 上下文上限 tokens,0=未知(模型事实属性)
+        type: integer
+      created_at:
+        description: unix milliseconds
+        type: integer
+      display_name:
+        type: string
+      max_output_tokens:
+        description: 单次输出上限 tokens,0=未知
+        type: integer
+      model_id:
+        example: "0"
+        type: string
+      name:
+        description: API 调用名,如 deepseek-chat;provider 内唯一,不可改
+        type: string
+      parameters:
+        items:
+          $ref: '#/definitions/model.ModelParameterMeta'
+        type: array
+      provider_id:
+        example: "0"
+        type: string
+      provider_name:
+        description: 列表接口 join 回的供应商显示名
+        type: string
+      source:
+        description: 1-synced 2-manual
+        type: integer
+      status:
+        description: 1-enabled 2-disabled
+        type: integer
+      type:
+        description: 0-LLM 1-TextEmbedding 2-Rerank
+        type: integer
+      updated_at:
+        description: unix milliseconds
+        type: integer
+    type: object
+  model.ModelParameterMeta:
+    properties:
+      default:
+        description: 前端字段名为 default
+        type: number
+      label:
+        type: string
+      max:
+        type: number
+      min:
+        type: number
+      name:
+        type: string
+      type:
+        description: float / int / bool
+        type: string
+    type: object
+  model.ModelProviderInfo:
+    properties:
+      api_key_masked:
+        description: 脱敏展示,如 sk-***abcd;明文只在创建/更新时写入
+        type: string
+      api_protocol:
+        type: string
+      base_url:
+        type: string
+      created_at:
+        description: unix milliseconds
+        type: integer
+      name:
+        type: string
+      protocol:
+        type: string
+      provider_id:
+        example: "0"
+        type: string
+      status:
+        type: integer
+      updated_at:
+        description: unix milliseconds
+        type: integer
+    type: object
+  model.ModelSyncResult:
+    properties:
+      added:
+        type: integer
+      updated:
+        type: integer
+    type: object
+  model.SyncModelProviderRequest:
+    properties:
+      provider_id:
+        example: "0"
+        type: string
+    type: object
+  model.SyncModelProviderResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/model.ModelSyncResult'
+      msg:
+        type: string
+    type: object
+  model.ToggleModelProviderRequest:
+    properties:
+      enabled:
+        type: boolean
+      provider_id:
+        example: "0"
+        type: string
+    type: object
+  model.ToggleModelProviderResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/model.ModelProviderInfo'
+      msg:
+        type: string
+    type: object
+  model.ToggleModelRequest:
+    properties:
+      enabled:
+        type: boolean
+      model_id:
+        example: "0"
+        type: string
+    type: object
+  model.ToggleModelResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/model.ModelInfo'
+      msg:
+        type: string
+    type: object
+  model.UpdateModelProviderRequest:
+    properties:
+      api_key:
+        type: string
+      api_protocol:
+        type: string
+      base_url:
+        type: string
+      name:
+        type: string
+      protocol:
+        type: string
+      provider_id:
+        example: "0"
+        type: string
+    type: object
+  model.UpdateModelProviderResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/model.ModelProviderInfo'
+      msg:
+        type: string
+    type: object
+  model.UpdateModelRequest:
+    properties:
+      capability:
+        $ref: '#/definitions/model.ModelCapability'
+      context_window:
+        type: integer
+      display_name:
+        type: string
+      max_output_tokens:
+        type: integer
+      model_id:
+        example: "0"
+        type: string
+      type:
+        type: integer
+    type: object
+  model.UpdateModelResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/model.ModelInfo'
+      msg:
+        type: string
+    type: object
   passport.ChangePasswordRequest:
     properties:
       new_password:
@@ -147,15 +455,15 @@ definitions:
         type: string
       email:
         type: string
+      id:
+        description: Align with the original interface field name
+        example: "0"
+        type: string
       locale:
         type: string
       name:
         type: string
-      user_id:
-        description: Align with the original interface field name
-        example: "0"
-        type: string
-      user_unique_name:
+      unique_name:
         type: string
     type: object
 host: localhost:8888
@@ -431,6 +739,230 @@ paths:
       summary: 用户注册
       tags:
       - 认证
+  /api/model/create:
+    post:
+      consumes:
+      - application/json
+      description: 在指定供应商下手动录入模型,来源标记为手动
+      parameters:
+      - description: 添加请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateModelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 添加后的模型(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/model.CreateModelResponse'
+      summary: 手动添加模型
+      tags:
+      - 模型服务
+  /api/model/delete:
+    post:
+      consumes:
+      - application/json
+      description: 软删除模型,引用它的智能体将无法继续使用
+      parameters:
+      - description: 删除请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.DeleteModelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 删除成功(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/model.DeleteModelResponse'
+      summary: 删除模型
+      tags:
+      - 模型服务
+  /api/model/list:
+    get:
+      description: 返回全部未删除的模型,附带所属供应商名称
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 模型列表(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/model.ListModelsResponse'
+      summary: 模型列表
+      tags:
+      - 模型服务
+  /api/model/toggle:
+    post:
+      consumes:
+      - application/json
+      description: 切换模型启用状态,停用后智能体不可选择
+      parameters:
+      - description: 启停请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ToggleModelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 更新后的模型(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/model.ToggleModelResponse'
+      summary: 启用/停用模型
+      tags:
+      - 模型服务
+  /api/model/update:
+    post:
+      consumes:
+      - application/json
+      description: 更新显示名、类型、上下文长度、最大输出与能力开关;模型名(API 调用名)不可修改
+      parameters:
+      - description: 编辑请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateModelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 更新后的模型(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/model.UpdateModelResponse'
+      summary: 编辑模型
+      tags:
+      - 模型服务
+  /api/model_provider/create:
+    post:
+      consumes:
+      - application/json
+      description: 接入一个模型供应商,api_key 服务端加密存储,响应中仅返回脱敏值
+      parameters:
+      - description: 创建请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateModelProviderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 创建后的供应商(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/model.CreateModelProviderResponse'
+      summary: 创建供应商
+      tags:
+      - 模型服务
+  /api/model_provider/delete:
+    post:
+      consumes:
+      - application/json
+      description: 软删除供应商并级联删除其下所有模型
+      parameters:
+      - description: 删除请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.DeleteModelProviderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 删除成功(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/model.DeleteModelProviderResponse'
+      summary: 删除供应商
+      tags:
+      - 模型服务
+  /api/model_provider/list:
+    get:
+      description: 返回全部未删除的模型供应商(API Key 已脱敏)
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 供应商列表(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/model.ListModelProvidersResponse'
+      summary: 供应商列表
+      tags:
+      - 模型服务
+  /api/model_provider/sync:
+    post:
+      consumes:
+      - application/json
+      description: 从供应商拉取远端模型列表并补缺入库,已存在的模型不会被覆盖
+      parameters:
+      - description: 同步请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.SyncModelProviderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 新增与已有数量(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/model.SyncModelProviderResponse'
+      summary: 同步供应商模型
+      tags:
+      - 模型服务
+  /api/model_provider/toggle:
+    post:
+      consumes:
+      - application/json
+      description: 切换供应商启用状态,停用后其下模型不可被智能体选择
+      parameters:
+      - description: 启停请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ToggleModelProviderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 更新后的供应商(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/model.ToggleModelProviderResponse'
+      summary: 启用/停用供应商
+      tags:
+      - 模型服务
+  /api/model_provider/update:
+    post:
+      consumes:
+      - application/json
+      description: 全量更新基础信息;api_key 不传则不修改
+      parameters:
+      - description: 编辑请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateModelProviderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 更新后的供应商(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/model.UpdateModelProviderResponse'
+      summary: 编辑供应商
+      tags:
+      - 模型服务
 schemes:
 - http
 securityDefinitions:

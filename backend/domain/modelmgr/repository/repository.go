@@ -39,4 +39,5 @@ type ModelRepository interface {
 	ListEnabledModels(ctx context.Context) ([]*entity.Model, error)
 	DeleteModel(ctx context.Context, modelID int64) error
 	DeleteByProvider(ctx context.Context, providerID int64) error
+	ListModels(ctx context.Context) ([]*entity.Model, error)
 }

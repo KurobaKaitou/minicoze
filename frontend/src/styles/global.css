@@ -607,6 +607,31 @@ body {
   border-radius: 6px;
 }
 
+/* ---------- 模型编辑弹窗：参数卡片 ---------- */
+.model-param-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.model-param-card {
+  border: 1px solid var(--mc-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: var(--mc-fill-quaternary);
+}
+
+.model-param-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.model-param-card-meta {
+  margin-top: 2px;
+}
+
 /* ---------- 暗色模式下的代码高亮（github.css 是亮色调色板） ---------- */
 [data-theme='dark'] .md-body pre {
   background: #161b22;

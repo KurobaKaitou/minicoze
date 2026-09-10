@@ -42,7 +42,7 @@ func (s *serviceImpl) UpdateModelStatus(ctx context.Context, modelID int64, stat
 			return fmt.Errorf("model status is %d", modelStatus)
 		}
 	}
-	return s.ModelRepo.UpdateModel(ctx, &entity.Model{ID: modelID, Status: modelStatus})
+	return s.ModelRepo.UpdateModelStatus(ctx, modelID, status)
 
 }
 
@@ -79,7 +79,7 @@ func (s *serviceImpl) CreateProvider(ctx context.Context, providerDO *entity.Pro
 	switch protocol {
 	case entity.ProtocolOpenAI, entity.ProtocolOllama:
 	default:
-		return fmt.Errorf("protocol %s not supported", protocol)
+		return fmt.Errorf("protocol %s not supported", string(protocol))
 	}
 	if providerDO.Name == "" {
 		return fmt.Errorf("provider name is required")
@@ -147,7 +147,9 @@ func (s *serviceImpl) CreateModel(ctx context.Context, modelDO *entity.Model) er
 	modelDO.Status = entity.ModelStatusEnabled
 	return s.ModelRepo.CreateModel(ctx, modelDO)
 }
-
+func (s *serviceImpl) ListModels(ctx context.Context) ([]*entity.Model, error) {
+	return s.ModelRepo.ListModels(ctx)
+}
 func (s *serviceImpl) ListModelsByProvider(ctx context.Context, providerID int64) ([]*entity.Model, error) {
 	if providerID <= 0 {
 		return nil, fmt.Errorf("providerID must be greater than zero")

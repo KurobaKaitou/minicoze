@@ -429,9 +429,816 @@
                     }
                 }
             }
+        },
+        "/api/model/create": {
+            "post": {
+                "description": "在指定供应商下手动录入模型,来源标记为手动",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "模型服务"
+                ],
+                "summary": "手动添加模型",
+                "parameters": [
+                    {
+                        "description": "添加请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.CreateModelRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "添加后的模型(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/model.CreateModelResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/model/delete": {
+            "post": {
+                "description": "软删除模型,引用它的智能体将无法继续使用",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "模型服务"
+                ],
+                "summary": "删除模型",
+                "parameters": [
+                    {
+                        "description": "删除请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.DeleteModelRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "删除成功(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/model.DeleteModelResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/model/list": {
+            "get": {
+                "description": "返回全部未删除的模型,附带所属供应商名称",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "模型服务"
+                ],
+                "summary": "模型列表",
+                "responses": {
+                    "200": {
+                        "description": "模型列表(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/model.ListModelsResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/model/toggle": {
+            "post": {
+                "description": "切换模型启用状态,停用后智能体不可选择",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "模型服务"
+                ],
+                "summary": "启用/停用模型",
+                "parameters": [
+                    {
+                        "description": "启停请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.ToggleModelRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "更新后的模型(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/model.ToggleModelResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/model/update": {
+            "post": {
+                "description": "更新显示名、类型、上下文长度、最大输出与能力开关;模型名(API 调用名)不可修改",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "模型服务"
+                ],
+                "summary": "编辑模型",
+                "parameters": [
+                    {
+                        "description": "编辑请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateModelRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "更新后的模型(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateModelResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/model_provider/create": {
+            "post": {
+                "description": "接入一个模型供应商,api_key 服务端加密存储,响应中仅返回脱敏值",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "模型服务"
+                ],
+                "summary": "创建供应商",
+                "parameters": [
+                    {
+                        "description": "创建请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.CreateModelProviderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "创建后的供应商(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/model.CreateModelProviderResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/model_provider/delete": {
+            "post": {
+                "description": "软删除供应商并级联删除其下所有模型",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "模型服务"
+                ],
+                "summary": "删除供应商",
+                "parameters": [
+                    {
+                        "description": "删除请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.DeleteModelProviderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "删除成功(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/model.DeleteModelProviderResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/model_provider/list": {
+            "get": {
+                "description": "返回全部未删除的模型供应商(API Key 已脱敏)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "模型服务"
+                ],
+                "summary": "供应商列表",
+                "responses": {
+                    "200": {
+                        "description": "供应商列表(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/model.ListModelProvidersResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/model_provider/sync": {
+            "post": {
+                "description": "从供应商拉取远端模型列表并补缺入库,已存在的模型不会被覆盖",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "模型服务"
+                ],
+                "summary": "同步供应商模型",
+                "parameters": [
+                    {
+                        "description": "同步请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.SyncModelProviderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "新增与已有数量(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/model.SyncModelProviderResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/model_provider/toggle": {
+            "post": {
+                "description": "切换供应商启用状态,停用后其下模型不可被智能体选择",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "模型服务"
+                ],
+                "summary": "启用/停用供应商",
+                "parameters": [
+                    {
+                        "description": "启停请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.ToggleModelProviderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "更新后的供应商(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/model.ToggleModelProviderResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/model_provider/update": {
+            "post": {
+                "description": "全量更新基础信息;api_key 不传则不修改",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "模型服务"
+                ],
+                "summary": "编辑供应商",
+                "parameters": [
+                    {
+                        "description": "编辑请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateModelProviderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "更新后的供应商(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateModelProviderResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
+        "model.CreateModelProviderRequest": {
+            "type": "object",
+            "properties": {
+                "api_key": {
+                    "type": "string"
+                },
+                "api_protocol": {
+                    "description": "openai-completions / openai-responses",
+                    "type": "string"
+                },
+                "base_url": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "protocol": {
+                    "description": "openai / ollama",
+                    "type": "string"
+                }
+            }
+        },
+        "model.CreateModelProviderResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/model.ModelProviderInfo"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.CreateModelRequest": {
+            "type": "object",
+            "properties": {
+                "capability": {
+                    "$ref": "#/definitions/model.ModelCapability"
+                },
+                "context_window": {
+                    "type": "integer"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "max_output_tokens": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "provider_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "type": {
+                    "type": "integer"
+                }
+            }
+        },
+        "model.CreateModelResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/model.ModelInfo"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.DeleteModelProviderRequest": {
+            "type": "object",
+            "properties": {
+                "provider_id": {
+                    "type": "string",
+                    "example": "0"
+                }
+            }
+        },
+        "model.DeleteModelProviderResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/model.EmptyData"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.DeleteModelRequest": {
+            "type": "object",
+            "properties": {
+                "model_id": {
+                    "type": "string",
+                    "example": "0"
+                }
+            }
+        },
+        "model.DeleteModelResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/model.EmptyData"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.EmptyData": {
+            "type": "object"
+        },
+        "model.ListModelProvidersResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ModelProviderInfo"
+                    }
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ListModelsResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ModelInfo"
+                    }
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ModelCapability": {
+            "type": "object",
+            "properties": {
+                "function_call": {
+                    "type": "boolean"
+                },
+                "image_understanding": {
+                    "type": "boolean"
+                },
+                "json_output": {
+                    "type": "boolean"
+                },
+                "multi_modal": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "model.ModelInfo": {
+            "type": "object",
+            "properties": {
+                "capability": {
+                    "$ref": "#/definitions/model.ModelCapability"
+                },
+                "context_window": {
+                    "description": "上下文上限 tokens,0=未知(模型事实属性)",
+                    "type": "integer"
+                },
+                "created_at": {
+                    "description": "unix milliseconds",
+                    "type": "integer"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "max_output_tokens": {
+                    "description": "单次输出上限 tokens,0=未知",
+                    "type": "integer"
+                },
+                "model_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "name": {
+                    "description": "API 调用名,如 deepseek-chat;provider 内唯一,不可改",
+                    "type": "string"
+                },
+                "parameters": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ModelParameterMeta"
+                    }
+                },
+                "provider_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "provider_name": {
+                    "description": "列表接口 join 回的供应商显示名",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "1-synced 2-manual",
+                    "type": "integer"
+                },
+                "status": {
+                    "description": "1-enabled 2-disabled",
+                    "type": "integer"
+                },
+                "type": {
+                    "description": "0-LLM 1-TextEmbedding 2-Rerank",
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "description": "unix milliseconds",
+                    "type": "integer"
+                }
+            }
+        },
+        "model.ModelParameterMeta": {
+            "type": "object",
+            "properties": {
+                "default": {
+                    "description": "前端字段名为 default",
+                    "type": "number"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "max": {
+                    "type": "number"
+                },
+                "min": {
+                    "type": "number"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "type": {
+                    "description": "float / int / bool",
+                    "type": "string"
+                }
+            }
+        },
+        "model.ModelProviderInfo": {
+            "type": "object",
+            "properties": {
+                "api_key_masked": {
+                    "description": "脱敏展示,如 sk-***abcd;明文只在创建/更新时写入",
+                    "type": "string"
+                },
+                "api_protocol": {
+                    "type": "string"
+                },
+                "base_url": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "description": "unix milliseconds",
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "protocol": {
+                    "type": "string"
+                },
+                "provider_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "status": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "description": "unix milliseconds",
+                    "type": "integer"
+                }
+            }
+        },
+        "model.ModelSyncResult": {
+            "type": "object",
+            "properties": {
+                "added": {
+                    "type": "integer"
+                },
+                "updated": {
+                    "type": "integer"
+                }
+            }
+        },
+        "model.SyncModelProviderRequest": {
+            "type": "object",
+            "properties": {
+                "provider_id": {
+                    "type": "string",
+                    "example": "0"
+                }
+            }
+        },
+        "model.SyncModelProviderResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/model.ModelSyncResult"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ToggleModelProviderRequest": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "provider_id": {
+                    "type": "string",
+                    "example": "0"
+                }
+            }
+        },
+        "model.ToggleModelProviderResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/model.ModelProviderInfo"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ToggleModelRequest": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "model_id": {
+                    "type": "string",
+                    "example": "0"
+                }
+            }
+        },
+        "model.ToggleModelResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/model.ModelInfo"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.UpdateModelProviderRequest": {
+            "type": "object",
+            "properties": {
+                "api_key": {
+                    "type": "string"
+                },
+                "api_protocol": {
+                    "type": "string"
+                },
+                "base_url": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "protocol": {
+                    "type": "string"
+                },
+                "provider_id": {
+                    "type": "string",
+                    "example": "0"
+                }
+            }
+        },
+        "model.UpdateModelProviderResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/model.ModelProviderInfo"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.UpdateModelRequest": {
+            "type": "object",
+            "properties": {
+                "capability": {
+                    "$ref": "#/definitions/model.ModelCapability"
+                },
+                "context_window": {
+                    "type": "integer"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "max_output_tokens": {
+                    "type": "integer"
+                },
+                "model_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "type": {
+                    "type": "integer"
+                }
+            }
+        },
+        "model.UpdateModelResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/model.ModelInfo"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
         "passport.ChangePasswordRequest": {
             "type": "object",
             "properties": {
@@ -660,18 +1467,18 @@
                 "email": {
                     "type": "string"
                 },
+                "id": {
+                    "description": "Align with the original interface field name",
+                    "type": "string",
+                    "example": "0"
+                },
                 "locale": {
                     "type": "string"
                 },
                 "name": {
                     "type": "string"
                 },
-                "user_id": {
-                    "description": "Align with the original interface field name",
-                    "type": "string",
-                    "example": "0"
-                },
-                "user_unique_name": {
+                "unique_name": {
                     "type": "string"
                 }
             }

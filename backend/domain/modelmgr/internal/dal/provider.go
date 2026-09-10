@@ -43,7 +43,7 @@ func (dao *ProviderDAO) ListProviders(ctx context.Context) ([]*entity.Provider, 
 	if err != nil {
 		return nil, fmt.Errorf("list providers: %w", err)
 	}
-	out := make([]*entity.Provider, len(providers))
+	out := make([]*entity.Provider, 0, len(providers))
 	for _, provider := range providers {
 		do, err := dao.providerPo2Do(provider)
 		if err != nil {
@@ -55,7 +55,10 @@ func (dao *ProviderDAO) ListProviders(ctx context.Context) ([]*entity.Provider, 
 }
 
 func (dao *ProviderDAO) DeleteProvider(ctx context.Context, providerID int64) error {
-	_, err := dao.query.ModelProvider.WithContext(ctx).Where(dao.query.ModelProvider.ID.Eq(providerID)).Delete()
+	_, err := dao.query.ModelProvider.WithContext(ctx).Where(dao.query.ModelProvider.ID.Eq(providerID)).
+		Updates(map[string]interface{}{
+			"deleted_at": time.Now().UnixMilli(),
+		})
 	if err != nil {
 		return fmt.Errorf("delete provider: %w", err)
 	}
@@ -64,15 +67,22 @@ func (dao *ProviderDAO) DeleteProvider(ctx context.Context, providerID int64) er
 
 func (dao *ProviderDAO) DeleteCascade(ctx context.Context, providerID int64) error {
 	return dao.query.Transaction(func(tx *query.Query) error {
-		info, err := tx.ModelProvider.WithContext(ctx).Where(dao.query.ModelProvider.ID.Eq(providerID)).Delete()
+		info, err := tx.ModelProvider.WithContext(ctx).Where(tx.ModelProvider.ID.Eq(providerID)).
+			Updates(map[string]interface{}{
+				"deleted_at": time.Now().UnixMilli(),
+			})
 		if err != nil {
 			return fmt.Errorf("delete provider: %w", err)
 		}
-		if info.RowsAffected > 0 {
-			_, err := dao.query.ModelInstance.WithContext(ctx).Where(dao.query.ModelInstance.ProviderID.Eq(providerID)).Delete()
-			if err != nil {
-				return fmt.Errorf("delete instance: %w", err)
-			}
+		if info.RowsAffected == 0 {
+			return fmt.Errorf("delete provider: %w", err)
+		}
+		_, err = tx.ModelInstance.WithContext(ctx).Where(tx.ModelInstance.ProviderID.Eq(providerID)).
+			Updates(map[string]interface{}{
+				"deleted_at": time.Now().UnixMilli(),
+			})
+		if err != nil {
+			return fmt.Errorf("delete model instance: %w", err)
 		}
 		return nil
 	})
@@ -118,7 +128,6 @@ func (dao *ProviderDAO) UpdateProviderStatus(ctx context.Context, providerID int
 		Where(dao.query.ModelProvider.ID.Eq(providerID)).
 		UpdateSimple(
 			dao.query.ModelProvider.Status.Value(status),
-			dao.query.ModelProvider.UpdatedAt.Value(time.Now().UnixMilli()),
 		)
 	if err != nil {
 		return fmt.Errorf("update provider: %w", err)

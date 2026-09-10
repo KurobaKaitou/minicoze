@@ -3,8 +3,8 @@ package entity
 type ProviderStatus int32
 
 const (
-	ProviderStatusDisabled ProviderStatus = 1
-	ProviderStatusEnabled  ProviderStatus = 2
+	ProviderStatusEnabled  ProviderStatus = 1
+	ProviderStatusDisabled ProviderStatus = 2
 )
 
 type Provider struct {
@@ -18,4 +18,11 @@ type Provider struct {
 
 	CreatedAt int64 // creation time
 	UpdatedAt int64 // update time
+}
+
+func ProviderStatusFromEnabled(enabled bool) ProviderStatus {
+	if enabled {
+		return ProviderStatusEnabled
+	}
+	return ProviderStatusDisabled
 }

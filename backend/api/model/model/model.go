@@ -8143,7 +8143,7 @@ type ModelService interface {
 
 	DeleteModelProvider(ctx context.Context, request *DeleteModelProviderRequest) (r *DeleteModelProviderResponse, err error)
 
-	SyncModelProvider(ctx context.Context, request *SyncModelProviderRequest) (r *SyncModelProviderResponse, err error)
+	SyncModels(ctx context.Context, request *SyncModelProviderRequest) (r *SyncModelProviderResponse, err error)
 	// ---- model ----
 	ListModels(ctx context.Context, request *ListModelsRequest) (r *ListModelsResponse, err error)
 
@@ -8227,11 +8227,11 @@ func (p *ModelServiceClient) DeleteModelProvider(ctx context.Context, request *D
 	}
 	return _result.GetSuccess(), nil
 }
-func (p *ModelServiceClient) SyncModelProvider(ctx context.Context, request *SyncModelProviderRequest) (r *SyncModelProviderResponse, err error) {
-	var _args ModelServiceSyncModelProviderArgs
+func (p *ModelServiceClient) SyncModels(ctx context.Context, request *SyncModelProviderRequest) (r *SyncModelProviderResponse, err error) {
+	var _args ModelServiceSyncModelsArgs
 	_args.Request = request
-	var _result ModelServiceSyncModelProviderResult
-	if err = p.Client_().Call(ctx, "SyncModelProvider", &_args, &_result); err != nil {
+	var _result ModelServiceSyncModelsResult
+	if err = p.Client_().Call(ctx, "SyncModels", &_args, &_result); err != nil {
 		return
 	}
 	return _result.GetSuccess(), nil
@@ -8307,7 +8307,7 @@ func NewModelServiceProcessor(handler ModelService) *ModelServiceProcessor {
 	self.AddToProcessorMap("UpdateModelProvider", &modelServiceProcessorUpdateModelProvider{handler: handler})
 	self.AddToProcessorMap("ToggleModelProvider", &modelServiceProcessorToggleModelProvider{handler: handler})
 	self.AddToProcessorMap("DeleteModelProvider", &modelServiceProcessorDeleteModelProvider{handler: handler})
-	self.AddToProcessorMap("SyncModelProvider", &modelServiceProcessorSyncModelProvider{handler: handler})
+	self.AddToProcessorMap("SyncModels", &modelServiceProcessorSyncModels{handler: handler})
 	self.AddToProcessorMap("ListModels", &modelServiceProcessorListModels{handler: handler})
 	self.AddToProcessorMap("CreateModel", &modelServiceProcessorCreateModel{handler: handler})
 	self.AddToProcessorMap("UpdateModel", &modelServiceProcessorUpdateModel{handler: handler})
@@ -8573,16 +8573,16 @@ func (p *modelServiceProcessorDeleteModelProvider) Process(ctx context.Context, 
 	return true, err
 }
 
-type modelServiceProcessorSyncModelProvider struct {
+type modelServiceProcessorSyncModels struct {
 	handler ModelService
 }
 
-func (p *modelServiceProcessorSyncModelProvider) Process(ctx context.Context, seqId int32, iprot, oprot thrift.TProtocol) (success bool, err thrift.TException) {
-	args := ModelServiceSyncModelProviderArgs{}
+func (p *modelServiceProcessorSyncModels) Process(ctx context.Context, seqId int32, iprot, oprot thrift.TProtocol) (success bool, err thrift.TException) {
+	args := ModelServiceSyncModelsArgs{}
 	if err = args.Read(iprot); err != nil {
 		iprot.ReadMessageEnd()
 		x := thrift.NewTApplicationException(thrift.PROTOCOL_ERROR, err.Error())
-		oprot.WriteMessageBegin("SyncModelProvider", thrift.EXCEPTION, seqId)
+		oprot.WriteMessageBegin("SyncModels", thrift.EXCEPTION, seqId)
 		x.Write(oprot)
 		oprot.WriteMessageEnd()
 		oprot.Flush(ctx)
@@ -8591,11 +8591,11 @@ func (p *modelServiceProcessorSyncModelProvider) Process(ctx context.Context, se
 
 	iprot.ReadMessageEnd()
 	var err2 error
-	result := ModelServiceSyncModelProviderResult{}
+	result := ModelServiceSyncModelsResult{}
 	var retval *SyncModelProviderResponse
-	if retval, err2 = p.handler.SyncModelProvider(ctx, args.Request); err2 != nil {
-		x := thrift.NewTApplicationException(thrift.INTERNAL_ERROR, "Internal error processing SyncModelProvider: "+err2.Error())
-		oprot.WriteMessageBegin("SyncModelProvider", thrift.EXCEPTION, seqId)
+	if retval, err2 = p.handler.SyncModels(ctx, args.Request); err2 != nil {
+		x := thrift.NewTApplicationException(thrift.INTERNAL_ERROR, "Internal error processing SyncModels: "+err2.Error())
+		oprot.WriteMessageBegin("SyncModels", thrift.EXCEPTION, seqId)
 		x.Write(oprot)
 		oprot.WriteMessageEnd()
 		oprot.Flush(ctx)
@@ -8603,7 +8603,7 @@ func (p *modelServiceProcessorSyncModelProvider) Process(ctx context.Context, se
 	} else {
 		result.Success = retval
 	}
-	if err2 = oprot.WriteMessageBegin("SyncModelProvider", thrift.REPLY, seqId); err2 != nil {
+	if err2 = oprot.WriteMessageBegin("SyncModels", thrift.REPLY, seqId); err2 != nil {
 		err = err2
 	}
 	if err2 = result.Write(oprot); err == nil && err2 != nil {
@@ -10331,35 +10331,35 @@ func (p *ModelServiceDeleteModelProviderResult) String() string {
 
 }
 
-type ModelServiceSyncModelProviderArgs struct {
+type ModelServiceSyncModelsArgs struct {
 	Request *SyncModelProviderRequest `thrift:"request,1"`
 }
 
-func NewModelServiceSyncModelProviderArgs() *ModelServiceSyncModelProviderArgs {
-	return &ModelServiceSyncModelProviderArgs{}
+func NewModelServiceSyncModelsArgs() *ModelServiceSyncModelsArgs {
+	return &ModelServiceSyncModelsArgs{}
 }
 
-func (p *ModelServiceSyncModelProviderArgs) InitDefault() {
+func (p *ModelServiceSyncModelsArgs) InitDefault() {
 }
 
-var ModelServiceSyncModelProviderArgs_Request_DEFAULT *SyncModelProviderRequest
+var ModelServiceSyncModelsArgs_Request_DEFAULT *SyncModelProviderRequest
 
-func (p *ModelServiceSyncModelProviderArgs) GetRequest() (v *SyncModelProviderRequest) {
+func (p *ModelServiceSyncModelsArgs) GetRequest() (v *SyncModelProviderRequest) {
 	if !p.IsSetRequest() {
-		return ModelServiceSyncModelProviderArgs_Request_DEFAULT
+		return ModelServiceSyncModelsArgs_Request_DEFAULT
 	}
 	return p.Request
 }
 
-var fieldIDToName_ModelServiceSyncModelProviderArgs = map[int16]string{
+var fieldIDToName_ModelServiceSyncModelsArgs = map[int16]string{
 	1: "request",
 }
 
-func (p *ModelServiceSyncModelProviderArgs) IsSetRequest() bool {
+func (p *ModelServiceSyncModelsArgs) IsSetRequest() bool {
 	return p.Request != nil
 }
 
-func (p *ModelServiceSyncModelProviderArgs) Read(iprot thrift.TProtocol) (err error) {
+func (p *ModelServiceSyncModelsArgs) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
 	var fieldId int16
@@ -10405,7 +10405,7 @@ ReadStructBeginError:
 ReadFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
 ReadFieldError:
-	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_ModelServiceSyncModelProviderArgs[fieldId]), err)
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_ModelServiceSyncModelsArgs[fieldId]), err)
 SkipFieldError:
 	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
 
@@ -10415,7 +10415,7 @@ ReadStructEndError:
 	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
 }
 
-func (p *ModelServiceSyncModelProviderArgs) ReadField1(iprot thrift.TProtocol) error {
+func (p *ModelServiceSyncModelsArgs) ReadField1(iprot thrift.TProtocol) error {
 	_field := NewSyncModelProviderRequest()
 	if err := _field.Read(iprot); err != nil {
 		return err
@@ -10424,9 +10424,9 @@ func (p *ModelServiceSyncModelProviderArgs) ReadField1(iprot thrift.TProtocol) e
 	return nil
 }
 
-func (p *ModelServiceSyncModelProviderArgs) Write(oprot thrift.TProtocol) (err error) {
+func (p *ModelServiceSyncModelsArgs) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
-	if err = oprot.WriteStructBegin("SyncModelProvider_args"); err != nil {
+	if err = oprot.WriteStructBegin("SyncModels_args"); err != nil {
 		goto WriteStructBeginError
 	}
 	if p != nil {
@@ -10452,7 +10452,7 @@ WriteStructEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
 }
 
-func (p *ModelServiceSyncModelProviderArgs) writeField1(oprot thrift.TProtocol) (err error) {
+func (p *ModelServiceSyncModelsArgs) writeField1(oprot thrift.TProtocol) (err error) {
 	if err = oprot.WriteFieldBegin("request", thrift.STRUCT, 1); err != nil {
 		goto WriteFieldBeginError
 	}
@@ -10469,43 +10469,43 @@ WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
 }
 
-func (p *ModelServiceSyncModelProviderArgs) String() string {
+func (p *ModelServiceSyncModelsArgs) String() string {
 	if p == nil {
 		return "<nil>"
 	}
-	return fmt.Sprintf("ModelServiceSyncModelProviderArgs(%+v)", *p)
+	return fmt.Sprintf("ModelServiceSyncModelsArgs(%+v)", *p)
 
 }
 
-type ModelServiceSyncModelProviderResult struct {
+type ModelServiceSyncModelsResult struct {
 	Success *SyncModelProviderResponse `thrift:"success,0,optional"`
 }
 
-func NewModelServiceSyncModelProviderResult() *ModelServiceSyncModelProviderResult {
-	return &ModelServiceSyncModelProviderResult{}
+func NewModelServiceSyncModelsResult() *ModelServiceSyncModelsResult {
+	return &ModelServiceSyncModelsResult{}
 }
 
-func (p *ModelServiceSyncModelProviderResult) InitDefault() {
+func (p *ModelServiceSyncModelsResult) InitDefault() {
 }
 
-var ModelServiceSyncModelProviderResult_Success_DEFAULT *SyncModelProviderResponse
+var ModelServiceSyncModelsResult_Success_DEFAULT *SyncModelProviderResponse
 
-func (p *ModelServiceSyncModelProviderResult) GetSuccess() (v *SyncModelProviderResponse) {
+func (p *ModelServiceSyncModelsResult) GetSuccess() (v *SyncModelProviderResponse) {
 	if !p.IsSetSuccess() {
-		return ModelServiceSyncModelProviderResult_Success_DEFAULT
+		return ModelServiceSyncModelsResult_Success_DEFAULT
 	}
 	return p.Success
 }
 
-var fieldIDToName_ModelServiceSyncModelProviderResult = map[int16]string{
+var fieldIDToName_ModelServiceSyncModelsResult = map[int16]string{
 	0: "success",
 }
 
-func (p *ModelServiceSyncModelProviderResult) IsSetSuccess() bool {
+func (p *ModelServiceSyncModelsResult) IsSetSuccess() bool {
 	return p.Success != nil
 }
 
-func (p *ModelServiceSyncModelProviderResult) Read(iprot thrift.TProtocol) (err error) {
+func (p *ModelServiceSyncModelsResult) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
 	var fieldId int16
@@ -10551,7 +10551,7 @@ ReadStructBeginError:
 ReadFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
 ReadFieldError:
-	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_ModelServiceSyncModelProviderResult[fieldId]), err)
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_ModelServiceSyncModelsResult[fieldId]), err)
 SkipFieldError:
 	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
 
@@ -10561,7 +10561,7 @@ ReadStructEndError:
 	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
 }
 
-func (p *ModelServiceSyncModelProviderResult) ReadField0(iprot thrift.TProtocol) error {
+func (p *ModelServiceSyncModelsResult) ReadField0(iprot thrift.TProtocol) error {
 	_field := NewSyncModelProviderResponse()
 	if err := _field.Read(iprot); err != nil {
 		return err
@@ -10570,9 +10570,9 @@ func (p *ModelServiceSyncModelProviderResult) ReadField0(iprot thrift.TProtocol)
 	return nil
 }
 
-func (p *ModelServiceSyncModelProviderResult) Write(oprot thrift.TProtocol) (err error) {
+func (p *ModelServiceSyncModelsResult) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
-	if err = oprot.WriteStructBegin("SyncModelProvider_result"); err != nil {
+	if err = oprot.WriteStructBegin("SyncModels_result"); err != nil {
 		goto WriteStructBeginError
 	}
 	if p != nil {
@@ -10598,7 +10598,7 @@ WriteStructEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
 }
 
-func (p *ModelServiceSyncModelProviderResult) writeField0(oprot thrift.TProtocol) (err error) {
+func (p *ModelServiceSyncModelsResult) writeField0(oprot thrift.TProtocol) (err error) {
 	if p.IsSetSuccess() {
 		if err = oprot.WriteFieldBegin("success", thrift.STRUCT, 0); err != nil {
 			goto WriteFieldBeginError
@@ -10617,11 +10617,11 @@ WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 0 end error: ", p), err)
 }
 
-func (p *ModelServiceSyncModelProviderResult) String() string {
+func (p *ModelServiceSyncModelsResult) String() string {
 	if p == nil {
 		return "<nil>"
 	}
-	return fmt.Sprintf("ModelServiceSyncModelProviderResult(%+v)", *p)
+	return fmt.Sprintf("ModelServiceSyncModelsResult(%+v)", *p)
 
 }
 

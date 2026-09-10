@@ -18,8 +18,8 @@ const (
 type ModelStatus int32
 
 const (
-	ModelStatusDisabled ModelStatus = 1
-	ModelStatusEnabled  ModelStatus = 2
+	ModelStatusEnabled  ModelStatus = 1
+	ModelStatusDisabled ModelStatus = 2
 )
 
 type Model struct {
@@ -58,4 +58,11 @@ type Parameter struct {
 type ModelWithProvider struct {
 	Model        Model
 	ProviderName string
+}
+
+func ModelStatusFromEnabled(enabled bool) ModelStatus {
+	if enabled {
+		return ModelStatusEnabled
+	}
+	return ModelStatusDisabled
 }

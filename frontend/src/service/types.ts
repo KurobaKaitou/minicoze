@@ -111,8 +111,8 @@ export type ModelType = 0 | 1 | 2;
 /** 模型来源：1-供应商同步 2-手动录入 */
 export type ModelSource = 1 | 2;
 
-/** 启用状态：1-启用 2-停用（对齐后端 status 约定） */
-export type ModelStatus = 1 | 2;
+/** 启用状态：1-启用 0-停用（对齐后端 entity 当前 0/1 值域；若后端改回 1/2 这里同步） */
+export type ModelStatus = 0 | 1;
 
 export interface ModelProviderInfo {
   provider_id: string; // 后端 int64 ID，API 边界统一字符串化（同 user_id 约定）

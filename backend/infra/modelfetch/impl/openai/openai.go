@@ -56,7 +56,7 @@ func (f *Fetcher) ListModels(ctx context.Context, provider entity.Provider) ([]e
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
 		return nil, fmt.Errorf("openai list models: decode response: %w", err)
 	}
-	models := make([]entity.RemoteModel, len(parsed.Data))
+	models := make([]entity.RemoteModel, 0, len(parsed.Data))
 	for _, model := range parsed.Data {
 		if model.ID == "" {
 			continue

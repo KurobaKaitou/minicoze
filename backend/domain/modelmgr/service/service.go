@@ -21,11 +21,11 @@ type ModelService interface {
 	CreateModel(ctx context.Context, modelDO *entity.Model) error
 	UpdateModel(ctx context.Context, modelDO *entity.Model) error
 	UpdateModelStatus(ctx context.Context, modelID int64, status int32) error
+	// sync
 	ListModelsByProvider(ctx context.Context, providerID int64) ([]*entity.Model, error)
 	ListModelWithProvider(ctx context.Context) ([]*entity.ModelWithProvider, error)
 	ListEnabledModels(ctx context.Context) ([]*entity.Model, error)
 	DeleteModel(ctx context.Context, modelID int64) error
 
-	// sync
 	SyncProviderModels(ctx context.Context, providerID int64) (*SyncResult, error)
 }

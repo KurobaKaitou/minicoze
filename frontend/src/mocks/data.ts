@@ -199,7 +199,7 @@ db.models.push(
     capability: {},
     parameters: chatParamMeta,
     source: 1,
-    status: 2,
+    status: 0,
     created_at: now - 2 * DAY,
     updated_at: now - 2 * DAY,
   },
