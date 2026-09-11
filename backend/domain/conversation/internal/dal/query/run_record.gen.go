@@ -42,7 +42,7 @@ func newRunRecord(db *gorm.DB, opts ...gen.DOOption) runRecord {
 	_runRecord.LastError = field.NewString(tableName, "last_error")
 	_runRecord.ChatRequest = field.NewString(tableName, "chat_request")
 	_runRecord.Ext = field.NewString(tableName, "ext")
-	_runRecord.Usage = field.NewString(tableName, "usage")
+	_runRecord.Usage = field.NewField(tableName, "usage")
 	_runRecord.CreatedAt = field.NewInt64(tableName, "created_at")
 	_runRecord.UpdatedAt = field.NewInt64(tableName, "updated_at")
 
@@ -69,7 +69,7 @@ type runRecord struct {
 	LastError      field.String // Error Message
 	ChatRequest    field.String // Original Request Snapshot (jsonb)
 	Ext            field.String // Extension
-	Usage          field.String // Token Usage (jsonb)
+	Usage          field.Field  // Token Usage (jsonb)
 	CreatedAt      field.Int64  // Creation Time (Milliseconds)
 	UpdatedAt      field.Int64  // Update Time (Milliseconds)
 
@@ -102,7 +102,7 @@ func (r *runRecord) updateTableName(table string) *runRecord {
 	r.LastError = field.NewString(table, "last_error")
 	r.ChatRequest = field.NewString(table, "chat_request")
 	r.Ext = field.NewString(table, "ext")
-	r.Usage = field.NewString(table, "usage")
+	r.Usage = field.NewField(table, "usage")
 	r.CreatedAt = field.NewInt64(table, "created_at")
 	r.UpdatedAt = field.NewInt64(table, "updated_at")
 

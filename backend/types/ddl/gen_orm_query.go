@@ -25,7 +25,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
+	conversationEntity "github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
+	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	"github.com/joho/godotenv"
 	"gorm.io/driver/postgres"
 	"gorm.io/gen"
@@ -41,15 +42,17 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 	},
 	"domain/modelmgr/internal/dal/query": {
 		"model_instance": {
-			"capability": &entity.Capability{},
-			"parameters": &[]entity.Parameter{},
+			"capability": &modelEntity.Capability{},
+			"parameters": &[]modelEntity.Parameter{},
 		},
 		"model_provider": {},
 	},
 	"domain/conversation/internal/dal/query": {
 		"conversation": {},
-		"run_record":   {},
-		"message":      {},
+		"run_record": {
+			"usage": &conversationEntity.Usage{},
+		},
+		"message": {},
 	},
 }
 

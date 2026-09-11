@@ -1,0 +1,214 @@
+package service
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
+	"github.com/KurobaKaitou/minicoze/backend/domain/conversation/repository"
+	"github.com/KurobaKaitou/minicoze/backend/infra/idgen"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+)
+
+type Components struct {
+	ConversationRepo repository.ConversationRepository
+	MessageRepo      repository.MessageRepository
+	RunRepo          repository.RunRepository
+	IDGen            idgen.IDGenerator
+}
+
+func NewConversationDomain(ctx context.Context, c *Components) ConversationService {
+	return &serviceImpl{
+		Components: c,
+	}
+}
+
+type serviceImpl struct {
+	*Components
+}
+
+func (s *serviceImpl) getOwnedConversation(ctx context.Context, conversationID, userID int64) (*entity.Conversation, error) {
+	conversationDO, err := s.ConversationRepo.GetByID(ctx, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	if conversationDO.CreatorID != userID {
+		return nil, fmt.Errorf("conversation is not found")
+	}
+	return conversationDO, nil
+}
+
+func (s *serviceImpl) ListConversations(ctx context.Context, creatorID int64) ([]*entity.Conversation, error) {
+	if creatorID <= 0 {
+		return nil, fmt.Errorf("creatorID must greater than zero")
+	}
+	conversations, err := s.ConversationRepo.ListByCreator(ctx, creatorID)
+	if err != nil {
+		return nil, err
+	}
+	return conversations, nil
+}
+
+func (s *serviceImpl) CreateConversation(ctx context.Context, p CreateConversationParams) (*entity.Conversation, error) {
+	if p.ModelID <= 0 {
+		return nil, fmt.Errorf("create conversation: model_id is required")
+	}
+	sectionID, err := s.IDGen.GenID(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("create conversation: %w", err)
+	}
+	name := p.Name
+	if p.Name == "" {
+		name = "新对话"
+	}
+	conversationDO := &entity.Conversation{
+		Name:        name,
+		ConnectorID: entity.ConnectorWeb,
+		ModelID:     p.ModelID,
+		SectionID:   sectionID,
+		CreatorID:   p.CreatorID,
+	}
+	err = s.ConversationRepo.Create(ctx, conversationDO)
+	if err != nil {
+		return nil, err
+	}
+	conversationDO, err = s.ConversationRepo.GetByID(ctx, conversationDO.ID)
+	if err != nil {
+		return nil, err
+	}
+	return conversationDO, nil
+}
+
+func (s *serviceImpl) GetConversation(ctx context.Context, conversationID, userID int64) (*entity.Conversation, error) {
+	if conversationID <= 0 {
+		return nil, fmt.Errorf("conversationID must greater than zero")
+	}
+	return s.getOwnedConversation(ctx, conversationID, userID)
+}
+
+func (s *serviceImpl) DeleteConversation(ctx context.Context, conversationID, userID int64) error {
+	if conversationID <= 0 {
+		return fmt.Errorf("conversationID must greater than zero")
+	}
+	_, err := s.getOwnedConversation(ctx, conversationID, userID)
+	if err != nil {
+		return err
+	}
+	return s.ConversationRepo.Delete(ctx, conversationID)
+}
+
+func (s *serviceImpl) ClearHistory(ctx context.Context, conversationID, userID int64) error {
+	if conversationID <= 0 {
+		return fmt.Errorf("conversationID must greater than zero")
+	}
+	_, err := s.getOwnedConversation(ctx, conversationID, userID)
+	if err != nil {
+		return err
+	}
+	sectionID, err := s.IDGen.GenID(ctx)
+	if err != nil {
+		return fmt.Errorf("generate sectionID: %w", err)
+	}
+	return s.ConversationRepo.UpdateSection(ctx, conversationID, sectionID)
+}
+
+func (s *serviceImpl) CreateMessage(ctx context.Context, messageDO *entity.Message) (*entity.Message, error) {
+	if messageDO.Content == "" {
+		return nil, fmt.Errorf("create message: message content is required")
+	}
+	conversation, err := s.getOwnedConversation(ctx, messageDO.ConversationID, messageDO.UserID)
+	if err != nil {
+		return nil, err
+	}
+	messageDO.SectionID = conversation.SectionID
+	if messageDO.Status == 0 {
+		messageDO.Status = entity.MessageStatusAvailable
+	}
+	if messageDO.ContentType == "" {
+		messageDO.ContentType = "text"
+	}
+	if messageDO.MessageType == "" {
+		messageDO.MessageType = "answer"
+	}
+	err = s.MessageRepo.Create(ctx, messageDO)
+	if err != nil {
+		return nil, err
+	}
+	messageDO, err = s.MessageRepo.GetByID(ctx, messageDO.ID)
+	if err != nil {
+		return nil, err
+	}
+	return messageDO, nil
+}
+
+func (s *serviceImpl) ListMessages(ctx context.Context, conversationID, userID int64, limit int) ([]*entity.Message, error) {
+	if conversationID <= 0 {
+		return nil, fmt.Errorf("conversationID must greater than zero")
+	}
+	conversationDO, err := s.getOwnedConversation(ctx, conversationID, userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.MessageRepo.ListByConversation(ctx, conversationDO.ID, limit)
+}
+
+func (s *serviceImpl) CreateRunRecord(ctx context.Context, runDO *entity.Run) (*entity.Run, error) {
+	conversationDO, err := s.getOwnedConversation(ctx, runDO.ConversationID, runDO.UserID)
+	if err != nil {
+		return nil, err
+	}
+	runDO.SectionID = conversationDO.SectionID
+	if runDO.Source == 0 {
+		runDO.Source = entity.RunSourceWeb
+	}
+	runDO.Status = entity.RunStatusCreated
+	err = s.RunRepo.Create(ctx, runDO)
+	if err != nil {
+		return nil, err
+	}
+	runDO, err = s.RunRepo.GetByID(ctx, runDO.ID)
+	if err != nil {
+		return nil, err
+	}
+	return runDO, nil
+}
+
+func (s *serviceImpl) StepRunRecordInProgress(ctx context.Context, runID int64) error {
+	if runID <= 0 {
+		return fmt.Errorf("runID must greater than zero")
+	}
+	return s.RunRepo.StepToInProgress(ctx, runID)
+}
+
+func (s *serviceImpl) StepRunRecordCompleted(ctx context.Context, runID int64, usage *entity.Usage) error {
+	if runID <= 0 {
+		return fmt.Errorf("runID must greater than zero")
+	}
+	return s.RunRepo.StepToCompleted(ctx, runID, usage)
+}
+
+func (s *serviceImpl) StepRunRecordFailed(ctx context.Context, runID int64, lastErr string) error {
+	if runID <= 0 {
+		return fmt.Errorf("runID must greater than zero")
+	}
+	return s.RunRepo.StepToFailed(ctx, runID, lastErr)
+}
+
+// AssembleHistory 当前 section 的最近 rounds 个 run → run_ids → 消息 → 时间正序
+func (s *serviceImpl) AssembleHistory(ctx context.Context, conversationDO *entity.Conversation, rounds int) ([]*entity.Message, error) {
+	runs, err := s.RunRepo.ListBySection(ctx, conversationDO.ID, conversationDO.SectionID, rounds)
+	if err != nil {
+		return nil, err
+	}
+	if len(runs) == 0 {
+		return nil, nil
+	}
+	runIDs := slices.Transform(runs, func(runDO *entity.Run) int64 {
+		return runDO.ID
+	})
+	messageDOs, err := s.MessageRepo.ListByRunIDs(ctx, conversationDO.ID, runIDs)
+	if err != nil {
+		return nil, err
+	}
+	return messageDOs, nil
+}

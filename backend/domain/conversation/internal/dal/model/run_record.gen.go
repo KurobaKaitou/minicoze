@@ -4,27 +4,29 @@
 
 package model
 
+import "github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
+
 const TableNameRunRecord = "run_record"
 
 // RunRecord mapped from table <run_record>
 type RunRecord struct {
-	ID             int64  `gorm:"column:id;primaryKey;autoIncrement:true;comment:Run ID" json:"id"`                                                                // Run ID
-	ConversationID int64  `gorm:"column:conversation_id;not null;comment:Conversation ID" json:"conversation_id"`                                                  // Conversation ID
-	SectionID      int64  `gorm:"column:section_id;not null;comment:Section ID" json:"section_id"`                                                                 // Section ID
-	AgentID        int64  `gorm:"column:agent_id;not null;comment:Agent ID (Reserved for Stage 4)" json:"agent_id"`                                                // Agent ID (Reserved for Stage 4)
-	ModelID        int64  `gorm:"column:model_id;not null;comment:Model ID Used in This Run" json:"model_id"`                                                      // Model ID Used in This Run
-	UserID         int64  `gorm:"column:user_id;not null;comment:User Who Triggered the Run" json:"user_id"`                                                       // User Who Triggered the Run
-	Source         int16  `gorm:"column:source;not null;comment:Execute Source: 0-api 1-web" json:"source"`                                                        // Execute Source: 0-api 1-web
-	Status         string `gorm:"column:status;not null;default:created;comment:Run Status: created/in_progress/completed/failed/cancelled/expired" json:"status"` // Run Status: created/in_progress/completed/failed/cancelled/expired
-	CreatorID      int64  `gorm:"column:creator_id;not null;comment:Creator User ID" json:"creator_id"`                                                            // Creator User ID
-	FailedAt       int64  `gorm:"column:failed_at;not null;comment:Fail Time (Milliseconds)" json:"failed_at"`                                                     // Fail Time (Milliseconds)
-	CompletedAt    int64  `gorm:"column:completed_at;not null;comment:Finish Time (Milliseconds)" json:"completed_at"`                                             // Finish Time (Milliseconds)
-	LastError      string `gorm:"column:last_error;comment:Error Message" json:"last_error"`                                                                       // Error Message
-	ChatRequest    string `gorm:"column:chat_request;comment:Original Request Snapshot (jsonb)" json:"chat_request"`                                               // Original Request Snapshot (jsonb)
-	Ext            string `gorm:"column:ext;comment:Extension" json:"ext"`                                                                                         // Extension
-	Usage          string `gorm:"column:usage;comment:Token Usage (jsonb)" json:"usage"`                                                                           // Token Usage (jsonb)
-	CreatedAt      int64  `gorm:"column:created_at;not null;autoCreateTime:milli;comment:Creation Time (Milliseconds)" json:"created_at"`                          // Creation Time (Milliseconds)
-	UpdatedAt      int64  `gorm:"column:updated_at;not null;autoUpdateTime:milli;comment:Update Time (Milliseconds)" json:"updated_at"`                            // Update Time (Milliseconds)
+	ID             int64         `gorm:"column:id;primaryKey;autoIncrement:true;comment:Run ID" json:"id"`                                                                // Run ID
+	ConversationID int64         `gorm:"column:conversation_id;not null;comment:Conversation ID" json:"conversation_id"`                                                  // Conversation ID
+	SectionID      int64         `gorm:"column:section_id;not null;comment:Section ID" json:"section_id"`                                                                 // Section ID
+	AgentID        int64         `gorm:"column:agent_id;not null;comment:Agent ID (Reserved for Stage 4)" json:"agent_id"`                                                // Agent ID (Reserved for Stage 4)
+	ModelID        int64         `gorm:"column:model_id;not null;comment:Model ID Used in This Run" json:"model_id"`                                                      // Model ID Used in This Run
+	UserID         int64         `gorm:"column:user_id;not null;comment:User Who Triggered the Run" json:"user_id"`                                                       // User Who Triggered the Run
+	Source         int16         `gorm:"column:source;not null;comment:Execute Source: 0-api 1-web" json:"source"`                                                        // Execute Source: 0-api 1-web
+	Status         string        `gorm:"column:status;not null;default:created;comment:Run Status: created/in_progress/completed/failed/cancelled/expired" json:"status"` // Run Status: created/in_progress/completed/failed/cancelled/expired
+	CreatorID      int64         `gorm:"column:creator_id;not null;comment:Creator User ID" json:"creator_id"`                                                            // Creator User ID
+	FailedAt       int64         `gorm:"column:failed_at;not null;comment:Fail Time (Milliseconds)" json:"failed_at"`                                                     // Fail Time (Milliseconds)
+	CompletedAt    int64         `gorm:"column:completed_at;not null;comment:Finish Time (Milliseconds)" json:"completed_at"`                                             // Finish Time (Milliseconds)
+	LastError      string        `gorm:"column:last_error;comment:Error Message" json:"last_error"`                                                                       // Error Message
+	ChatRequest    string        `gorm:"column:chat_request;comment:Original Request Snapshot (jsonb)" json:"chat_request"`                                               // Original Request Snapshot (jsonb)
+	Ext            string        `gorm:"column:ext;comment:Extension" json:"ext"`                                                                                         // Extension
+	Usage          *entity.Usage `gorm:"column:usage;comment:Token Usage (jsonb);serializer:json" json:"usage"`                                                           // Token Usage (jsonb)
+	CreatedAt      int64         `gorm:"column:created_at;not null;autoCreateTime:milli;comment:Creation Time (Milliseconds)" json:"created_at"`                          // Creation Time (Milliseconds)
+	UpdatedAt      int64         `gorm:"column:updated_at;not null;autoUpdateTime:milli;comment:Update Time (Milliseconds)" json:"updated_at"`                            // Update Time (Milliseconds)
 }
 
 // TableName RunRecord's table name
