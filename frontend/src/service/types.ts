@@ -453,8 +453,9 @@ export interface BotTemplate {
 
 export interface Conversation {
   conversation_id: string;
-  bot_id: number;
-  title: string;
+  /** 阶段三绑定裸模型；阶段四引入 bot 后增加 agent_id */
+  model_id: string;
+  name: string;
   created_at: number;
   updated_at: number;
 }

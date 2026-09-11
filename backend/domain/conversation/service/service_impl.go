@@ -38,11 +38,11 @@ func (s *serviceImpl) getOwnedConversation(ctx context.Context, conversationID, 
 	return conversationDO, nil
 }
 
-func (s *serviceImpl) ListConversations(ctx context.Context, creatorID int64) ([]*entity.Conversation, error) {
+func (s *serviceImpl) ListConversations(ctx context.Context, modelID, creatorID int64) ([]*entity.Conversation, error) {
 	if creatorID <= 0 {
 		return nil, fmt.Errorf("creatorID must greater than zero")
 	}
-	conversations, err := s.ConversationRepo.ListByCreator(ctx, creatorID)
+	conversations, err := s.ConversationRepo.ListByCreator(ctx, modelID, creatorID)
 	if err != nil {
 		return nil, err
 	}
@@ -112,13 +112,19 @@ func (s *serviceImpl) ClearHistory(ctx context.Context, conversationID, userID i
 	return s.ConversationRepo.UpdateSection(ctx, conversationID, sectionID)
 }
 
-func (s *serviceImpl) CreateMessage(ctx context.Context, messageDO *entity.Message) (*entity.Message, error) {
-	if messageDO.Content == "" {
+func (s *serviceImpl) CreateMessage(ctx context.Context, params CreateMessageParams) (*entity.Message, error) {
+	if params.Content == "" {
 		return nil, fmt.Errorf("create message: message content is required")
 	}
-	conversation, err := s.getOwnedConversation(ctx, messageDO.ConversationID, messageDO.UserID)
+	conversation, err := s.getOwnedConversation(ctx, params.ConversationID, params.UserID)
 	if err != nil {
 		return nil, err
+	}
+	messageDO := &entity.Message{
+		ConversationID: conversation.ID,
+		Content:        params.Content,
+		Role:           params.Role,
+		UserID:         params.UserID,
 	}
 	messageDO.SectionID = conversation.SectionID
 	if messageDO.Status == 0 {

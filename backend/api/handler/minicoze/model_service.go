@@ -5,7 +5,7 @@ package minicoze
 import (
 	"context"
 
-	model "github.com/KurobaKaitou/minicoze/backend/api/model/model"
+	"github.com/KurobaKaitou/minicoze/backend/api/model/model"
 	"github.com/KurobaKaitou/minicoze/backend/application/modelmgr"
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/protocol/consts"

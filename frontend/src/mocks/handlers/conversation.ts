@@ -6,6 +6,7 @@ import type { Conversation, ConversationMessage } from '@/service/types';
  * conversation 域 mock：会话与消息的内存持久化。
  * 流式对话本身走 /api/chat/stream（Vite 中间件），页面在流结束后
  * 调 appendMessage 把用户消息与助手最终稿存进来，刷新/切换会话可回放。
+ * 注意：该域已对接真实后端时本文件会从 handlers 中摘除，保留以支持纯 mock 模式。
  */
 
 let convSeq = 1;
@@ -14,28 +15,28 @@ let msgSeq = 1;
 export const conversations: Conversation[] = [];
 export const conversationMessages: ConversationMessage[] = [];
 
-function sortConvs(botId: number) {
+function sortConvs(modelId: string) {
   return conversations
-    .filter((c) => c.bot_id === botId)
+    .filter((c) => c.model_id === modelId)
     .sort((a, b) => b.updated_at - a.updated_at);
 }
 
 export const conversationHandlers = [
   http.get('/api/conversation/list', ({ request }) => {
-    const botId = Number(new URL(request.url).searchParams.get('bot_id') ?? 0);
-    return ok(sortConvs(botId));
+    const modelId = new URL(request.url).searchParams.get('model_id') ?? '';
+    return ok(sortConvs(modelId));
   }),
 
   http.post('/api/conversation/create', async ({ request }) => {
     const body = (await request.json()) as {
-      bot_id?: number;
-      title?: string;
+      model_id?: string;
+      name?: string;
     };
     const now = Date.now();
     const conv: Conversation = {
       conversation_id: `conv_${now.toString(36)}_${convSeq++}`,
-      bot_id: Number(body.bot_id ?? 0),
-      title: (body.title ?? '').trim() || '新对话',
+      model_id: body.model_id ?? '',
+      name: (body.name ?? '').trim() || '新对话',
       created_at: now,
       updated_at: now,
     };

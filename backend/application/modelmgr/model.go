@@ -164,7 +164,6 @@ func (s *ApplicationService) ListModels(ctx context.Context, req *model.ListMode
 }
 
 func (s *ApplicationService) CreateModel(ctx context.Context, req *model.CreateModelRequest) (resp *model.CreateModelResponse, err error) {
-	capability := req.GetCapability()
 	modelDO := &entity.Model{
 		ProviderID:      req.GetProviderID(),
 		Name:            req.GetName(),
@@ -172,12 +171,15 @@ func (s *ApplicationService) CreateModel(ctx context.Context, req *model.CreateM
 		Type:            entity.ModelType(req.GetType()),
 		ContextWindow:   req.GetContextWindow(),
 		MaxOutputTokens: req.GetMaxOutputTokens(),
-		Capability: entity.Capability{
+	}
+	capability := req.GetCapability()
+	if capability != nil {
+		modelDO.Capability = entity.Capability{
 			FunctionCall:       ptr.From(capability.FunctionCall),
 			JSONOutput:         ptr.From(capability.JSONOutput),
 			MultiModal:         ptr.From(capability.MultiModal),
 			ImageUnderstanding: ptr.From(capability.ImageUnderstanding),
-		},
+		}
 	}
 	err = s.DomainSVC.CreateModel(ctx, modelDO)
 	if err != nil {
@@ -191,24 +193,27 @@ func (s *ApplicationService) CreateModel(ctx context.Context, req *model.CreateM
 }
 
 func (s *ApplicationService) UpdateModel(ctx context.Context, req *model.UpdateModelRequest) (resp *model.UpdateModelResponse, err error) {
-	capability := req.GetCapability()
-	err = s.DomainSVC.UpdateModel(ctx, &entity.Model{
+	modelDO := &entity.Model{
 		ID:              req.GetModelID(),
 		DisplayName:     req.GetDisplayName(),
 		Type:            entity.ModelType(req.GetType()),
 		ContextWindow:   req.GetContextWindow(),
 		MaxOutputTokens: req.GetMaxOutputTokens(),
-		Capability: entity.Capability{
+	}
+	capability := req.GetCapability()
+	if capability != nil {
+		modelDO.Capability = entity.Capability{
 			FunctionCall:       ptr.From(capability.FunctionCall),
 			JSONOutput:         ptr.From(capability.JSONOutput),
 			MultiModal:         ptr.From(capability.MultiModal),
 			ImageUnderstanding: ptr.From(capability.ImageUnderstanding),
-		},
-	})
+		}
+	}
+	err = s.DomainSVC.UpdateModel(ctx, modelDO)
 	if err != nil {
 		return nil, err
 	}
-	modelDO, err := s.DomainSVC.GetModel(ctx, req.GetModelID())
+	modelDO, err = s.DomainSVC.GetModel(ctx, req.GetModelID())
 	if err != nil {
 		return nil, err
 	}

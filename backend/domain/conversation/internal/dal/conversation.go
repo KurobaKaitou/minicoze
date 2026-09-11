@@ -44,8 +44,8 @@ func (c *ConversationDAO) GetByID(ctx context.Context, conversationID int64) (*e
 	return conversationPo2Do(conversationPO), nil
 }
 
-func (c *ConversationDAO) ListByCreator(ctx context.Context, creatorID int64) ([]*entity.Conversation, error) {
-	conversationPOs, err := c.query.Conversation.WithContext(ctx).Where(c.query.Conversation.CreatorID.Eq(creatorID)).Find()
+func (c *ConversationDAO) ListByCreator(ctx context.Context, modelID, creatorID int64) ([]*entity.Conversation, error) {
+	conversationPOs, err := c.query.Conversation.WithContext(ctx).Where(c.query.Conversation.CreatorID.Eq(creatorID), c.query.Conversation.ModelID.Eq(modelID)).Find()
 	if err != nil {
 		return nil, fmt.Errorf("get conversations: %w", err)
 	}

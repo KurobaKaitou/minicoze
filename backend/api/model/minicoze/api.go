@@ -3,6 +3,7 @@
 package minicoze
 
 import (
+	"github.com/KurobaKaitou/minicoze/backend/api/model/conversation"
 	"github.com/KurobaKaitou/minicoze/backend/api/model/model"
 	"github.com/KurobaKaitou/minicoze/backend/api/model/passport"
 	"github.com/apache/thrift/lib/go/thrift"
@@ -60,6 +61,32 @@ func NewModelServiceClient(c thrift.TClient) *ModelServiceClient {
 	}
 }
 
+type ConversationService interface {
+	conversation.ConversationService
+}
+
+type ConversationServiceClient struct {
+	*conversation.ConversationServiceClient
+}
+
+func NewConversationServiceClientFactory(t thrift.TTransport, f thrift.TProtocolFactory) *ConversationServiceClient {
+	return &ConversationServiceClient{
+		ConversationServiceClient: conversation.NewConversationServiceClientFactory(t, f),
+	}
+}
+
+func NewConversationServiceClientProtocol(t thrift.TTransport, iprot thrift.TProtocol, oprot thrift.TProtocol) *ConversationServiceClient {
+	return &ConversationServiceClient{
+		ConversationServiceClient: conversation.NewConversationServiceClientProtocol(t, iprot, oprot),
+	}
+}
+
+func NewConversationServiceClient(c thrift.TClient) *ConversationServiceClient {
+	return &ConversationServiceClient{
+		ConversationServiceClient: conversation.NewConversationServiceClient(c),
+	}
+}
+
 type PassportServiceProcessor struct {
 	*passport.PassportServiceProcessor
 }
@@ -75,5 +102,14 @@ type ModelServiceProcessor struct {
 
 func NewModelServiceProcessor(handler ModelService) *ModelServiceProcessor {
 	self := &ModelServiceProcessor{model.NewModelServiceProcessor(handler)}
+	return self
+}
+
+type ConversationServiceProcessor struct {
+	*conversation.ConversationServiceProcessor
+}
+
+func NewConversationServiceProcessor(handler ConversationService) *ConversationServiceProcessor {
+	self := &ConversationServiceProcessor{conversation.NewConversationServiceProcessor(handler)}
 	return self
 }

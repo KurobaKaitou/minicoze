@@ -11,17 +11,23 @@ type CreateConversationParams struct {
 	ModelID   int64
 	Name      string // 可空，默认「新对话」；前端通常取首条消息前 20 字
 }
+type CreateMessageParams struct {
+	ConversationID int64
+	Role           entity.MessageRole
+	Content        string
+	UserID         int64
+}
 type ConversationService interface {
 	// conversation
-	CreateConversation(ctx context.Context, conversationDO CreateConversationParams) (*entity.Conversation, error)
+	CreateConversation(ctx context.Context, params CreateConversationParams) (*entity.Conversation, error)
 	GetConversation(ctx context.Context, conversationID, userID int64) (*entity.Conversation, error)
-	ListConversations(ctx context.Context, creatorID int64) ([]*entity.Conversation, error)
+	ListConversations(ctx context.Context, modelID, creatorID int64) ([]*entity.Conversation, error)
 	DeleteConversation(ctx context.Context, conversationID, userID int64) error
 	// ClearHistory 清空历史 = 用 IDGen 滚出新 section（O(1)，不删消息）
 	ClearHistory(ctx context.Context, conversationID, userID int64) error
 
 	// message
-	CreateMessage(ctx context.Context, messageDO *entity.Message) (*entity.Message, error)
+	CreateMessage(ctx context.Context, params CreateMessageParams) (*entity.Message, error)
 	ListMessages(ctx context.Context, conversationID, userID int64, limit int) ([]*entity.Message, error)
 	AssembleHistory(ctx context.Context, conversationDO *entity.Conversation, rounds int) ([]*entity.Message, error)
 

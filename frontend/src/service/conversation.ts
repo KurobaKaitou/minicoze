@@ -1,11 +1,14 @@
 import { get, post } from './http';
 import type { Conversation, ConversationMessage } from './types';
 
-/** 对话域（阶段三）：会话与消息持久化，流式对话仍走 /api/chat/stream */
+/**
+ * 对话域（阶段三）：会话与消息持久化，流式对话仍走 /api/chat/stream。
+ * ID 契约：后端 i64 在 JSON 边界统一字符串化，model_id / conversation_id 均为 string。
+ */
 export const conversationApi = {
-  list: (botId: number) =>
-    get<Conversation[]>(`/conversation/list?bot_id=${botId}`),
-  create: (payload: { bot_id: number; title?: string }) =>
+  list: (modelId: string) =>
+    get<Conversation[]>(`/conversation/list?model_id=${modelId}`),
+  create: (payload: { model_id: string; name?: string }) =>
     post<Conversation>('/conversation/create', payload),
   remove: (conversationId: string) =>
     post<null>('/conversation/delete', { conversation_id: conversationId }),

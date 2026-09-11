@@ -7,13 +7,13 @@ import {
   DeleteOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
-import { Bubble, Prompts, Sender, Think, Welcome } from '@ant-design/x';
-import { botApi } from '@/service/bot';
+import { Bubble, Sender, Think, Welcome } from '@ant-design/x';
+import { modelApi } from '@/service/model';
 import { conversationApi } from '@/service/conversation';
 import { SSE_EVENTS, streamChat, appendDelta } from '@/service/chat';
 import { genId, formatTime } from '@/utils/format';
 import { MarkdownMessage } from '@/pages/bot/ide/components/MarkdownMessage';
-import type { Bot, ChatMessage, Conversation } from '@/service/types';
+import type { ChatMessage, Conversation, ModelInfo } from '@/service/types';
 import './chat.css';
 
 interface VerboseStep {
@@ -23,15 +23,20 @@ interface VerboseStep {
   status: 'running' | 'succeeded';
 }
 
-/** 独立对话页：选智能体 → 多会话管理 → 流式对话（历史可回放） */
+/** 独立对话页：选模型 → 多会话管理 → 流式对话（历史可回放） */
 export function ChatPage() {
   const { message } = App.useApp();
-  const { data: bots = [] } = useQuery({
-    queryKey: ['bots', 1],
-    queryFn: () => botApi.list(1),
+  const { data: allModels = [] } = useQuery({
+    queryKey: ['models'],
+    queryFn: () => modelApi.list(),
   });
+  // 会话只对启用状态的模型开放
+  const models = useMemo(
+    () => allModels.filter((m) => m.status === 1),
+    [allModels],
+  );
 
-  const [bot, setBot] = useState<Bot | null>(null);
+  const [model, setModel] = useState<ModelInfo | null>(null);
   const [convs, setConvs] = useState<Conversation[]>([]);
   const [conv, setConv] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -42,19 +47,19 @@ export function ChatPage() {
   /** 程序内创建会话后跳过一次历史拉取(避免覆盖刚发的消息) */
   const skipHistoryRef = useRef(false);
 
-  // 默认选中第一个智能体(渲染期重置模式)
-  const [syncedBotsKey, setSyncedBotsKey] = useState('');
-  if (!bot && bots.length > 0 && syncedBotsKey === '') {
-    setSyncedBotsKey('init');
-    setBot(bots[0]);
+  // 默认选中第一个模型(渲染期重置模式)
+  const [syncedModelsKey, setSyncedModelsKey] = useState('');
+  if (!model && models.length > 0 && syncedModelsKey === '') {
+    setSyncedModelsKey('init');
+    setModel(models[0]);
   }
 
-  // bot 变化 → 拉会话列表(setState 在异步回调中)
+  // 模型变化 → 拉会话列表(setState 在异步回调中)
   useEffect(() => {
-    if (!bot) return;
+    if (!model) return;
     let cancelled = false;
     conversationApi
-      .list(bot.bot_id)
+      .list(model.model_id)
       .then((list) => {
         if (!cancelled) setConvs(list);
       })
@@ -64,7 +69,7 @@ export function ChatPage() {
     return () => {
       cancelled = true;
     };
-  }, [bot]);
+  }, [model]);
 
   // 切会话 → 拉历史消息(setState 在异步回调中)
   useEffect(() => {
@@ -111,9 +116,9 @@ export function ChatPage() {
   }, [messages, verboseSteps]);
 
   const createConv = async (): Promise<Conversation | null> => {
-    if (!bot) return null;
+    if (!model) return null;
     try {
-      const c = await conversationApi.create({ bot_id: bot.bot_id });
+      const c = await conversationApi.create({ model_id: model.model_id });
       setConvs((prev) => [c, ...prev]);
       skipHistoryRef.current = true;
       setConv(c);
@@ -138,7 +143,7 @@ export function ChatPage() {
 
   const send = async (text: string) => {
     const content = text.trim();
-    if (!content || streaming || !bot) return;
+    if (!content || streaming || !model) return;
     setInput('');
 
     // 无会话则先建
@@ -180,7 +185,8 @@ export function ChatPage() {
 
     try {
       await streamChat(
-        { bot_id: bot.bot_id, chat_id: target.conversation_id, content },
+        // SSE 仍是 mock 链路：bot_id 占位,待 chat stream 对接真实后端后改为 model_id
+        { bot_id: 0, chat_id: target.conversation_id, content },
         (event, data) => {
           const d = data as {
             content?: string;
@@ -242,12 +248,12 @@ export function ChatPage() {
             : m,
         ),
       );
-      // 首条消息后用内容更新会话标题
-      if (target.title === '新对话') {
-        const title = content.slice(0, 20);
+      // 首条消息后用内容更新会话名称
+      if (target.name === '新对话') {
+        const name = content.slice(0, 20);
         setConvs((prev) =>
           prev.map((c) =>
-            c.conversation_id === target!.conversation_id ? { ...c, title } : c,
+            c.conversation_id === target!.conversation_id ? { ...c, name } : c,
           ),
         );
       }
@@ -324,18 +330,18 @@ export function ChatPage() {
       <aside className="chat-sider">
         <div className="chat-sider-section">
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            智能体
+            模型
           </Typography.Text>
           <Select
             style={{ width: '100%', marginTop: 6 }}
-            value={bot?.bot_id}
+            value={model?.model_id}
             onChange={(v) => {
-              setBot(bots.find((b) => b.bot_id === v) ?? null);
+              setModel(models.find((m) => m.model_id === v) ?? null);
               setConv(null);
             }}
-            options={bots.map((b) => ({
-              value: b.bot_id,
-              label: `${b.emoji} ${b.name}`,
+            options={models.map((m) => ({
+              value: m.model_id,
+              label: m.display_name,
             }))}
           />
         </div>
@@ -369,7 +375,7 @@ export function ChatPage() {
                 onClick={() => setConv(c)}
               >
                 <div className="chat-conv-item-main">
-                  <div className="chat-conv-item-title">{c.title}</div>
+                  <div className="chat-conv-item-title">{c.name}</div>
                   <div className="chat-conv-item-time">
                     {formatTime(c.updated_at)}
                   </div>
@@ -403,7 +409,7 @@ export function ChatPage() {
         <div className="chat-main-header">
           <span>对话</span>
           <span className="chat-main-header-name">
-            {bot ? `${bot.emoji} ${bot.name}` : '未选择智能体'}
+            {model ? model.display_name : '未选择模型'}
           </span>
           <Tooltip title={streaming ? '回复中，请稍候' : '删除当前会话'}>
             <Button
@@ -432,36 +438,14 @@ export function ChatPage() {
                       borderRadius: 12,
                     }}
                   >
-                    {bot?.emoji ?? '🤖'}
+                    🤖
                   </span>
                 }
                 title={
-                  bot ? `你好，我是 ${bot.name}` : '选择一个智能体开始对话'
+                  model ? `你好，开始与 ${model.display_name} 对话` : '选择一个模型开始对话'
                 }
-                description={
-                  bot?.config.opening_statement.trim() ? (
-                    <MarkdownMessage content={bot.config.opening_statement} />
-                  ) : (
-                    '在左侧选择智能体后，输入消息即可开始。'
-                  )
-                }
+                description="在左侧选择模型后，输入消息即可开始。"
               />
-              {bot &&
-                bot.config.suggested_questions.filter((q) => q.trim()).length >
-                  0 && (
-                  <Prompts
-                    wrap
-                    className="chat-welcome-prompts"
-                    items={bot.config.suggested_questions
-                      .filter((q) => q.trim())
-                      .map((q, i) => ({
-                        key: String(i),
-                        icon: '💬',
-                        label: q,
-                      }))}
-                    onItemClick={(info) => send(info.data.label as string)}
-                  />
-                )}
             </div>
           ) : (
             <Bubble.List
@@ -471,11 +455,7 @@ export function ChatPage() {
               role={{
                 assistant: {
                   placement: 'start',
-                  avatar: (
-                    <span className="mc-avatar-emoji">
-                      {bot?.emoji ?? '🤖'}
-                    </span>
-                  ),
+                  avatar: <span className="mc-avatar-emoji">🤖</span>,
                 },
                 user: {
                   placement: 'end',
@@ -484,7 +464,7 @@ export function ChatPage() {
               }}
             />
           )}
-          {!conv && bot && (
+          {!conv && model && (
             <Typography.Text
               type="secondary"
               style={{ textAlign: 'center', fontSize: 12, padding: 8 }}
@@ -501,13 +481,13 @@ export function ChatPage() {
             onSubmit={(msg) => send(msg)}
             loading={streaming}
             placeholder={
-              !bot
-                ? '请先选择智能体'
+              !model
+                ? '请先选择模型'
                 : streaming
                   ? '回复中…'
-                  : `输入消息与 ${bot.name} 对话`
+                  : `输入消息与 ${model.display_name} 对话`
             }
-            disabled={!bot}
+            disabled={!model}
             submitType="enter"
             autoSize={{ minRows: 1, maxRows: 4 }}
             footer={

@@ -15,6 +15,7 @@ func NewConversationRepo(db *gorm.DB) ConversationRepository {
 func NewMessageRepo(db *gorm.DB) MessageRepository {
 	return dal.NewMessageDAO(db)
 }
+
 func NewRunRepo(db *gorm.DB) RunRepository {
 	return dal.NewRunDAO(db)
 }
@@ -22,7 +23,7 @@ func NewRunRepo(db *gorm.DB) RunRepository {
 type ConversationRepository interface {
 	Create(ctx context.Context, conversationDO *entity.Conversation) error
 	GetByID(ctx context.Context, conversationID int64) (*entity.Conversation, error)
-	ListByCreator(ctx context.Context, creatorID int64) ([]*entity.Conversation, error)
+	ListByCreator(ctx context.Context, modelID, creatorID int64) ([]*entity.Conversation, error)
 	Delete(ctx context.Context, conversationID int64) error
 	UpdateSection(ctx context.Context, conversationID, newSectionID int64) error
 }
