@@ -149,6 +149,26 @@ func GetAccountInfo(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// GetSpaceList .
+// @router /api/space/list [GET]
+func GetSpaceList(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req passport.GetSpaceListRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := user.ApplicationSVC.GetSpaceList(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
 // UpdateProfile 更新当前用户的资料
 // @Summary 更新个人资料
 // @Description 按字段更新昵称、唯一用户名、简介、语言,未传的字段不更新(unique_name 需 4-20 字符且唯一)

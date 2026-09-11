@@ -16,6 +16,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/user/service"
 	"github.com/KurobaKaitou/minicoze/backend/infra/cache"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/ptr"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 )
@@ -221,6 +222,27 @@ func (u *ApplicationService) ConfirmPasswordReset(ctx context.Context, req *pass
 	}
 	return &passport.RequestPasswordResetResponse{
 		Code: 0,
+	}, nil
+}
+
+func (u *ApplicationService) GetSpaceList(ctx context.Context, req *passport.GetSpaceListRequest) (resp *passport.GetSpaceListResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	spaces, err := u.DomainSVC.GetUserSpaceList(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	spaceInfos := slices.Transform(spaces, func(spaceDO *entity.Space) *passport.SpaceInfo {
+		return &passport.SpaceInfo{
+			SpaceID:     spaceDO.ID,
+			Name:        spaceDO.Name,
+			Description: spaceDO.Description,
+			SpaceType:   spaceDO.SpaceType.String(),
+			OwnerUserID: spaceDO.OwnerID,
+		}
+	})
+	return &passport.GetSpaceListResponse{
+		Code: 0,
+		Data: spaceInfos,
 	}, nil
 }
 

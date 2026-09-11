@@ -125,6 +125,26 @@ struct ConfirmPasswordResetResponse {
     3: required EmptyData data
 }
 
+struct SpaceInfo {
+    1: required i64 space_id (api.js_conv = "1"),
+    2: required string name,
+    3: required string description,
+    4: required string space_type,   // personal / team
+    5: required i64 owner_user_id (api.js_conv = "1"),
+}
+
+struct GetSpaceListRequest {
+    1: optional string search_word                      // Search term
+    5: optional i32 page                                // paging information
+    6: optional i32 size                                // Paging size -- if page and size are not passed on, it is considered not paging
+}
+
+struct GetSpaceListResponse {
+    1: required i32 code,
+    2: required string msg,
+    3: required list<SpaceInfo> data,
+}
+
 service PassportService {
     RegisterResponse Register(1: RegisterRequest request) (api.post = "/api/auth/register")
 
@@ -133,6 +153,8 @@ service PassportService {
     LogoutResponse Logout(1: LogoutRequest request) (api.post = "/api/auth/logout")
 
     GetAccountInfoResponse GetAccountInfo(1: GetAccountInfoRequest request) (api.get = "/api/account/info")
+
+    GetSpaceListResponse GetSpaceList(1: GetSpaceListRequest request) (api.get = "/api/space/list")
 
     UpdateProfileResponse UpdateProfile(1: UpdateProfileRequest request) (api.put = "/api/account/info")
 

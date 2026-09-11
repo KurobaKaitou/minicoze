@@ -38,5 +38,9 @@ func Register(r *server.Hertz) {
 				_password_reset.POST("/request", append(_requestpasswordresetMw(), passport.RequestPasswordReset)...)
 			}
 		}
+		{
+			_space := _api.Group("/space", _spaceMw()...)
+			_space.GET("/list", append(_getspacelistMw(), passport.GetSpaceList)...)
+		}
 	}
 }

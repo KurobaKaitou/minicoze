@@ -80,3 +80,13 @@ func _requestpasswordresetMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _spaceMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _getspacelistMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
