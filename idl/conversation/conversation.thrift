@@ -91,6 +91,15 @@ struct AppendMessageResponse {
     3: required MessageInfo data
 }
 
+struct ClearHistoryRequest {
+    1: required i64 conversation_id (agw.js_conv = "str", api.js_conv = "true")
+}
+struct ClearHistoryResponse {
+    1: required i32 code
+    2: required string msg
+    3: required EmptyData data
+}
+
 service ConversationService {
     ListConversationsResponse ListConversations(1: ListConversationsRequest request) (api.get = "/api/conversation/list")
 
@@ -101,4 +110,6 @@ service ConversationService {
     ListMessagesResponse ListMessages(1: ListMessagesRequest request) (api.get = "/api/conversation/messages")
 
     AppendMessageResponse AppendMessage(1: AppendMessageRequest request) (api.post = "/api/conversation/message/append")
+
+    ClearHistoryResponse ClearHistory(1: ClearHistoryRequest request) (api.post = "/api/conversation/clear_history")
 }

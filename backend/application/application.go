@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/KurobaKaitou/minicoze/backend/application/base/appinfra"
+	"github.com/KurobaKaitou/minicoze/backend/application/chat"
 	"github.com/KurobaKaitou/minicoze/backend/application/conversation"
 	"github.com/KurobaKaitou/minicoze/backend/application/modelmgr"
 	"github.com/KurobaKaitou/minicoze/backend/application/user"
@@ -14,8 +15,9 @@ import (
 type basicServices struct {
 	infra           *appinfra.AppDependencies
 	userSVC         *user.ApplicationService
-	ModelSVC        *modelmgr.ApplicationService
-	ConversationSVC *conversation.ApplicationService
+	modelSVC        *modelmgr.ApplicationService
+	conversationSVC *conversation.ApplicationService
+	chatSVC         *chat.ApplicationService
 }
 
 func Init(ctx context.Context) (err error) {
@@ -32,13 +34,19 @@ func Init(ctx context.Context) (err error) {
 }
 
 func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*basicServices, error) {
+	// user domain
 	userSVC := user.InitService(ctx, infra.DB, infra.IDGenSVC, infra.CacheCli)
-	modelSVC := modelmgr.InitService(ctx, infra.DB, infra.Enc)
-	conversationSVC := conversation.InitService(ctx, infra.DB, infra.IDGenSVC)
+	// model domain
+	modelSVC, modelDomain := modelmgr.InitService(ctx, infra.DB, infra.Enc)
+	// conversation
+	conversationSVC, conversationDomain := conversation.InitService(ctx, infra.DB, infra.IDGenSVC)
+	// chat
+	chatSVC := chat.InitService(ctx, conversationDomain, modelDomain)
 	return &basicServices{
 		infra:           infra,
 		userSVC:         userSVC,
-		ModelSVC:        modelSVC,
-		ConversationSVC: conversationSVC,
+		modelSVC:        modelSVC,
+		conversationSVC: conversationSVC,
+		chatSVC:         chatSVC,
 	}, nil
 }

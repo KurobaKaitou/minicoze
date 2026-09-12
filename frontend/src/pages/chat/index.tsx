@@ -9,8 +9,8 @@ import {
 } from '@ant-design/icons';
 import { Bubble, Sender, Think, Welcome } from '@ant-design/x';
 import { modelApi } from '@/service/model';
-import { conversationApi } from '@/service/conversation';
-import { SSE_EVENTS, streamChat, appendDelta } from '@/service/chat';
+import { conversationApi, streamConversationChat } from '@/service/conversation';
+import { SSE_EVENTS, appendDelta } from '@/service/chat';
 import { genId, formatTime } from '@/utils/format';
 import { MarkdownMessage } from '@/pages/bot/ide/components/MarkdownMessage';
 import type { ChatMessage, Conversation, ModelInfo } from '@/service/types';
@@ -96,6 +96,7 @@ export function ChatPage() {
             role: m.role,
             type: 'answer' as const,
             content: m.content,
+            reasoning: m.reasoning_content || undefined,
             status: 'completed' as const,
           })),
         );
@@ -174,28 +175,37 @@ export function ChatPage() {
     setVerboseSteps([]);
     setStreaming(true);
 
-    // 持久化用户消息
-    void conversationApi
-      .appendMessage({
-        conversation_id: target.conversation_id,
-        role: 'user',
-        content,
-      })
-      .catch(() => undefined);
-
     try {
-      await streamChat(
-        // SSE 仍是 mock 链路：bot_id 占位,待 chat stream 对接真实后端后改为 model_id
-        { bot_id: 0, chat_id: target.conversation_id, content },
+      await streamConversationChat(
+        // 真实后端契约：会话已绑定模型，编排层负责消息落库
+        { conversation_id: target.conversation_id, content },
         (event, data) => {
           const d = data as {
             content?: string;
+            reasoning?: string;
             node_id?: string;
             title?: string;
             workflow?: string;
           };
           if (event === SSE_EVENTS.MESSAGE_DELTA && d.content) {
             setMessages((prev) => appendDelta(prev, asstId, d.content ?? ''));
+          } else if (event === SSE_EVENTS.REASONING_DELTA && d.content) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === asstId
+                  ? { ...m, reasoning: (m.reasoning ?? '') + (d.content ?? '') }
+                  : m,
+              ),
+            );
+          } else if (
+            event === SSE_EVENTS.REASONING_COMPLETED &&
+            d.reasoning != null
+          ) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === asstId ? { ...m, reasoning: d.reasoning } : m,
+              ),
+            );
           } else if (event === 'workflow.node.started') {
             setVerboseSteps((prev) => [
               ...prev.filter((s) => s.nodeId !== d.node_id),
@@ -224,14 +234,6 @@ export function ChatPage() {
                   : m,
               ),
             );
-            // 持久化助手最终稿
-            void conversationApi
-              .appendMessage({
-                conversation_id: target!.conversation_id,
-                role: 'assistant',
-                content: d.content ?? '',
-              })
-              .catch(() => undefined);
           } else if (event === SSE_EVENTS.CHAT_FAILED) {
             setMessages((prev) =>
               prev.map((m) =>
@@ -308,6 +310,11 @@ export function ChatPage() {
                 </div>
               </Think>
             )}
+            {m.reasoning ? (
+              <Think title="思考过程" defaultExpanded={false}>
+                <MarkdownMessage content={m.reasoning} />
+              </Think>
+            ) : null}
             {m.content ? (
               <MarkdownMessage content={m.content} />
             ) : streamingNow ? (

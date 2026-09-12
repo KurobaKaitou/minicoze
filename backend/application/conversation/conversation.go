@@ -87,6 +87,17 @@ func (s *ApplicationService) AppendMessage(ctx context.Context, req *conversatio
 	}, nil
 }
 
+func (s *ApplicationService) ClearHistory(ctx context.Context, req *conversation.ClearHistoryRequest) (resp *conversation.ClearHistoryResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	err = s.DomainSVC.ClearHistory(ctx, req.GetConversationID(), uid)
+	if err != nil {
+		return nil, err
+	}
+	return &conversation.ClearHistoryResponse{
+		Code: 0,
+	}, nil
+}
+
 func conversationDo2To(conversationDO *entity.Conversation) *conversation.ConversationInfo {
 	return &conversation.ConversationInfo{
 		ConversationID: conversationDO.ID,

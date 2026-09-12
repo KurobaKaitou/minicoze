@@ -1,4 +1,5 @@
 import { get, post } from './http';
+import { streamSSE } from './sse';
 import type { Conversation, ConversationMessage } from './types';
 
 /**
@@ -23,3 +24,14 @@ export const conversationApi = {
     content: string;
   }) => post<ConversationMessage>('/conversation/message/append', payload),
 };
+
+/**
+ * 流式对话（真实后端契约）：POST /api/chat/stream，事件序见 service/chat.ts 的 SSE_EVENTS。
+ * mock 模式下由 Vite 中间件按 conversation_id 分支提供假回复，两端契约一致。
+ */
+export function streamConversationChat(
+  params: { conversation_id: string; content: string },
+  onEvent: (event: string, data: unknown) => void,
+): Promise<void> {
+  return streamSSE('/api/chat/stream', params, onEvent);
+}

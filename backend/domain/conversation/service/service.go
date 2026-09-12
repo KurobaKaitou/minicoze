@@ -13,9 +13,11 @@ type CreateConversationParams struct {
 }
 type CreateMessageParams struct {
 	ConversationID int64
+	RunID          int64
 	Role           entity.MessageRole
 	Content        string
 	UserID         int64
+	Reasoning      string
 }
 type ConversationService interface {
 	// conversation

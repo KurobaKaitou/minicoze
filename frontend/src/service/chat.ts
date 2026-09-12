@@ -18,7 +18,7 @@ export const SSE_EVENTS = {
   REASONING_DELTA: 'conversation.message.reasoning_delta',
   /** 思考过程结束（携带完整 reasoning 文本） */
   REASONING_COMPLETED: 'conversation.message.reasoning_completed',
-  DONE: 'done',
+  DONE: 'conversation.stream.done',
 } as const;
 
 export interface ChatStreamParams {

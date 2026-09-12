@@ -50,3 +50,8 @@ func _appendmessageMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _clearhistoryMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}

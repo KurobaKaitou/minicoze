@@ -466,5 +466,6 @@ export interface ConversationMessage {
   role: 'user' | 'assistant';
   type: 'answer';
   content: string;
+  reasoning_content?: string; // 思考过程(assistant 可选,对齐 IDL MessageInfo)
   created_at: number;
 }

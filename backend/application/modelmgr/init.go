@@ -10,11 +10,12 @@ import (
 	"gorm.io/gorm"
 )
 
-func InitService(ctx context.Context, db *gorm.DB, encryptor secret.Encryptor) *ApplicationService {
-	ApplicationSVC.DomainSVC = service.NewModelDomain(ctx, &service.Components{
+func InitService(ctx context.Context, db *gorm.DB, encryptor secret.Encryptor) (*ApplicationService, service.ModelService) {
+	domainSVC := service.NewModelDomain(ctx, &service.Components{
 		ProviderRepo: repository.NewProviderRepo(db, encryptor),
 		ModelRepo:    repository.NewModelRepo(db),
 		Fetcher:      modelfetch.New(),
 	})
-	return ApplicationSVC
+	ApplicationSVC.DomainSVC = domainSVC
+	return ApplicationSVC, domainSVC
 }

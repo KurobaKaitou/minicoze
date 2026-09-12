@@ -121,10 +121,12 @@ func (s *serviceImpl) CreateMessage(ctx context.Context, params CreateMessagePar
 		return nil, err
 	}
 	messageDO := &entity.Message{
-		ConversationID: conversation.ID,
-		Content:        params.Content,
-		Role:           params.Role,
-		UserID:         params.UserID,
+		ConversationID:   conversation.ID,
+		Content:          params.Content,
+		Role:             params.Role,
+		UserID:           params.UserID,
+		RunID:            params.RunID,
+		ReasoningContent: params.Reasoning,
 	}
 	messageDO.SectionID = conversation.SectionID
 	if messageDO.Status == 0 {
