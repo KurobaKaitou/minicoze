@@ -38,6 +38,7 @@ func newRunRecord(db *gorm.DB, opts ...gen.DOOption) runRecord {
 	_runRecord.Status = field.NewString(tableName, "status")
 	_runRecord.CreatorID = field.NewInt64(tableName, "creator_id")
 	_runRecord.FailedAt = field.NewInt64(tableName, "failed_at")
+	_runRecord.FirstTokenAt = field.NewInt64(tableName, "first_token_at")
 	_runRecord.CompletedAt = field.NewInt64(tableName, "completed_at")
 	_runRecord.LastError = field.NewString(tableName, "last_error")
 	_runRecord.ChatRequest = field.NewString(tableName, "chat_request")
@@ -65,6 +66,7 @@ type runRecord struct {
 	Status         field.String // Run Status: created/in_progress/completed/failed/cancelled/expired
 	CreatorID      field.Int64  // Creator User ID
 	FailedAt       field.Int64  // Fail Time (Milliseconds)
+	FirstTokenAt   field.Int64
 	CompletedAt    field.Int64  // Finish Time (Milliseconds)
 	LastError      field.String // Error Message
 	ChatRequest    field.String // Original Request Snapshot (jsonb)
@@ -98,6 +100,7 @@ func (r *runRecord) updateTableName(table string) *runRecord {
 	r.Status = field.NewString(table, "status")
 	r.CreatorID = field.NewInt64(table, "creator_id")
 	r.FailedAt = field.NewInt64(table, "failed_at")
+	r.FirstTokenAt = field.NewInt64(table, "first_token_at")
 	r.CompletedAt = field.NewInt64(table, "completed_at")
 	r.LastError = field.NewString(table, "last_error")
 	r.ChatRequest = field.NewString(table, "chat_request")
@@ -121,7 +124,7 @@ func (r *runRecord) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (r *runRecord) fillFieldMap() {
-	r.fieldMap = make(map[string]field.Expr, 17)
+	r.fieldMap = make(map[string]field.Expr, 18)
 	r.fieldMap["id"] = r.ID
 	r.fieldMap["conversation_id"] = r.ConversationID
 	r.fieldMap["section_id"] = r.SectionID
@@ -132,6 +135,7 @@ func (r *runRecord) fillFieldMap() {
 	r.fieldMap["status"] = r.Status
 	r.fieldMap["creator_id"] = r.CreatorID
 	r.fieldMap["failed_at"] = r.FailedAt
+	r.fieldMap["first_token_at"] = r.FirstTokenAt
 	r.fieldMap["completed_at"] = r.CompletedAt
 	r.fieldMap["last_error"] = r.LastError
 	r.fieldMap["chat_request"] = r.ChatRequest

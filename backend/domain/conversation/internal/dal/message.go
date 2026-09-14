@@ -50,7 +50,7 @@ func (m *MessageDAO) BatchCreate(ctx context.Context, messageDOList []*entity.Me
 func (m *MessageDAO) ListByRunIDs(ctx context.Context, conversationID int64, runIDs []int64) ([]*entity.Message, error) {
 	messagePOs, err := m.query.Message.WithContext(ctx).
 		Where(m.query.Message.ConversationID.Eq(conversationID), m.query.Message.RunID.In(runIDs...)).
-		Order(m.query.Message.CreatedAt.Desc(), m.query.Message.ID.Desc()).
+		Order(m.query.Message.CreatedAt.Asc(), m.query.Message.ID.Asc()).
 		Find()
 	if err != nil {
 		return nil, fmt.Errorf("find message: %w", err)

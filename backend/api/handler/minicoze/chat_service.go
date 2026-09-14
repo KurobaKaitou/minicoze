@@ -24,8 +24,8 @@ func StreamChat(ctx context.Context, c *app.RequestContext) {
 	}
 	sender := sseImpl.NewSender(ctx, c)
 
-	resp, err := application.ApplicationSVC.StreamChat(ctx, &req, func(event string, data any) {
-		_ = sender.Send(ctx, event, data)
+	resp, err := application.ApplicationSVC.StreamChat(ctx, &req, func(event string, data any) error {
+		return sender.Send(ctx, event, data)
 	})
 	if err != nil {
 		internalServerErrorResponse(ctx, c, err)

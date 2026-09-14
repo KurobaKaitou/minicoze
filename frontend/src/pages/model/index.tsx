@@ -18,6 +18,7 @@ import {
 } from 'antd';
 import type { TableProps } from 'antd';
 import {
+  CaretRightOutlined,
   DeleteOutlined,
   EditOutlined,
   PlusOutlined,
@@ -179,6 +180,30 @@ export function ModelPage() {
   const [modelForm] = Form.useForm<ModelFormValues>();
 
   const [syncingId, setSyncingId] = useState<string | null>(null);
+  /** 供应商卡片折叠状态（localStorage 持久化，跨页面切换保留） */
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem('model-provider-collapsed');
+      return new Set(raw ? (JSON.parse(raw) as string[]) : []);
+    } catch {
+      return new Set();
+    }
+  });
+  const toggleCollapsed = (id: string) =>
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      try {
+        localStorage.setItem(
+          'model-provider-collapsed',
+          JSON.stringify([...next]),
+        );
+      } catch {
+        // 存储不可用时静默降级为仅内存态
+      }
+      return next;
+    });
 
   const invalidateModels = () =>
     queryClient.invalidateQueries({ queryKey: ['models'] });
@@ -493,11 +518,28 @@ export function ModelPage() {
           const providerModels = models.filter(
             (m) => m.provider_id === p.provider_id,
           );
+          const collapsed = collapsedIds.has(p.provider_id);
+          const enabledCount = providerModels.filter(
+            (m) => m.status === 1,
+          ).length;
           return (
             <div className="provider-card" key={p.provider_id}>
               <div className="provider-card-header">
-                <Flex vertical gap={4}>
+                <Flex
+                  vertical
+                  gap={4}
+                  style={{ cursor: 'pointer', minWidth: 0 }}
+                  onClick={() => toggleCollapsed(p.provider_id)}
+                >
                   <Flex align="center" gap={8} wrap>
+                    <CaretRightOutlined
+                      style={{
+                        color: 'var(--mc-text-tertiary)',
+                        fontSize: 12,
+                        transform: collapsed ? 'none' : 'rotate(90deg)',
+                        transition: 'transform 120ms ease',
+                      }}
+                    />
                     <Typography.Text strong style={{ fontSize: 15 }}>
                       {p.name}
                     </Typography.Text>
@@ -505,6 +547,14 @@ export function ModelPage() {
                     {p.protocol === 'openai' && (
                       <Tag>{API_PROTOCOL_LABELS[p.api_protocol]}</Tag>
                     )}
+                    <Typography.Text
+                      type="secondary"
+                      style={{ fontSize: 12 }}
+                    >
+                      {providerModels.length} 个模型
+                      {providerModels.length > 0 &&
+                        ` · ${enabledCount} 启用`}
+                    </Typography.Text>
                   </Flex>
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                     {p.base_url}
@@ -560,18 +610,26 @@ export function ModelPage() {
                   </Popconfirm>
                 </Flex>
               </div>
-              <Table
-                columns={modelColumns}
-                dataSource={providerModels}
-                rowKey="model_id"
-                pagination={false}
-                size="small"
-                locale={{
-                  emptyText: (
-                    <EmptyState description="还没有模型，点击「同步模型」从供应商拉取，或手动添加" />
-                  ),
-                }}
-              />
+              {collapsed ? (
+                <div className="provider-card-summary">
+                  {providerModels.length === 0
+                    ? '暂无模型，展开后可同步或添加'
+                    : `已折叠 ${providerModels.length} 个模型（${enabledCount} 个启用）`}
+                </div>
+              ) : (
+                <Table
+                  columns={modelColumns}
+                  dataSource={providerModels}
+                  rowKey="model_id"
+                  pagination={false}
+                  size="small"
+                  locale={{
+                    emptyText: (
+                      <EmptyState description="还没有模型，点击「同步模型」从供应商拉取，或手动添加" />
+                    ),
+                  }}
+                />
+              )}
             </div>
           );
         })

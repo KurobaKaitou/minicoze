@@ -36,6 +36,7 @@ type Run struct {
 	Status         RunStatus
 	CreatorID      int64
 	FailedAt       int64
+	FirstTokenAt   int64
 	CompletedAt    int64
 	LastError      string
 	ChatRequest    string

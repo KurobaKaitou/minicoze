@@ -22,9 +22,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx/code"
 	"github.com/stretchr/testify/assert"
-
-	"github.com/coze-dev/coze-studio/backend/pkg/errorx/code"
 )
 
 var (

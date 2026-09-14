@@ -469,3 +469,39 @@ export interface ConversationMessage {
   reasoning_content?: string; // 思考过程(assistant 可选,对齐 IDL MessageInfo)
   created_at: number;
 }
+
+// ---------- 调用轨迹（trajectory） ----------
+
+/** 轨迹：某个 run 内的一条消息（user / assistant，时间正序） */
+export interface TrajectoryMessage {
+  message_id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  /** 思考过程（assistant 可选） */
+  reasoning_content?: string;
+  created_at: number;
+}
+
+/**
+ * 轨迹：一次模型请求（后端 run_record 一行）。
+ * 时间戳为 0 表示「尚未发生」：first_token_at=0 未收到首 token、
+ * completed_at=0 未完成、failed_at=0 未失败。
+ */
+export interface TrajectoryRun {
+  run_id: string;
+  /** created / in_progress / completed / failed */
+  status: string;
+  model_id: string;
+  model_name: string;
+  provider_name?: string;
+  created_at: number;
+  first_token_at: number;
+  completed_at: number;
+  failed_at: number;
+  last_error?: string;
+  /** 未上报时缺省，UI 显示「未报告」而不是 0 */
+  input_tokens?: number;
+  output_tokens?: number;
+  /** 本轮消息，时间正序 */
+  messages: TrajectoryMessage[];
+}

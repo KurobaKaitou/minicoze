@@ -7,7 +7,9 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/conversation/repository"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 )
 
 type Components struct {
@@ -17,6 +19,10 @@ type Components struct {
 	IDGen            idgen.IDGenerator
 }
 
+const (
+	defaultTrajectoryRunLimit = 50
+)
+
 func NewConversationDomain(ctx context.Context, c *Components) ConversationService {
 	return &serviceImpl{
 		Components: c,
@@ -25,6 +31,53 @@ func NewConversationDomain(ctx context.Context, c *Components) ConversationServi
 
 type serviceImpl struct {
 	*Components
+}
+
+func (s *serviceImpl) ListMessagesByRunIDs(ctx context.Context, conversationID int64, userID int64, runIDs []int64) ([]*entity.Message, error) {
+	if conversationID <= 0 {
+		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "conversation id is required"))
+	}
+	if len(runIDs) == 0 {
+		return nil, nil
+	}
+	conversationDO, err := s.getOwnedConversation(ctx, conversationID, userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.MessageRepo.ListByRunIDs(ctx, conversationDO.ID, runIDs)
+}
+
+func (s *serviceImpl) ListRuns(ctx context.Context, conversationID int64, userID int64, sectionOnly bool, limit int) ([]*entity.Run, error) {
+	if conversationID <= 0 {
+		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "conversation id is required"))
+	}
+	conversationDO, err := s.getOwnedConversation(ctx, conversationID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		limit = defaultTrajectoryRunLimit
+	}
+	var sectionID int64
+	if sectionOnly {
+		sectionID = conversationDO.SectionID
+	}
+	return s.RunRepo.ListByConversation(ctx, conversationDO.ID, sectionID, limit)
+}
+
+func (s *serviceImpl) UpdateConversationModel(ctx context.Context, conversationID int64, newModelID int64, userID int64) (*entity.Conversation, error) {
+	if conversationID <= 0 || newModelID <= 0 {
+		return nil, fmt.Errorf("conversation id or model id is required")
+	}
+	conversationDO, err := s.getOwnedConversation(ctx, conversationID, userID)
+	if err != nil {
+		return nil, err
+	}
+	conversationDO, err = s.ConversationRepo.UpdateModel(ctx, conversationDO.ID, newModelID)
+	if err != nil {
+		return nil, err
+	}
+	return conversationDO, nil
 }
 
 func (s *serviceImpl) getOwnedConversation(ctx context.Context, conversationID, userID int64) (*entity.Conversation, error) {
@@ -42,6 +95,7 @@ func (s *serviceImpl) ListConversations(ctx context.Context, modelID, creatorID 
 	if creatorID <= 0 {
 		return nil, fmt.Errorf("creatorID must greater than zero")
 	}
+	// modelID <= 0 表示不过滤:会话列表需要跨模型展示全部会话
 	conversations, err := s.ConversationRepo.ListByCreator(ctx, modelID, creatorID)
 	if err != nil {
 		return nil, err
@@ -188,11 +242,11 @@ func (s *serviceImpl) StepRunRecordInProgress(ctx context.Context, runID int64) 
 	return s.RunRepo.StepToInProgress(ctx, runID)
 }
 
-func (s *serviceImpl) StepRunRecordCompleted(ctx context.Context, runID int64, usage *entity.Usage) error {
+func (s *serviceImpl) StepRunRecordCompleted(ctx context.Context, runID, firstTokenAt int64, usage *entity.Usage) error {
 	if runID <= 0 {
 		return fmt.Errorf("runID must greater than zero")
 	}
-	return s.RunRepo.StepToCompleted(ctx, runID, usage)
+	return s.RunRepo.StepToCompleted(ctx, runID, firstTokenAt, usage)
 }
 
 func (s *serviceImpl) StepRunRecordFailed(ctx context.Context, runID int64, lastErr string) error {

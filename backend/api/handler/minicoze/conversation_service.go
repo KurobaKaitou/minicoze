@@ -129,3 +129,43 @@ func ClearHistory(ctx context.Context, c *app.RequestContext) {
 
 	c.JSON(http.StatusOK, resp)
 }
+
+// UpdateConversationModel .
+// @router /api/conversation/update_model [POST]
+func UpdateConversationModel(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req conversation.UpdateConversationModelRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := application.ApplicationSVC.UpdateConversationModel(ctx, &req)
+
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+// ListTrajectory .
+// @router /api/conversation/trajectory [GET]
+func ListTrajectory(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req conversation.ListTrajectoryRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := application.ApplicationSVC.ListTrajectory(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}

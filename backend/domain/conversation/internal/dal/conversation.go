@@ -23,6 +23,18 @@ type ConversationDAO struct {
 	query *query.Query
 }
 
+func (c *ConversationDAO) UpdateModel(ctx context.Context, conversationID int64, modelID int64) (*entity.Conversation, error) {
+	_, err := c.query.Conversation.WithContext(ctx).Where(c.query.Conversation.ID.Eq(conversationID)).UpdateSimple(c.query.Conversation.ModelID.Value(modelID))
+	if err != nil {
+		return nil, fmt.Errorf("UpdateModel: %w", err)
+	}
+	conversationDO, err := c.GetByID(ctx, conversationID)
+	if err != nil {
+		return nil, fmt.Errorf("GetByID: %w", err)
+	}
+	return conversationDO, nil
+}
+
 func (c *ConversationDAO) Create(ctx context.Context, conversationDO *entity.Conversation) error {
 	conversationPO := conversationDo2Po(conversationDO)
 	err := c.query.Conversation.WithContext(ctx).Create(conversationPO)
@@ -44,8 +56,14 @@ func (c *ConversationDAO) GetByID(ctx context.Context, conversationID int64) (*e
 	return conversationPo2Do(conversationPO), nil
 }
 
+// ListByCreator 列出创建者的会话,按更新时间倒序。
+// modelID <= 0 表示不按模型过滤(跨模型返回全部会话)。
 func (c *ConversationDAO) ListByCreator(ctx context.Context, modelID, creatorID int64) ([]*entity.Conversation, error) {
-	conversationPOs, err := c.query.Conversation.WithContext(ctx).Where(c.query.Conversation.CreatorID.Eq(creatorID), c.query.Conversation.ModelID.Eq(modelID)).Find()
+	q := c.query.Conversation.WithContext(ctx).Where(c.query.Conversation.CreatorID.Eq(creatorID))
+	if modelID > 0 {
+		q = q.Where(c.query.Conversation.ModelID.Eq(modelID))
+	}
+	conversationPOs, err := q.Order(c.query.Conversation.UpdatedAt.Desc()).Find()
 	if err != nil {
 		return nil, fmt.Errorf("get conversations: %w", err)
 	}

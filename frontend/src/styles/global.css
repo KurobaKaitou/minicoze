@@ -762,7 +762,6 @@ body {
 /* ---------- 对话页 ---------- */
 .chat-page {
   display: flex;
-  gap: 12px;
   height: 100%;
   min-height: 0;
 }
@@ -842,4 +841,11 @@ body {
   display: flex;
   justify-content: center;
   padding-top: 10%;
+}
+
+/* ---------- 模型服务：折叠摘要行 ---------- */
+.provider-card-summary {
+  padding: 10px 16px;
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
 }

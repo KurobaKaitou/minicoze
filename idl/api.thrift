@@ -1,6 +1,7 @@
 include "./passport/passport.thrift"
 include "./model/model.thrift"
 include "./conversation/conversation.thrift"
+include "./chat/chat.thrift"
 
 namespace go minicoze
 

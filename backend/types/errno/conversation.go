@@ -8,5 +8,5 @@ const (
 )
 
 func init() {
-	code.Register(ErrModelsNotProvidedCode, "invalid parameters : {msg}", code.WithAffectStability(false))
+	code.Register(ErrConversationInvalidParamCode, "invalid parameters : {msg}", code.WithAffectStability(false))
 }

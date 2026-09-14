@@ -1,19 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { App, Button, Popconfirm, Select, Tooltip, Typography } from 'antd';
-import {
-  CheckCircleOutlined,
-  ClearOutlined,
-  DeleteOutlined,
-  PlusOutlined,
-} from '@ant-design/icons';
-import { Bubble, Sender, Think, Welcome } from '@ant-design/x';
+import { App } from 'antd';
+import { Bubble, Think, Welcome } from '@ant-design/x';
+import { CheckCircleOutlined, NodeIndexOutlined } from '@ant-design/icons';
 import { modelApi } from '@/service/model';
-import { conversationApi, streamConversationChat } from '@/service/conversation';
+import { streamConversationChat } from '@/service/conversation';
 import { SSE_EVENTS, appendDelta } from '@/service/chat';
-import { genId, formatTime } from '@/utils/format';
+import { genId } from '@/utils/format';
 import { MarkdownMessage } from '@/pages/bot/ide/components/MarkdownMessage';
-import type { ChatMessage, Conversation, ModelInfo } from '@/service/types';
+import { Composer } from './components/Composer';
+import { ConversationList } from './components/ConversationList';
+import { useChatComposer } from './components/useChatComposer';
+import { TrajectoryPanel } from './trajectory/TrajectoryPanel';
+import { useTrajectory } from './trajectory/useTrajectory';
 import './chat.css';
 
 interface VerboseStep {
@@ -23,9 +22,16 @@ interface VerboseStep {
   status: 'running' | 'succeeded';
 }
 
-/** 独立对话页：选模型 → 多会话管理 → 流式对话（历史可回放） */
+/**
+ * 对话页：多会话管理 + 流式对话 + 调用轨迹。
+ *
+ * 两个视图并列（对齐 deepseek-harness 的 conversation.view 环）：
+ *   - 对话：消息流 + composer（模型选择与上下文用量都收在输入卡片内）
+ *   - 轨迹：按轮次组织的调用台账 + 时间概览 + 事件检查器
+ */
 export function ChatPage() {
   const { message } = App.useApp();
+
   const { data: allModels = [] } = useQuery({
     queryKey: ['models'],
     queryFn: () => modelApi.list(),
@@ -36,79 +42,40 @@ export function ChatPage() {
     [allModels],
   );
 
-  const [model, setModel] = useState<ModelInfo | null>(null);
-  const [convs, setConvs] = useState<Conversation[]>([]);
-  const [conv, setConv] = useState<Conversation | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const onError = useCallback((msg: string) => message.warning(msg), [message]);
+  const chat = useChatComposer({ models, onError });
+  const {
+    convs,
+    conv,
+    setConv,
+    createConv,
+    removeConv,
+    switchModel,
+    clearHistory,
+    renameConv,
+    messages,
+    setMessages,
+    input,
+    setInput,
+    streaming,
+    setStreaming,
+    activeModel,
+    usage,
+  } = chat;
+
   const [verboseSteps, setVerboseSteps] = useState<VerboseStep[]>([]);
-  const [input, setInput] = useState('');
-  const [streaming, setStreaming] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
-  /** 程序内创建会话后跳过一次历史拉取(避免覆盖刚发的消息) */
-  const skipHistoryRef = useRef(false);
 
-  // 默认选中第一个模型(渲染期重置模式)
-  const [syncedModelsKey, setSyncedModelsKey] = useState('');
-  if (!model && models.length > 0 && syncedModelsKey === '') {
-    setSyncedModelsKey('init');
-    setModel(models[0]);
-  }
+  /** 视图切换：对话 / 轨迹（对齐 harness 的 conversation.view 环） */
+  const [view, setView] = useState<'chat' | 'trajectory'>('chat');
+  const traj = useTrajectory();
+  const { load: loadTrajectory, refresh: refreshTrajectory } = traj;
+  const conversationId = conv?.conversation_id ?? null;
 
-  // 模型变化 → 拉会话列表(setState 在异步回调中)
+  // 会话变化 → 拉取该会话的服务端轨迹台账（权威数据，跨刷新保留）
   useEffect(() => {
-    if (!model) return;
-    let cancelled = false;
-    conversationApi
-      .list(model.model_id)
-      .then((list) => {
-        if (!cancelled) setConvs(list);
-      })
-      .catch(() => {
-        if (!cancelled) setConvs([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [model]);
-
-  // 切会话 → 拉历史消息(setState 在异步回调中)
-  useEffect(() => {
-    if (skipHistoryRef.current) {
-      skipHistoryRef.current = false;
-      return;
-    }
-    if (!conv) {
-      // 清空走微任务,绕开同步 setState-in-effect 限制
-      void Promise.resolve().then(() => {
-        setMessages([]);
-        setVerboseSteps([]);
-      });
-      return;
-    }
-    let cancelled = false;
-    conversationApi
-      .messages(conv.conversation_id)
-      .then((list) => {
-        if (cancelled) return;
-        setMessages(
-          list.map((m) => ({
-            id: m.message_id,
-            role: m.role,
-            type: 'answer' as const,
-            content: m.content,
-            reasoning: m.reasoning_content || undefined,
-            status: 'completed' as const,
-          })),
-        );
-        setVerboseSteps([]);
-      })
-      .catch(() => {
-        if (!cancelled) setMessages([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [conv?.conversation_id]);
+    void loadTrajectory(conversationId);
+  }, [conversationId, loadTrajectory]);
 
   // 消息变化滚动到底部
   useEffect(() => {
@@ -116,43 +83,14 @@ export function ChatPage() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, verboseSteps]);
 
-  const createConv = async (): Promise<Conversation | null> => {
-    if (!model) return null;
-    try {
-      const c = await conversationApi.create({ model_id: model.model_id });
-      setConvs((prev) => [c, ...prev]);
-      skipHistoryRef.current = true;
-      setConv(c);
-      return c;
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : '创建会话失败');
-      return null;
-    }
-  };
-
-  const removeConv = async (conversationId: string) => {
-    try {
-      await conversationApi.remove(conversationId);
-      setConvs((prev) =>
-        prev.filter((c) => c.conversation_id !== conversationId),
-      );
-      if (conv?.conversation_id === conversationId) setConv(null);
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : '删除失败');
-    }
-  };
-
   const send = async (text: string) => {
     const content = text.trim();
-    if (!content || streaming || !model) return;
-    setInput('');
+    if (!content || streaming) return;
 
-    // 无会话则先建
-    let target = conv;
-    if (!target) {
-      target = await createConv();
-      if (!target) return;
-    }
+    // 首条消息时自动创建会话（模型取 composer 当前选择）
+    const target = conv ?? (await createConv());
+    if (!target) return;
+    setInput('');
 
     const asstId = genId();
     setMessages((prev) => [
@@ -175,9 +113,29 @@ export function ChatPage() {
     setVerboseSteps([]);
     setStreaming(true);
 
+    // ── 轨迹打点：开启本轮，写入请求行 / 上下文 / 用户输入 ──
+    // 上下文口径与 composer 的用量估算一致（本轮请求携带的历史，不含刚发出的这条）
+    const turnNumber = traj.beginTurn({
+      content,
+      model: activeModel,
+      usage,
+      historyCount: usage.messageCount,
+    });
+    let reasoningId: string | null = null;
+    let assistantId: string | null = null;
+    let firstTokenSeen = false;
+    /** 流式累加缓冲：轨迹记录需要全文，不能只依赖 setState 的回调时序 */
+    let reasoningText = '';
+    let assistantText = '';
+    /** 工具记录的开始时刻（用于收口时计算耗时） */
+    const toolStartedAtRef = new Map<string, number>();
+    /** 整轮是否失败（用于统一收口轨迹记录状态） */
+    let failed = false;
+    /** 后端 run_id：流中途由 message.completed / reasoning.completed 事件带回 */
+    let liveRunId: string | undefined;
+
     try {
       await streamConversationChat(
-        // 真实后端契约：会话已绑定模型，编排层负责消息落库
         { conversation_id: target.conversation_id, content },
         (event, data) => {
           const d = data as {
@@ -186,10 +144,31 @@ export function ChatPage() {
             node_id?: string;
             title?: string;
             workflow?: string;
+            /** 后端 run_record 主键：message.completed / reasoning.completed 带回 */
+            run_id?: string;
           };
           if (event === SSE_EVENTS.MESSAGE_DELTA && d.content) {
+            // 首个正文 token → 记录 TTFT（只记一次）
+            if (!firstTokenSeen) {
+              firstTokenSeen = true;
+              traj.markFirstToken(turnNumber);
+            }
             setMessages((prev) => appendDelta(prev, asstId, d.content ?? ''));
+            assistantText += d.content;
+            if (assistantId === null) {
+              assistantId = traj.openRecord(
+                turnNumber,
+                'assistant',
+                '正在生成回复…',
+              );
+            }
+            traj.updateRecord(turnNumber, assistantId, assistantText);
           } else if (event === SSE_EVENTS.REASONING_DELTA && d.content) {
+            if (!firstTokenSeen) {
+              firstTokenSeen = true;
+              traj.markFirstToken(turnNumber);
+            }
+            reasoningText += d.content;
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === asstId
@@ -197,15 +176,30 @@ export function ChatPage() {
                   : m,
               ),
             );
+            if (reasoningId === null) {
+              reasoningId = traj.openRecord(
+                turnNumber,
+                'reasoning',
+                '正在思考…',
+              );
+            }
+            traj.updateRecord(turnNumber, reasoningId, reasoningText);
           } else if (
             event === SSE_EVENTS.REASONING_COMPLETED &&
             d.reasoning != null
           ) {
+            reasoningText = d.reasoning;
+            if (d.run_id) liveRunId = d.run_id;
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === asstId ? { ...m, reasoning: d.reasoning } : m,
               ),
             );
+            if (reasoningId === null) {
+              reasoningId = traj.openRecord(turnNumber, 'reasoning', '思考');
+            }
+            traj.updateRecord(turnNumber, reasoningId, reasoningText);
+            traj.closeRecord(turnNumber, reasoningId);
           } else if (event === 'workflow.node.started') {
             setVerboseSteps((prev) => [
               ...prev.filter((s) => s.nodeId !== d.node_id),
@@ -216,13 +210,44 @@ export function ChatPage() {
                 status: 'running',
               },
             ]);
+            // 工作流节点作为「工具」记录进入台账
+            const toolId = `t${turnNumber}-tool-${d.node_id ?? 'node'}`;
+            toolStartedAtRef.set(toolId, Date.now());
+            traj.addRecord(turnNumber, {
+              id: toolId,
+              kind: 'tool',
+              summary: `${d.workflow ? `${d.workflow} · ` : ''}${d.title ?? d.node_id ?? '节点'} 开始执行`,
+              endedAt: null,
+              status: 'running',
+              tabs: [
+                {
+                  key: 'payload',
+                  label: '参数',
+                  language: 'json',
+                  content: JSON.stringify(
+                    { node_id: d.node_id, title: d.title, workflow: d.workflow },
+                    null,
+                    2,
+                  ),
+                },
+              ],
+            });
           } else if (event === 'workflow.node.succeeded') {
             setVerboseSteps((prev) =>
               prev.map((s) =>
                 s.nodeId === d.node_id ? { ...s, status: 'succeeded' } : s,
               ),
             );
+            const toolId = `t${turnNumber}-tool-${d.node_id ?? 'node'}`;
+            traj.closeRecord(turnNumber, toolId);
+            traj.updateRecord(
+              turnNumber,
+              toolId,
+              `${d.title ?? d.node_id ?? '节点'} 执行完成`,
+            );
           } else if (event === SSE_EVENTS.MESSAGE_COMPLETED) {
+            assistantText = d.content ?? assistantText;
+            if (d.run_id) liveRunId = d.run_id;
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === asstId
@@ -234,12 +259,33 @@ export function ChatPage() {
                   : m,
               ),
             );
+            if (assistantId === null) {
+              assistantId = traj.openRecord(
+                turnNumber,
+                'assistant',
+                assistantText,
+              );
+            }
+            traj.updateRecord(turnNumber, assistantId, assistantText);
           } else if (event === SSE_EVENTS.CHAT_FAILED) {
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === asstId ? { ...m, status: 'failed' } : m,
               ),
             );
+            traj.addRecord(turnNumber, {
+              id: `t${turnNumber}-error`,
+              kind: 'error',
+              summary: '对话失败',
+              status: 'error',
+              tabs: [
+                {
+                  key: 'error',
+                  label: '错误',
+                  content: String(d.content ?? '服务端返回失败事件'),
+                },
+              ],
+            });
           }
         },
       );
@@ -250,30 +296,68 @@ export function ChatPage() {
             : m,
         ),
       );
-      // 首条消息后用内容更新会话名称
+      // 首条消息后用内容更新会话名称（本地乐观更新，不整表刷新）
       if (target.name === '新对话') {
-        const name = content.slice(0, 20);
-        setConvs((prev) =>
-          prev.map((c) =>
-            c.conversation_id === target!.conversation_id ? { ...c, name } : c,
-          ),
-        );
+        renameConv(target.conversation_id, content.slice(0, 20));
       }
     } catch (e) {
       setMessages((prev) =>
         prev.map((m) => (m.id === asstId ? { ...m, status: 'failed' } : m)),
       );
+      failed = true;
       message.error(e instanceof Error ? e.message : '对话失败');
     } finally {
       setStreaming(false);
+
+      // ── 轨迹收口：关掉仍打开的记录，再结算整轮请求 ──
+      // 思考先于正文结束，但若流中断未收到 reasoning_completed 也要收口
+      if (reasoningId !== null) traj.closeRecord(turnNumber, reasoningId);
+      if (assistantId !== null) {
+        traj.closeRecord(turnNumber, assistantId, {
+          status: failed ? 'error' : 'complete',
+        });
+      }
+      // 未收到 succeeded 的工作流节点标记为结束（不虚构结果）
+      for (const toolId of toolStartedAtRef.keys()) {
+        traj.closeRecord(turnNumber, toolId, {
+          status: failed ? 'error' : 'complete',
+        });
+      }
+      traj.endTurn(turnNumber, {
+        status: failed ? 'error' : 'complete',
+        runId: liveRunId,
+      });
+      // 流已结束：后端在此之前已把本轮 run 落库（StepRunRecordCompleted 先于
+      // chat.completed 下发），重拉一次让服务端数据接管这一轮。
+      void refreshTrajectory();
     }
   };
 
-  const clearCurrent = () => {
-    if (!conv || streaming) return;
-    removeConv(conv.conversation_id);
+  const handleClear = async () => {
+    await clearHistory();
+    setVerboseSteps([]);
+    // 轨迹是执行日志：清空上下文只影响后续请求携带的历史，不抹掉已有台账
+    traj.reset();
+    message.success('上下文已清空');
   };
 
+  const handleCreate = async () => {
+    const created = await createConv();
+    if (created) {
+      setMessages([]);
+      traj.reset();
+    }
+  };
+
+  const handleSelect = (c: (typeof convs)[number]) => {
+    if (c.conversation_id === conv?.conversation_id) return;
+    setConv(c);
+    setVerboseSteps([]);
+    // 先清掉上一会话的本地打点，服务端台账由 useEffect 按新会话 id 重新拉取
+    traj.reset();
+  };
+
+  /** 组装消息列表项（Bubble.List.items） */
   const items = useMemo(() => {
     const list: { key: string; role: string; content: React.ReactNode }[] = [];
     for (const m of messages) {
@@ -329,109 +413,65 @@ export function ChatPage() {
     return list;
   }, [messages, verboseSteps]);
 
-  const convMessages = messages.length > 0;
+  const empty = messages.length === 0;
 
   return (
     <div className="chat-page">
-      {/* 左侧:智能体 + 会话列表 */}
-      <aside className="chat-sider">
-        <div className="chat-sider-section">
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            模型
-          </Typography.Text>
-          <Select
-            style={{ width: '100%', marginTop: 6 }}
-            value={model?.model_id}
-            onChange={(v) => {
-              setModel(models.find((m) => m.model_id === v) ?? null);
-              setConv(null);
-            }}
-            options={models.map((m) => ({
-              value: m.model_id,
-              label: m.display_name,
-            }))}
-          />
-        </div>
+      <ConversationList
+        conversations={convs}
+        currentId={conv?.conversation_id}
+        onSelect={handleSelect}
+        onCreate={handleCreate}
+        onRemove={removeConv}
+      />
 
-        <div className="chat-sider-section chat-conv-head">
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            会话
-          </Typography.Text>
-          <Tooltip title="新建会话">
-            <Button
-              size="small"
-              icon={<PlusOutlined />}
-              onClick={() => createConv()}
-            />
-          </Tooltip>
-        </div>
-
-        <div className="chat-conv-list">
-          {convs.length === 0 ? (
-            <Typography.Text
-              type="secondary"
-              style={{ fontSize: 12, padding: '8px 10px' }}
-            >
-              暂无会话,发送消息自动创建
-            </Typography.Text>
-          ) : (
-            convs.map((c) => (
-              <div
-                key={c.conversation_id}
-                className={`chat-conv-item${conv?.conversation_id === c.conversation_id ? ' active' : ''}`}
-                onClick={() => setConv(c)}
-              >
-                <div className="chat-conv-item-main">
-                  <div className="chat-conv-item-title">{c.name}</div>
-                  <div className="chat-conv-item-time">
-                    {formatTime(c.updated_at)}
-                  </div>
-                </div>
-                <Popconfirm
-                  title="删除会话"
-                  okText="删除"
-                  okButtonProps={{ danger: true }}
-                  onConfirm={(e) => {
-                    e?.stopPropagation();
-                    removeConv(c.conversation_id);
-                  }}
-                  onCancel={(e) => e?.stopPropagation()}
-                >
-                  <Button
-                    size="small"
-                    type="text"
-                    danger
-                    icon={<DeleteOutlined />}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                </Popconfirm>
-              </div>
-            ))
-          )}
-        </div>
-      </aside>
-
-      {/* 右侧:聊天区 */}
       <div className="chat-main">
         <div className="chat-main-header">
-          <span>对话</span>
-          <span className="chat-main-header-name">
-            {model ? model.display_name : '未选择模型'}
-          </span>
-          <Tooltip title={streaming ? '回复中，请稍候' : '删除当前会话'}>
-            <Button
-              type="text"
-              size="small"
-              icon={<ClearOutlined />}
-              disabled={streaming || !conv}
-              onClick={clearCurrent}
-              style={{ marginLeft: 'auto' }}
-            />
-          </Tooltip>
+          <span className="chat-main-title">{conv?.name ?? '新对话'}</span>
+          {activeModel && (
+            <span className="chat-main-subtitle">
+              {activeModel.display_name || activeModel.name}
+            </span>
+          )}
+          <span className="chat-main-spacer" />
+          {/* 视图切换（对齐 harness 的 conversation.view 环） */}
+          <div className="chat-view-tabs" role="tablist" aria-label="对话视图">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === 'chat'}
+              className={`chat-view-tab${view === 'chat' ? ' active' : ''}`}
+              onClick={() => setView('chat')}
+            >
+              对话
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === 'trajectory'}
+              className={`chat-view-tab${view === 'trajectory' ? ' active' : ''}`}
+              onClick={() => setView('trajectory')}
+            >
+              <NodeIndexOutlined />
+              轨迹
+              {traj.turns.length > 0 && (
+                <span className="chat-view-tab-count">{traj.turns.length}</span>
+              )}
+            </button>
+          </div>
         </div>
 
+        {view === 'trajectory' ? (
+          <TrajectoryPanel
+            turns={traj.turns}
+            loading={traj.loading}
+            error={traj.error}
+            onClose={() => setView('chat')}
+          />
+        ) : (
+          <>
         <div className="chat-body" ref={bodyRef}>
-          {messages.length === 0 ? (
+          {empty ? (
             <div className="chat-welcome">
               <Welcome
                 variant="borderless"
@@ -449,9 +489,11 @@ export function ChatPage() {
                   </span>
                 }
                 title={
-                  model ? `你好，开始与 ${model.display_name} 对话` : '选择一个模型开始对话'
+                  activeModel
+                    ? `你好，开始与 ${activeModel.display_name || activeModel.name} 对话`
+                    : '选择一个模型开始对话'
                 }
-                description="在左侧选择模型后，输入消息即可开始。"
+                description="模型与上下文用量都在下方输入框内，随时可切换。"
               />
             </div>
           ) : (
@@ -471,41 +513,21 @@ export function ChatPage() {
               }}
             />
           )}
-          {!conv && model && (
-            <Typography.Text
-              type="secondary"
-              style={{ textAlign: 'center', fontSize: 12, padding: 8 }}
-            >
-              当前消息将自动创建新会话
-            </Typography.Text>
-          )}
         </div>
 
-        <div className="chat-footer">
-          <Sender
-            value={input}
-            onChange={setInput}
-            onSubmit={(msg) => send(msg)}
-            loading={streaming}
-            placeholder={
-              !model
-                ? '请先选择模型'
-                : streaming
-                  ? '回复中…'
-                  : `输入消息与 ${model.display_name} 对话`
-            }
-            disabled={!model}
-            submitType="enter"
-            autoSize={{ minRows: 1, maxRows: 4 }}
-            footer={
-              <span className="chat-input-hint">
-                {convMessages
-                  ? 'Enter 发送 · 历史自动保存'
-                  : 'Enter 发送 · Shift + Enter 换行'}
-              </span>
-            }
-          />
-        </div>
+        <Composer
+          models={models}
+          modelId={conv?.model_id ?? chat.draftModelId}
+          onModelChange={(id) => void switchModel(id)}
+          usage={usage}
+          value={input}
+          onChange={setInput}
+          onSubmit={(v) => void send(v)}
+          streaming={streaming}
+          onClear={() => void handleClear()}
+        />
+          </>
+        )}
       </div>
     </div>
   );

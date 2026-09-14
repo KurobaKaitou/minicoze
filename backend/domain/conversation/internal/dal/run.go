@@ -44,16 +44,18 @@ func (r *RunDAO) StepToInProgress(ctx context.Context, runID int64) error {
 	return nil
 }
 
-func (r *RunDAO) StepToCompleted(ctx context.Context, runID int64, usage *entity.Usage) error {
+func (r *RunDAO) StepToCompleted(ctx context.Context, runID, firstTokenAt int64, usage *entity.Usage) error {
 	runPO := &model.RunRecord{
-		Status:      string(entity.RunStatusCompleted),
-		Usage:       usage,
-		CompletedAt: time.Now().UnixMilli(),
-		UpdatedAt:   time.Now().UnixMilli(),
+		Status:       string(entity.RunStatusCompleted),
+		Usage:        usage,
+		FirstTokenAt: firstTokenAt,
+		CompletedAt:  time.Now().UnixMilli(),
+		UpdatedAt:    time.Now().UnixMilli(),
 	}
 	_, err := r.query.RunRecord.WithContext(ctx).Where(r.query.RunRecord.ID.Eq(runID)).
 		Select(
 			r.query.RunRecord.Status,
+			r.query.RunRecord.FirstTokenAt,
 			r.query.RunRecord.CompletedAt,
 			r.query.RunRecord.Usage,
 			r.query.RunRecord.UpdatedAt,
@@ -99,11 +101,27 @@ func (r *RunDAO) ListBySection(ctx context.Context, conversationID, sectionID in
 	runPOs, err := r.query.RunRecord.WithContext(ctx).Where(
 		r.query.RunRecord.ConversationID.Eq(conversationID),
 		r.query.RunRecord.SectionID.Eq(sectionID),
-	).Limit(limit).Find()
+	).Order(r.query.RunRecord.ID.Desc()).Limit(limit).Find()
 	if err != nil {
 		return nil, fmt.Errorf(`find run records: %w`, err)
 	}
 	return slices.Transform(runPOs, runPo2Do), nil
+}
+
+func (r *RunDAO) ListByConversation(ctx context.Context, conversationID int64, sectionID int64, limit int) ([]*entity.Run, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	q := r.query.RunRecord.WithContext(ctx).Where(r.query.RunRecord.ConversationID.Eq(conversationID))
+	if sectionID > 0 {
+		q = q.Where(r.query.RunRecord.SectionID.Eq(sectionID))
+	}
+	runDOs, err := q.Order(r.query.RunRecord.ID.Desc()).Limit(limit).Find()
+	if err != nil {
+		return nil, fmt.Errorf(`find run records: %w`, err)
+	}
+	slices.Reverse(runDOs)
+	return slices.Transform(runDOs, runPo2Do), nil
 }
 
 func runDo2Po(runDO *entity.Run) *model.RunRecord {
@@ -118,6 +136,7 @@ func runDo2Po(runDO *entity.Run) *model.RunRecord {
 		Status:         string(runDO.Status),
 		CreatorID:      runDO.CreatorID,
 		FailedAt:       runDO.FailedAt,
+		FirstTokenAt:   runDO.FirstTokenAt,
 		CompletedAt:    runDO.CompletedAt,
 		LastError:      runDO.LastError,
 		ChatRequest:    runDO.ChatRequest,
@@ -138,6 +157,7 @@ func runPo2Do(runDO *model.RunRecord) *entity.Run {
 		Status:         entity.RunStatus(runDO.Status),
 		CreatorID:      runDO.CreatorID,
 		FailedAt:       runDO.FailedAt,
+		FirstTokenAt:   runDO.FirstTokenAt,
 		CompletedAt:    runDO.CompletedAt,
 		LastError:      runDO.LastError,
 		ChatRequest:    runDO.ChatRequest,

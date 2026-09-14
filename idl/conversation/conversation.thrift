@@ -22,7 +22,7 @@ struct ConversationInfo {
 }
 
 struct ListConversationsRequest {
-    1: required i64 model_id (agw.js_conv = "str", api.js_conv = "true") // 按绑定模型过滤
+    1: optional i64 model_id (agw.js_conv = "str", api.js_conv = "true") // 不传=全部会话(跨模型);传则按绑定模型过滤
 }
 
 struct ListConversationsResponse {
@@ -100,6 +100,54 @@ struct ClearHistoryResponse {
     3: required EmptyData data
 }
 
+struct UpdateConversationModelRequest {
+    1: required i64 conversation_id (agw.js_conv = "str", api.js_conv = "true")
+    2: required i64 model_id (agw.js_conv = "str", api.js_conv = "true")
+}
+
+struct UpdateConversationModelResponse {
+    1: required i32 code
+    2: required string msg
+    3: required ConversationInfo data
+}
+
+// trajectory
+struct TrajectoryMessage {
+    1: required i64 message_id (agw.js_conv = "str", api.js_conv = "true")
+    2: required string role // user / assistant
+    3: required string content
+    4: optional string reasoning_content // 思考过程(assistant 可选)
+    5: required i64 created_at // unix milliseconds
+}
+
+struct TrajectoryRun {
+    1: required i64 run_id (agw.js_conv = "str", api.js_conv = "true")
+    2: required string status // created / in_progress / completed / failed
+    3: required i64 model_id (agw.js_conv = "str", api.js_conv = "true")
+    4: required string model_name // run 时使用的模型名(join model_info)
+    5: optional string provider_name // 供应商显示名
+    6: required i64 created_at // 请求发起时刻(ms):run_record 落库时间
+    7: required i64 first_token_at // 首 token 时刻(ms);0=未收到(失败/未上报)
+    8: required i64 completed_at // 完成时刻(ms);0=未完成
+    9: required i64 failed_at // 失败时刻(ms);0=未失败
+    10: optional string last_error // 失败原因
+    11: optional i64 input_tokens // 0 或未上报时前端显示「未报告」
+    12: optional i64 output_tokens
+    13: required list<TrajectoryMessage> messages // 本轮消息,时间正序
+}
+
+struct ListTrajectoryRequest {
+    1: required i64 conversation_id (agw.js_conv = "str", api.js_conv = "true")
+    2: optional i32 limit // 不传由后端兜底(默认 50),按 run_id 升序
+    3: optional bool current_section_only // true=只看当前 section(清空上下文后隔离);默认 false=全部历史
+}
+
+struct ListTrajectoryResponse {
+    1: required i32 code
+    2: required string msg
+    3: required list<TrajectoryRun> data
+}
+
 service ConversationService {
     ListConversationsResponse ListConversations(1: ListConversationsRequest request) (api.get = "/api/conversation/list")
 
@@ -112,4 +160,8 @@ service ConversationService {
     AppendMessageResponse AppendMessage(1: AppendMessageRequest request) (api.post = "/api/conversation/message/append")
 
     ClearHistoryResponse ClearHistory(1: ClearHistoryRequest request) (api.post = "/api/conversation/clear_history")
+
+    UpdateConversationModelResponse UpdateConversationModel(1: UpdateConversationModelRequest request) (api.post = "/api/conversation/update_model")
+
+    ListTrajectoryResponse ListTrajectory(1: ListTrajectoryRequest request) (api.get = "/api/conversation/trajectory")
 }

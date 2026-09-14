@@ -20,13 +20,14 @@ type RunRecord struct {
 	Status         string        `gorm:"column:status;not null;default:created;comment:Run Status: created/in_progress/completed/failed/cancelled/expired" json:"status"` // Run Status: created/in_progress/completed/failed/cancelled/expired
 	CreatorID      int64         `gorm:"column:creator_id;not null;comment:Creator User ID" json:"creator_id"`                                                            // Creator User ID
 	FailedAt       int64         `gorm:"column:failed_at;not null;comment:Fail Time (Milliseconds)" json:"failed_at"`                                                     // Fail Time (Milliseconds)
-	CompletedAt    int64         `gorm:"column:completed_at;not null;comment:Finish Time (Milliseconds)" json:"completed_at"`                                             // Finish Time (Milliseconds)
-	LastError      string        `gorm:"column:last_error;comment:Error Message" json:"last_error"`                                                                       // Error Message
-	ChatRequest    string        `gorm:"column:chat_request;comment:Original Request Snapshot (jsonb)" json:"chat_request"`                                               // Original Request Snapshot (jsonb)
-	Ext            string        `gorm:"column:ext;comment:Extension" json:"ext"`                                                                                         // Extension
-	Usage          *entity.Usage `gorm:"column:usage;comment:Token Usage (jsonb);serializer:json" json:"usage"`                                                           // Token Usage (jsonb)
-	CreatedAt      int64         `gorm:"column:created_at;not null;autoCreateTime:milli;comment:Creation Time (Milliseconds)" json:"created_at"`                          // Creation Time (Milliseconds)
-	UpdatedAt      int64         `gorm:"column:updated_at;not null;autoUpdateTime:milli;comment:Update Time (Milliseconds)" json:"updated_at"`                            // Update Time (Milliseconds)
+	FirstTokenAt   int64         `gorm:"column:first_token_at;not null" json:"first_token_at"`
+	CompletedAt    int64         `gorm:"column:completed_at;not null;comment:Finish Time (Milliseconds)" json:"completed_at"`                    // Finish Time (Milliseconds)
+	LastError      string        `gorm:"column:last_error;comment:Error Message" json:"last_error"`                                              // Error Message
+	ChatRequest    string        `gorm:"column:chat_request;comment:Original Request Snapshot (jsonb)" json:"chat_request"`                      // Original Request Snapshot (jsonb)
+	Ext            string        `gorm:"column:ext;comment:Extension" json:"ext"`                                                                // Extension
+	Usage          *entity.Usage `gorm:"column:usage;comment:Token Usage (jsonb);serializer:json" json:"usage"`                                  // Token Usage (jsonb)
+	CreatedAt      int64         `gorm:"column:created_at;not null;autoCreateTime:milli;comment:Creation Time (Milliseconds)" json:"created_at"` // Creation Time (Milliseconds)
+	UpdatedAt      int64         `gorm:"column:updated_at;not null;autoUpdateTime:milli;comment:Update Time (Milliseconds)" json:"updated_at"`   // Update Time (Milliseconds)
 }
 
 // TableName RunRecord's table name

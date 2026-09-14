@@ -15,9 +15,10 @@ let msgSeq = 1;
 export const conversations: Conversation[] = [];
 export const conversationMessages: ConversationMessage[] = [];
 
+/** model_id 缺省时返回全部会话（跨模型），对齐后端 ListConversations 语义 */
 function sortConvs(modelId: string) {
   return conversations
-    .filter((c) => c.model_id === modelId)
+    .filter((c) => !modelId || c.model_id === modelId)
     .sort((a, b) => b.updated_at - a.updated_at);
 }
 
@@ -50,6 +51,31 @@ export const conversationHandlers = [
       (c) => c.conversation_id === body.conversation_id,
     );
     if (idx >= 0) conversations.splice(idx, 1);
+    for (let i = conversationMessages.length - 1; i >= 0; i--) {
+      if (conversationMessages[i].conversation_id === body.conversation_id) {
+        conversationMessages.splice(i, 1);
+      }
+    }
+    return ok(null);
+  }),
+
+  http.post('/api/conversation/update_model', async ({ request }) => {
+    const body = (await request.json()) as {
+      conversation_id?: string;
+      model_id?: string;
+    };
+    const conv = conversations.find(
+      (c) => c.conversation_id === body.conversation_id,
+    );
+    if (!conv) return ok(null);
+    conv.model_id = body.model_id ?? conv.model_id;
+    conv.updated_at = Date.now();
+    return ok(conv);
+  }),
+
+  http.post('/api/conversation/clear_history', async ({ request }) => {
+    // 后端语义：滚出新 section（O(1)），旧消息归档不删除；mock 简化为清空当前会话消息
+    const body = (await request.json()) as { conversation_id?: string };
     for (let i = conversationMessages.length - 1; i >= 0; i--) {
       if (conversationMessages[i].conversation_id === body.conversation_id) {
         conversationMessages.splice(i, 1);

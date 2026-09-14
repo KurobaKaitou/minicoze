@@ -55,3 +55,13 @@ func _clearhistoryMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _updateconversationmodelMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _listtrajectoryMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
