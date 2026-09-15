@@ -71,11 +71,20 @@ export function TrajectoryInspector({ turn, record, onClose }: Props) {
             <div className="traj-meta-row">
               <dt>模型</dt>
               <dd>
-                {turn.model.name}
+                {turn.model.name || '未知'}
                 {turn.model.provider ? ` · ${turn.model.provider}` : ''}
               </dd>
             </div>
           )}
+          <div className="traj-meta-row">
+            <dt>上下文上限</dt>
+            <dd>
+              {/* 0 = 未知（模型已删除或未配置），不显示成「0 tokens」 */}
+              {turn.model && turn.model.contextWindow > 0
+                ? `${formatTokens(turn.model.contextWindow)} tokens`
+                : '未知'}
+            </dd>
+          </div>
           <div className="traj-meta-row">
             <dt>开始时间</dt>
             <dd>{formatClock(record.startedAt)}</dd>
@@ -112,6 +121,36 @@ export function TrajectoryInspector({ turn, record, onClose }: Props) {
             </dd>
           </div>
         </dl>
+
+        {/* 本轮携带的上下文（来自 run 落库时的请求快照） */}
+        {turn.context && (
+          <div className="traj-section">
+            <div className="traj-section-title">本轮上下文</div>
+            <dl className="traj-meta-list">
+              <div className="traj-meta-row">
+                <dt>携带历史</dt>
+                <dd>{turn.context.messageCount} 条</dd>
+              </div>
+              <div className="traj-meta-row">
+                <dt>轮数上限</dt>
+                <dd>
+                  {turn.context.rounds > 0
+                    ? `最近 ${turn.context.rounds} 轮`
+                    : '未记录'}
+                </dd>
+              </div>
+              <div className="traj-meta-row">
+                <dt>历史 tokens</dt>
+                {/* 快照只存了消息 id/role/时间，没有正文 → 无法计价，不猜 */}
+                <dd>
+                  {turn.context.tokens === undefined
+                    ? '未记录'
+                    : formatTokens(turn.context.tokens)}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        )}
 
         {/* token 用量 */}
         <div className="traj-section">

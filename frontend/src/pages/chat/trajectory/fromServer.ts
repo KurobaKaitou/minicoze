@@ -1,6 +1,7 @@
 import type { TrajectoryRun } from '@/service/types';
-import { formatDuration, toSummary } from './format';
+import { formatDuration, formatTokens, toSummary } from './format';
 import type {
+  TrajectoryContext,
   TrajectoryRecord,
   TrajectoryStatus,
   TrajectoryTab,
@@ -10,18 +11,30 @@ import type {
 /**
  * 服务端轨迹（GET /api/conversation/trajectory）→ 轨迹视图数据模型。
  *
- * 后端只给出一次 run 的四个时刻（created_at / first_token_at / completed_at /
- * failed_at）与本轮消息行。严格遵循「不虚构」：接口没给的量（思考与正文各自的
- * 耗时、工具调用、上下文构成、推理与缓存 token）一律不编造，UI 显示占位符。
+ * 后端给出一次 run 的四个时刻（created_at / first_token_at / completed_at /
+ * failed_at）、本轮消息行，以及落库时的请求快照（携带的历史条数、模型名、
+ * 上下文上限）。严格遵循「不虚构」：接口没给的量（思考与正文各自的耗时、
+ * 工具调用、历史消息的 token 数、推理与缓存 token）一律不编造，UI 显示占位符。
  *
  * 因此每轮能还原出的记录是：
  *   上下文  请求下发 → 首个 token（首 token 延迟，真实可测）
+ *           + 本轮携带的历史条数 / 轮数上限（来自请求快照）
  *   用户    该轮的 user 消息（瞬时事件）
  *   助手    首个 token → 助手消息落库（生成过程），思考过程作为分页而非独立记录
  *           —— 后端没有分开记录思考与正文的结束时刻，拆成两条会画成两个完全
  *              重叠的色块，那是视觉上的虚构。
  *   错误    失败原因（failed 时）
  */
+
+/**
+ * 本轮展示用的模型名。
+ *
+ * 优先用后端 join 出来的 model_name；模型已从库中删除时它会是空串，
+ * 此时退回落库快照里的名字——否则历史轨迹的模型列会永久变成空白。
+ */
+function modelNameOf(run: TrajectoryRun): string {
+  return run.model_name || run.model_name_snapshot || '';
+}
 
 /** 后端 run status → 轨迹状态 */
 function statusOf(run: TrajectoryRun): TrajectoryStatus {
@@ -86,6 +99,12 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
     dispatchStatus = 'complete';
   }
 
+  // 本轮携带的历史：history_count 是后端落库时的真实值，0 也有效（首轮对话）；
+  // 快照缺失时后端不下发，此时是「未知」而非 0。
+  const historyCount = run.history_count;
+  const hasHistory = historyCount !== undefined;
+  const modelLabel = modelNameOf(run);
+
   records.push({
     id: `r${run.run_id}-dispatch`,
     kind: 'context',
@@ -98,7 +117,7 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
         key: 'summary',
         label: '概述',
         content: [
-          `模型：${run.model_name}${run.provider_name ? ` · ${run.provider_name}` : ''}`,
+          `模型：${modelLabel}${run.provider_name ? ` · ${run.provider_name}` : ''}`,
           `状态：${run.status}`,
           ttftMs === undefined
             ? '首 token：未收到（失败或提供方未上报）'
@@ -107,6 +126,13 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
             ? '本轮仍在进行中'
             : `总时长：${formatDuration(endedAt - run.created_at)}`,
           `本轮消息：${run.messages.length} 条`,
+          hasHistory
+            ? `携带历史：${historyCount} 条` +
+              (run.history_rounds ? `（轮数上限 ${run.history_rounds}）` : '')
+            : '携带历史：未记录',
+          run.context_window
+            ? `上下文上限：${formatTokens(run.context_window)} tokens`
+            : '上下文上限：未知（模型已删除或未配置）',
         ].join('\n'),
       },
       jsonTab('timing', '计时', {
@@ -116,6 +142,14 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
         first_token_at: run.first_token_at,
         completed_at: run.completed_at,
         failed_at: run.failed_at,
+      }),
+      jsonTab('request', '请求快照', {
+        model: run.model_name_snapshot ?? run.model_name,
+        provider: run.provider_name,
+        context_window: run.context_window,
+        max_output_tokens: run.max_output_tokens,
+        history_count: run.history_count,
+        history_rounds: run.history_rounds,
       }),
     ],
   });
@@ -196,6 +230,15 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
   const hasUsage =
     run.input_tokens !== undefined || run.output_tokens !== undefined;
 
+  // 快照缺失（老数据）→ 整个 context 留空，而不是编一个「0 条历史」
+  const context: TrajectoryContext | undefined = hasHistory
+    ? {
+        messageCount: historyCount,
+        rounds: run.history_rounds ?? 0,
+        // tokens 无法从快照还原（只存了消息 id/role/时间，没有正文），留空
+      }
+    : undefined;
+
   return {
     turn,
     runId: run.run_id,
@@ -211,11 +254,14 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
       error: run.last_error,
     },
     model: {
-      name: run.model_name,
+      name: modelNameOf(run),
       provider: run.provider_name,
-      // 该接口不返回上下文上限，保持未知而不是猜一个
-      contextWindow: 0,
+      // 模型已删除时后端不下发上限：保持 0（未知），不要猜
+      contextWindow: run.context_window ?? 0,
+      maxOutputTokens: run.max_output_tokens ?? 0,
+      snapshotName: run.model_name_snapshot,
     },
+    context,
     records,
   };
 }

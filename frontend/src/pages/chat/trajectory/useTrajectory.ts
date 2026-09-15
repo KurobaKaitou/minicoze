@@ -143,6 +143,8 @@ export function useTrajectory() {
             name: model.name,
             provider: model.provider_name,
             contextWindow: model.context_window,
+            // 实时打点拿不到单次输出上限（模型列表接口没带），保持未知
+            maxOutputTokens: 0,
           }
         : undefined;
 
@@ -153,7 +155,11 @@ export function useTrajectory() {
         records.push({
           id: contextId,
           kind: 'context',
-          summary: `携带最近 ${context.rounds} 轮内的 ${historyCount} 条历史消息（约 ${formatTokens(context.tokens)} tokens）`,
+          summary:
+            `携带最近 ${context.rounds} 轮内的 ${historyCount} 条历史消息` +
+            (context.tokens === undefined
+              ? ''
+              : `（约 ${formatTokens(context.tokens)} tokens）`),
           startedAt: now,
           endedAt: now,
           status: 'complete',

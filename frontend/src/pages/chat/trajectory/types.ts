@@ -98,18 +98,31 @@ export interface TrajectoryModel {
   provider?: string;
   /** 上下文上限（0 = 未知） */
   contextWindow: number;
+  /** 单次输出上限（0 = 未知） */
+  maxOutputTokens: number;
+  /**
+   * 落库时使用的模型名。模型改名或删除后，name 可能已失真，
+   * 这里保留「当时用的名字」用于对照。
+   */
+  snapshotName?: string;
 }
 
-/** 本轮请求携带的上下文快照 */
+/**
+ * 本轮请求携带的上下文快照。
+ *
+ * tokens 是可选的：服务端快照只存了历史消息的 id/role/时间，没有正文，
+ * 因此无法精确计价。只有进行中一轮（前端 SSE 打点）才有估算值。
+ * 绝不为了填满字段而编一个数字。
+ */
 export interface TrajectoryContext {
   /** 参与本轮请求的消息条数 */
   messageCount: number;
-  /** 估算 token 数 */
-  tokens: number;
+  /** 估算 token 数；未估算时为 undefined */
+  tokens?: number;
   /** 历史轮数上限 */
   rounds: number;
-  /** 是否因轮数上限截断了更早的历史 */
-  truncated: boolean;
+  /** 是否因轮数上限截断了更早的历史（仅在能判断时给出） */
+  truncated?: boolean;
 }
 
 /** 一轮对话 */

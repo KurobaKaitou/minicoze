@@ -126,14 +126,19 @@ struct TrajectoryRun {
     3: required i64 model_id (agw.js_conv = "str", api.js_conv = "true")
     4: required string model_name // run 时使用的模型名(join model_info)
     5: optional string provider_name // 供应商显示名
-    6: required i64 created_at // 请求发起时刻(ms):run_record 落库时间
-    7: required i64 first_token_at // 首 token 时刻(ms);0=未收到(失败/未上报)
-    8: required i64 completed_at // 完成时刻(ms);0=未完成
-    9: required i64 failed_at // 失败时刻(ms);0=未失败
-    10: optional string last_error // 失败原因
-    11: optional i64 input_tokens // 0 或未上报时前端显示「未报告」
-    12: optional i64 output_tokens
-    13: required list<TrajectoryMessage> messages // 本轮消息,时间正序
+    6: optional i64 context_window
+    7: optional i64 max_output_tokens
+    8: required i64 created_at // 请求发起时刻(ms):run_record 落库时间
+    9: required i64 first_token_at// 首 token 时刻(ms);0=未收到(失败/未上报)
+    10: required i64 completed_at // 完成时刻(ms);0=未完成
+    11: required i64 failed_at // 失败时刻(ms);0=未失败
+    12: optional string last_error // 失败原因
+    13: optional i64 input_tokens// 0 或未上报时前端显示「未报告」
+    14: optional i64 output_tokens
+    15: required list<TrajectoryMessage> messages // 本轮消息,时间正序
+    16: optional i32 history_count
+    17: optional i32 history_rounds
+    18: optional string model_name_snapshot
 }
 
 struct ListTrajectoryRequest {

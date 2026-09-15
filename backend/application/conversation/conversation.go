@@ -13,6 +13,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/ternary"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
+	"github.com/cloudwego/hertz/pkg/common/json"
 )
 
 var ApplicationSVC = &ApplicationService{}
@@ -23,8 +24,17 @@ type ApplicationService struct {
 }
 
 type trajectoryModel struct {
-	name     string
-	provider string
+	name            string
+	contextWindow   int64
+	maxOutputTokens int64
+	provider        string
+}
+
+type runSnapshot struct {
+	Model         string `json:"model"`
+	Provider      string `json:"provider"`
+	HistoryCount  *int32 `json:"history_count"`
+	HistoryRounds *int32 `json:"history_rounds"`
 }
 
 func (s *ApplicationService) ListConversations(ctx context.Context, req *conversation.ListConversationsRequest) (resp *conversation.ListConversationsResponse, err error) {
@@ -141,9 +151,15 @@ func (s *ApplicationService) ListTrajectory(ctx context.Context, req *conversati
 	if len(runDOs) == 0 {
 		return resp, nil
 	}
+	snapshots := make(map[int64]*runSnapshot, len(runDOs))
+	for _, runDO := range runDOs {
+		snapshots[runDO.ID] = parseRunSnapshot(runDO.ChatRequest)
+	}
+
 	runIDs := slices.Transform(runDOs, func(runDO *entity.Run) int64 {
 		return runDO.ID
 	})
+
 	messageDOs, err := s.DomainSVC.ListMessagesByRunIDs(ctx, req.GetConversationID(), uid, runIDs)
 	if err != nil {
 		return nil, err
@@ -151,28 +167,49 @@ func (s *ApplicationService) ListTrajectory(ctx context.Context, req *conversati
 	messageByRun := slices.GroupBy(messageDOs, func(m *entity.Message) (int64, *entity.Message) {
 		return m.RunID, m
 	})
+
 	metaCache := make(map[int64]trajectoryModel)
-	resolveMeta := func(modelID int64) trajectoryModel {
+	resolveMeta := func(modelID int64, snap *runSnapshot) trajectoryModel {
 		if meta, ok := metaCache[modelID]; ok {
 			return meta
 		}
-		var meta trajectoryModel
 		if modelDO, err := s.ModelSVC.GetModel(ctx, modelID); err == nil {
-			meta.name = modelDO.Name
+			meta := trajectoryModel{
+				name:            modelDO.Name,
+				contextWindow:   modelDO.ContextWindow,
+				maxOutputTokens: modelDO.MaxOutputTokens,
+			}
 			if providerDO, err := s.ModelSVC.GetProvider(ctx, modelDO.ProviderID); err == nil {
 				meta.provider = providerDO.Name
 			}
+			metaCache[modelID] = meta
+			return meta
 		}
-		metaCache[modelID] = meta
-		return meta
+		if snap != nil {
+			return trajectoryModel{name: snap.Model, provider: snap.Provider}
+		}
+		return trajectoryModel{}
 	}
+
 	for _, runDO := range runDOs {
-		resp.Data = append(resp.Data, runDo2Trajectory(runDO, resolveMeta(runDO.ModelID), messageByRun[runDO.ID]))
+		snap := snapshots[runDO.ID]
+		resp.Data = append(resp.Data, runDo2Trajectory(runDO, resolveMeta(runDO.ModelID, snap), snap, messageByRun[runDO.ID]))
 	}
 	return resp, nil
 }
 
-func runDo2Trajectory(runDO *entity.Run, model trajectoryModel, messageDOs []*entity.Message) *conversation.TrajectoryRun {
+func parseRunSnapshot(raw string) *runSnapshot {
+	if raw == "" {
+		return nil
+	}
+	var snap runSnapshot
+	if err := json.Unmarshal([]byte(raw), &snap); err != nil {
+		return nil
+	}
+	return &snap
+}
+
+func runDo2Trajectory(runDO *entity.Run, model trajectoryModel, snapshot *runSnapshot, messageDOs []*entity.Message) *conversation.TrajectoryRun {
 	run := &conversation.TrajectoryRun{
 		RunID:        runDO.ID,
 		Status:       string(runDO.Status),
@@ -182,8 +219,12 @@ func runDo2Trajectory(runDO *entity.Run, model trajectoryModel, messageDOs []*en
 		FirstTokenAt: runDO.FirstTokenAt,
 		CompletedAt:  runDO.CompletedAt,
 		FailedAt:     runDO.FailedAt,
-		// Messages 同样是 required：空数组不能是 null
-		Messages: make([]*conversation.TrajectoryMessage, 0, len(messageDOs)),
+		Messages:     make([]*conversation.TrajectoryMessage, 0, len(messageDOs)),
+	}
+	if model.name != "" {
+		contextWindow, maxOutputTokens := model.contextWindow, model.maxOutputTokens
+		run.ContextWindow = &contextWindow
+		run.MaxOutputTokens = &maxOutputTokens
 	}
 	if model.provider != "" {
 		providerName := model.provider
@@ -194,10 +235,21 @@ func runDo2Trajectory(runDO *entity.Run, model trajectoryModel, messageDOs []*en
 		run.LastError = &lastError
 	}
 	if runDO.Usage != nil {
-		// 注意：上报 0 与未上报语义不同，这里用取地址保留「已上报 0」
 		inputTokens, outputTokens := runDO.Usage.InputTokens, runDO.Usage.OutputTokens
 		run.InputTokens = &inputTokens
 		run.OutputTokens = &outputTokens
+	}
+	if snapshot != nil {
+		if snapshot.Model != "" {
+			modelNameSnapshot := snapshot.Model
+			run.ModelNameSnapshot = &modelNameSnapshot
+		}
+	}
+	if snapshot != nil && snapshot.HistoryCount != nil {
+		run.HistoryCount = snapshot.HistoryCount
+	}
+	if snapshot != nil && snapshot.HistoryRounds != nil {
+		run.HistoryRounds = snapshot.HistoryRounds
 	}
 	for _, messageDO := range messageDOs {
 		msg := &conversation.TrajectoryMessage{

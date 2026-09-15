@@ -492,8 +492,15 @@ export interface TrajectoryRun {
   /** created / in_progress / completed / failed */
   status: string;
   model_id: string;
+  /** 模型名；模型已删除时后端用快照兜底，仍可能为空 */
   model_name: string;
   provider_name?: string;
+  /**
+   * 上下文上限（tokens）。模型已从库中删除时缺省——此时上限无可靠来源，
+   * 不要当成 0（0 会被读成「上限就是 0」）。
+   */
+  context_window?: number;
+  max_output_tokens?: number;
   created_at: number;
   first_token_at: number;
   completed_at: number;
@@ -504,4 +511,13 @@ export interface TrajectoryRun {
   output_tokens?: number;
   /** 本轮消息，时间正序 */
   messages: TrajectoryMessage[];
+  /**
+   * 本轮请求携带的历史消息条数。来自 run 落库时的请求快照，
+   * 首轮对话是 0（真实值）；快照缺失时缺省（未知）。
+   */
+  history_count?: number;
+  /** 后端组装历史时的轮数上限（当前固定 10） */
+  history_rounds?: number;
+  /** 落库时使用的模型名：模型被删除后靠它还原历史轨迹的模型列 */
+  model_name_snapshot?: string;
 }

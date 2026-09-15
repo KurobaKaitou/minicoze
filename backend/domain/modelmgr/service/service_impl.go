@@ -5,8 +5,10 @@ import (
 	"fmt"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
+	"github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/internal/catalog"
 	"github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/repository"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/ternary"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 )
 
@@ -67,7 +69,7 @@ func (s *serviceImpl) SyncProviderModels(ctx context.Context, providerID int64) 
 	if err != nil {
 		return nil, fmt.Errorf("fetch models failed: %w", err)
 	}
-	added, err := s.ModelRepo.UpsertModels(ctx, providerID, buildModelsFromRemote(remoteModels, providerID))
+	added, err := s.ModelRepo.UpsertModels(ctx, providerID, buildModelsFromRemote(remoteModels, providerID, providerInfo.BaseURL))
 	if err != nil {
 		return nil, fmt.Errorf("upsert models failed: %w", err)
 	}
@@ -172,21 +174,27 @@ func (s *serviceImpl) DeleteModel(ctx context.Context, modelID int64) error {
 	return s.ModelRepo.DeleteModel(ctx, modelID)
 }
 
-func buildModelsFromRemote(remote []entity.RemoteModel, providerID int64) []*entity.Model {
+func buildModelsFromRemote(remote []entity.RemoteModel, providerID int64, baseURL string) []*entity.Model {
 	models := make([]*entity.Model, 0, len(remote))
 	for _, r := range remote {
 		if r.Name == "" {
 			continue
 		}
+		displayName, ctxWin, maxOut := r.DisplayName, r.ContextWindow, r.MaxOutputTokens
+		if ctxWin == 0 || displayName == "" || maxOut == 0 {
+			displayName, ctxWin, maxOut = catalog.Lookup(baseURL, r.Name)
+		}
 		models = append(models, &entity.Model{
-			Name:        r.Name,
-			DisplayName: r.DisplayName,
-			Type:        guessModelType(r.Name),
-			ProviderID:  providerID,
-			Capability:  entity.Capability{},
-			Parameters:  defaultParamMeta(),
-			Source:      entity.ModelSourceSynced,
-			Status:      entity.ModelStatusEnabled,
+			Name:            r.Name,
+			DisplayName:     ternary.IFElse(displayName == "", r.Name, displayName),
+			Type:            guessModelType(r.Name),
+			ContextWindow:   ctxWin,
+			MaxOutputTokens: maxOut,
+			ProviderID:      providerID,
+			Capability:      entity.Capability{},
+			Parameters:      defaultParamMeta(),
+			Source:          entity.ModelSourceSynced,
+			Status:          entity.ModelStatusEnabled,
 		})
 	}
 	return models

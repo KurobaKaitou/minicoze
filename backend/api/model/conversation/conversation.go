@@ -4589,22 +4589,27 @@ type TrajectoryRun struct {
 	// run 时使用的模型名(join model_info)
 	ModelName string `thrift:"model_name,4,required" form:"model_name,required" json:"model_name,required" query:"model_name,required"`
 	// 供应商显示名
-	ProviderName *string `thrift:"provider_name,5,optional" form:"provider_name" json:"provider_name,omitempty" query:"provider_name"`
+	ProviderName    *string `thrift:"provider_name,5,optional" form:"provider_name" json:"provider_name,omitempty" query:"provider_name"`
+	ContextWindow   *int64  `thrift:"context_window,6,optional" form:"context_window" json:"context_window,omitempty" query:"context_window"`
+	MaxOutputTokens *int64  `thrift:"max_output_tokens,7,optional" form:"max_output_tokens" json:"max_output_tokens,omitempty" query:"max_output_tokens"`
 	// 请求发起时刻(ms):run_record 落库时间
-	CreatedAt int64 `thrift:"created_at,6,required" form:"created_at,required" json:"created_at,required" query:"created_at,required"`
+	CreatedAt int64 `thrift:"created_at,8,required" form:"created_at,required" json:"created_at,required" query:"created_at,required"`
 	// 首 token 时刻(ms);0=未收到(失败/未上报)
-	FirstTokenAt int64 `thrift:"first_token_at,7,required" form:"first_token_at,required" json:"first_token_at,required" query:"first_token_at,required"`
+	FirstTokenAt int64 `thrift:"first_token_at,9,required" form:"first_token_at,required" json:"first_token_at,required" query:"first_token_at,required"`
 	// 完成时刻(ms);0=未完成
-	CompletedAt int64 `thrift:"completed_at,8,required" form:"completed_at,required" json:"completed_at,required" query:"completed_at,required"`
+	CompletedAt int64 `thrift:"completed_at,10,required" form:"completed_at,required" json:"completed_at,required" query:"completed_at,required"`
 	// 失败时刻(ms);0=未失败
-	FailedAt int64 `thrift:"failed_at,9,required" form:"failed_at,required" json:"failed_at,required" query:"failed_at,required"`
+	FailedAt int64 `thrift:"failed_at,11,required" form:"failed_at,required" json:"failed_at,required" query:"failed_at,required"`
 	// 失败原因
-	LastError *string `thrift:"last_error,10,optional" form:"last_error" json:"last_error,omitempty" query:"last_error"`
+	LastError *string `thrift:"last_error,12,optional" form:"last_error" json:"last_error,omitempty" query:"last_error"`
 	// 0 或未上报时前端显示「未报告」
-	InputTokens  *int64 `thrift:"input_tokens,11,optional" form:"input_tokens" json:"input_tokens,omitempty" query:"input_tokens"`
-	OutputTokens *int64 `thrift:"output_tokens,12,optional" form:"output_tokens" json:"output_tokens,omitempty" query:"output_tokens"`
+	InputTokens  *int64 `thrift:"input_tokens,13,optional" form:"input_tokens" json:"input_tokens,omitempty" query:"input_tokens"`
+	OutputTokens *int64 `thrift:"output_tokens,14,optional" form:"output_tokens" json:"output_tokens,omitempty" query:"output_tokens"`
 	// 本轮消息,时间正序
-	Messages []*TrajectoryMessage `thrift:"messages,13,required,list<TrajectoryMessage>" form:"messages,required" json:"messages,required" query:"messages,required"`
+	Messages          []*TrajectoryMessage `thrift:"messages,15,required,list<TrajectoryMessage>" form:"messages,required" json:"messages,required" query:"messages,required"`
+	HistoryCount      *int32               `thrift:"history_count,16,optional" form:"history_count" json:"history_count,omitempty" query:"history_count"`
+	HistoryRounds     *int32               `thrift:"history_rounds,17,optional" form:"history_rounds" json:"history_rounds,omitempty" query:"history_rounds"`
+	ModelNameSnapshot *string              `thrift:"model_name_snapshot,18,optional" form:"model_name_snapshot" json:"model_name_snapshot,omitempty" query:"model_name_snapshot"`
 }
 
 func NewTrajectoryRun() *TrajectoryRun {
@@ -4637,6 +4642,24 @@ func (p *TrajectoryRun) GetProviderName() (v string) {
 		return TrajectoryRun_ProviderName_DEFAULT
 	}
 	return *p.ProviderName
+}
+
+var TrajectoryRun_ContextWindow_DEFAULT int64
+
+func (p *TrajectoryRun) GetContextWindow() (v int64) {
+	if !p.IsSetContextWindow() {
+		return TrajectoryRun_ContextWindow_DEFAULT
+	}
+	return *p.ContextWindow
+}
+
+var TrajectoryRun_MaxOutputTokens_DEFAULT int64
+
+func (p *TrajectoryRun) GetMaxOutputTokens() (v int64) {
+	if !p.IsSetMaxOutputTokens() {
+		return TrajectoryRun_MaxOutputTokens_DEFAULT
+	}
+	return *p.MaxOutputTokens
 }
 
 func (p *TrajectoryRun) GetCreatedAt() (v int64) {
@@ -4686,24 +4709,64 @@ func (p *TrajectoryRun) GetMessages() (v []*TrajectoryMessage) {
 	return p.Messages
 }
 
+var TrajectoryRun_HistoryCount_DEFAULT int32
+
+func (p *TrajectoryRun) GetHistoryCount() (v int32) {
+	if !p.IsSetHistoryCount() {
+		return TrajectoryRun_HistoryCount_DEFAULT
+	}
+	return *p.HistoryCount
+}
+
+var TrajectoryRun_HistoryRounds_DEFAULT int32
+
+func (p *TrajectoryRun) GetHistoryRounds() (v int32) {
+	if !p.IsSetHistoryRounds() {
+		return TrajectoryRun_HistoryRounds_DEFAULT
+	}
+	return *p.HistoryRounds
+}
+
+var TrajectoryRun_ModelNameSnapshot_DEFAULT string
+
+func (p *TrajectoryRun) GetModelNameSnapshot() (v string) {
+	if !p.IsSetModelNameSnapshot() {
+		return TrajectoryRun_ModelNameSnapshot_DEFAULT
+	}
+	return *p.ModelNameSnapshot
+}
+
 var fieldIDToName_TrajectoryRun = map[int16]string{
 	1:  "run_id",
 	2:  "status",
 	3:  "model_id",
 	4:  "model_name",
 	5:  "provider_name",
-	6:  "created_at",
-	7:  "first_token_at",
-	8:  "completed_at",
-	9:  "failed_at",
-	10: "last_error",
-	11: "input_tokens",
-	12: "output_tokens",
-	13: "messages",
+	6:  "context_window",
+	7:  "max_output_tokens",
+	8:  "created_at",
+	9:  "first_token_at",
+	10: "completed_at",
+	11: "failed_at",
+	12: "last_error",
+	13: "input_tokens",
+	14: "output_tokens",
+	15: "messages",
+	16: "history_count",
+	17: "history_rounds",
+	18: "model_name_snapshot",
 }
 
 func (p *TrajectoryRun) IsSetProviderName() bool {
 	return p.ProviderName != nil
+}
+
+func (p *TrajectoryRun) IsSetContextWindow() bool {
+	return p.ContextWindow != nil
+}
+
+func (p *TrajectoryRun) IsSetMaxOutputTokens() bool {
+	return p.MaxOutputTokens != nil
 }
 
 func (p *TrajectoryRun) IsSetLastError() bool {
@@ -4716,6 +4779,18 @@ func (p *TrajectoryRun) IsSetInputTokens() bool {
 
 func (p *TrajectoryRun) IsSetOutputTokens() bool {
 	return p.OutputTokens != nil
+}
+
+func (p *TrajectoryRun) IsSetHistoryCount() bool {
+	return p.HistoryCount != nil
+}
+
+func (p *TrajectoryRun) IsSetHistoryRounds() bool {
+	return p.HistoryRounds != nil
+}
+
+func (p *TrajectoryRun) IsSetModelNameSnapshot() bool {
+	return p.ModelNameSnapshot != nil
 }
 
 func (p *TrajectoryRun) Read(iprot thrift.TProtocol) (err error) {
@@ -4795,7 +4870,6 @@ func (p *TrajectoryRun) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField6(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetCreatedAt = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -4804,7 +4878,6 @@ func (p *TrajectoryRun) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField7(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetFirstTokenAt = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -4813,7 +4886,7 @@ func (p *TrajectoryRun) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField8(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetCompletedAt = true
+				issetCreatedAt = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -4822,15 +4895,16 @@ func (p *TrajectoryRun) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField9(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetFailedAt = true
+				issetFirstTokenAt = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
 		case 10:
-			if fieldTypeId == thrift.STRING {
+			if fieldTypeId == thrift.I64 {
 				if err = p.ReadField10(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetCompletedAt = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -4839,11 +4913,12 @@ func (p *TrajectoryRun) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField11(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetFailedAt = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
 		case 12:
-			if fieldTypeId == thrift.I64 {
+			if fieldTypeId == thrift.STRING {
 				if err = p.ReadField12(iprot); err != nil {
 					goto ReadFieldError
 				}
@@ -4851,11 +4926,51 @@ func (p *TrajectoryRun) Read(iprot thrift.TProtocol) (err error) {
 				goto SkipFieldError
 			}
 		case 13:
-			if fieldTypeId == thrift.LIST {
+			if fieldTypeId == thrift.I64 {
 				if err = p.ReadField13(iprot); err != nil {
 					goto ReadFieldError
 				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 14:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField14(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 15:
+			if fieldTypeId == thrift.LIST {
+				if err = p.ReadField15(iprot); err != nil {
+					goto ReadFieldError
+				}
 				issetMessages = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 16:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField16(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 17:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField17(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 18:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField18(iprot); err != nil {
+					goto ReadFieldError
+				}
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -4893,27 +5008,27 @@ func (p *TrajectoryRun) Read(iprot thrift.TProtocol) (err error) {
 	}
 
 	if !issetCreatedAt {
-		fieldId = 6
-		goto RequiredFieldNotSetError
-	}
-
-	if !issetFirstTokenAt {
-		fieldId = 7
-		goto RequiredFieldNotSetError
-	}
-
-	if !issetCompletedAt {
 		fieldId = 8
 		goto RequiredFieldNotSetError
 	}
 
-	if !issetFailedAt {
+	if !issetFirstTokenAt {
 		fieldId = 9
 		goto RequiredFieldNotSetError
 	}
 
+	if !issetCompletedAt {
+		fieldId = 10
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetFailedAt {
+		fieldId = 11
+		goto RequiredFieldNotSetError
+	}
+
 	if !issetMessages {
-		fieldId = 13
+		fieldId = 15
 		goto RequiredFieldNotSetError
 	}
 	return nil
@@ -4991,24 +5106,24 @@ func (p *TrajectoryRun) ReadField5(iprot thrift.TProtocol) error {
 }
 func (p *TrajectoryRun) ReadField6(iprot thrift.TProtocol) error {
 
-	var _field int64
+	var _field *int64
 	if v, err := iprot.ReadI64(); err != nil {
 		return err
 	} else {
-		_field = v
+		_field = &v
 	}
-	p.CreatedAt = _field
+	p.ContextWindow = _field
 	return nil
 }
 func (p *TrajectoryRun) ReadField7(iprot thrift.TProtocol) error {
 
-	var _field int64
+	var _field *int64
 	if v, err := iprot.ReadI64(); err != nil {
 		return err
 	} else {
-		_field = v
+		_field = &v
 	}
-	p.FirstTokenAt = _field
+	p.MaxOutputTokens = _field
 	return nil
 }
 func (p *TrajectoryRun) ReadField8(iprot thrift.TProtocol) error {
@@ -5019,7 +5134,7 @@ func (p *TrajectoryRun) ReadField8(iprot thrift.TProtocol) error {
 	} else {
 		_field = v
 	}
-	p.CompletedAt = _field
+	p.CreatedAt = _field
 	return nil
 }
 func (p *TrajectoryRun) ReadField9(iprot thrift.TProtocol) error {
@@ -5030,10 +5145,32 @@ func (p *TrajectoryRun) ReadField9(iprot thrift.TProtocol) error {
 	} else {
 		_field = v
 	}
-	p.FailedAt = _field
+	p.FirstTokenAt = _field
 	return nil
 }
 func (p *TrajectoryRun) ReadField10(iprot thrift.TProtocol) error {
+
+	var _field int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.CompletedAt = _field
+	return nil
+}
+func (p *TrajectoryRun) ReadField11(iprot thrift.TProtocol) error {
+
+	var _field int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.FailedAt = _field
+	return nil
+}
+func (p *TrajectoryRun) ReadField12(iprot thrift.TProtocol) error {
 
 	var _field *string
 	if v, err := iprot.ReadString(); err != nil {
@@ -5044,7 +5181,7 @@ func (p *TrajectoryRun) ReadField10(iprot thrift.TProtocol) error {
 	p.LastError = _field
 	return nil
 }
-func (p *TrajectoryRun) ReadField11(iprot thrift.TProtocol) error {
+func (p *TrajectoryRun) ReadField13(iprot thrift.TProtocol) error {
 
 	var _field *int64
 	if v, err := iprot.ReadI64(); err != nil {
@@ -5055,7 +5192,7 @@ func (p *TrajectoryRun) ReadField11(iprot thrift.TProtocol) error {
 	p.InputTokens = _field
 	return nil
 }
-func (p *TrajectoryRun) ReadField12(iprot thrift.TProtocol) error {
+func (p *TrajectoryRun) ReadField14(iprot thrift.TProtocol) error {
 
 	var _field *int64
 	if v, err := iprot.ReadI64(); err != nil {
@@ -5066,7 +5203,7 @@ func (p *TrajectoryRun) ReadField12(iprot thrift.TProtocol) error {
 	p.OutputTokens = _field
 	return nil
 }
-func (p *TrajectoryRun) ReadField13(iprot thrift.TProtocol) error {
+func (p *TrajectoryRun) ReadField15(iprot thrift.TProtocol) error {
 	_, size, err := iprot.ReadListBegin()
 	if err != nil {
 		return err
@@ -5087,6 +5224,39 @@ func (p *TrajectoryRun) ReadField13(iprot thrift.TProtocol) error {
 		return err
 	}
 	p.Messages = _field
+	return nil
+}
+func (p *TrajectoryRun) ReadField16(iprot thrift.TProtocol) error {
+
+	var _field *int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.HistoryCount = _field
+	return nil
+}
+func (p *TrajectoryRun) ReadField17(iprot thrift.TProtocol) error {
+
+	var _field *int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.HistoryRounds = _field
+	return nil
+}
+func (p *TrajectoryRun) ReadField18(iprot thrift.TProtocol) error {
+
+	var _field *string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.ModelNameSnapshot = _field
 	return nil
 }
 
@@ -5146,6 +5316,26 @@ func (p *TrajectoryRun) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField13(oprot); err != nil {
 			fieldId = 13
+			goto WriteFieldError
+		}
+		if err = p.writeField14(oprot); err != nil {
+			fieldId = 14
+			goto WriteFieldError
+		}
+		if err = p.writeField15(oprot); err != nil {
+			fieldId = 15
+			goto WriteFieldError
+		}
+		if err = p.writeField16(oprot); err != nil {
+			fieldId = 16
+			goto WriteFieldError
+		}
+		if err = p.writeField17(oprot); err != nil {
+			fieldId = 17
+			goto WriteFieldError
+		}
+		if err = p.writeField18(oprot); err != nil {
+			fieldId = 18
 			goto WriteFieldError
 		}
 	}
@@ -5254,14 +5444,16 @@ WriteFieldEndError:
 }
 
 func (p *TrajectoryRun) writeField6(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("created_at", thrift.I64, 6); err != nil {
-		goto WriteFieldBeginError
-	}
-	if err := oprot.WriteI64(p.CreatedAt); err != nil {
-		return err
-	}
-	if err = oprot.WriteFieldEnd(); err != nil {
-		goto WriteFieldEndError
+	if p.IsSetContextWindow() {
+		if err = oprot.WriteFieldBegin("context_window", thrift.I64, 6); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI64(*p.ContextWindow); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
 	}
 	return nil
 WriteFieldBeginError:
@@ -5271,14 +5463,16 @@ WriteFieldEndError:
 }
 
 func (p *TrajectoryRun) writeField7(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("first_token_at", thrift.I64, 7); err != nil {
-		goto WriteFieldBeginError
-	}
-	if err := oprot.WriteI64(p.FirstTokenAt); err != nil {
-		return err
-	}
-	if err = oprot.WriteFieldEnd(); err != nil {
-		goto WriteFieldEndError
+	if p.IsSetMaxOutputTokens() {
+		if err = oprot.WriteFieldBegin("max_output_tokens", thrift.I64, 7); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI64(*p.MaxOutputTokens); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
 	}
 	return nil
 WriteFieldBeginError:
@@ -5288,10 +5482,10 @@ WriteFieldEndError:
 }
 
 func (p *TrajectoryRun) writeField8(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("completed_at", thrift.I64, 8); err != nil {
+	if err = oprot.WriteFieldBegin("created_at", thrift.I64, 8); err != nil {
 		goto WriteFieldBeginError
 	}
-	if err := oprot.WriteI64(p.CompletedAt); err != nil {
+	if err := oprot.WriteI64(p.CreatedAt); err != nil {
 		return err
 	}
 	if err = oprot.WriteFieldEnd(); err != nil {
@@ -5305,10 +5499,10 @@ WriteFieldEndError:
 }
 
 func (p *TrajectoryRun) writeField9(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("failed_at", thrift.I64, 9); err != nil {
+	if err = oprot.WriteFieldBegin("first_token_at", thrift.I64, 9); err != nil {
 		goto WriteFieldBeginError
 	}
-	if err := oprot.WriteI64(p.FailedAt); err != nil {
+	if err := oprot.WriteI64(p.FirstTokenAt); err != nil {
 		return err
 	}
 	if err = oprot.WriteFieldEnd(); err != nil {
@@ -5322,16 +5516,14 @@ WriteFieldEndError:
 }
 
 func (p *TrajectoryRun) writeField10(oprot thrift.TProtocol) (err error) {
-	if p.IsSetLastError() {
-		if err = oprot.WriteFieldBegin("last_error", thrift.STRING, 10); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteString(*p.LastError); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("completed_at", thrift.I64, 10); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.CompletedAt); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -5341,16 +5533,14 @@ WriteFieldEndError:
 }
 
 func (p *TrajectoryRun) writeField11(oprot thrift.TProtocol) (err error) {
-	if p.IsSetInputTokens() {
-		if err = oprot.WriteFieldBegin("input_tokens", thrift.I64, 11); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteI64(*p.InputTokens); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("failed_at", thrift.I64, 11); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.FailedAt); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -5360,11 +5550,11 @@ WriteFieldEndError:
 }
 
 func (p *TrajectoryRun) writeField12(oprot thrift.TProtocol) (err error) {
-	if p.IsSetOutputTokens() {
-		if err = oprot.WriteFieldBegin("output_tokens", thrift.I64, 12); err != nil {
+	if p.IsSetLastError() {
+		if err = oprot.WriteFieldBegin("last_error", thrift.STRING, 12); err != nil {
 			goto WriteFieldBeginError
 		}
-		if err := oprot.WriteI64(*p.OutputTokens); err != nil {
+		if err := oprot.WriteString(*p.LastError); err != nil {
 			return err
 		}
 		if err = oprot.WriteFieldEnd(); err != nil {
@@ -5379,7 +5569,45 @@ WriteFieldEndError:
 }
 
 func (p *TrajectoryRun) writeField13(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("messages", thrift.LIST, 13); err != nil {
+	if p.IsSetInputTokens() {
+		if err = oprot.WriteFieldBegin("input_tokens", thrift.I64, 13); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI64(*p.InputTokens); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 13 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 13 end error: ", p), err)
+}
+
+func (p *TrajectoryRun) writeField14(oprot thrift.TProtocol) (err error) {
+	if p.IsSetOutputTokens() {
+		if err = oprot.WriteFieldBegin("output_tokens", thrift.I64, 14); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI64(*p.OutputTokens); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 14 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 14 end error: ", p), err)
+}
+
+func (p *TrajectoryRun) writeField15(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("messages", thrift.LIST, 15); err != nil {
 		goto WriteFieldBeginError
 	}
 	if err := oprot.WriteListBegin(thrift.STRUCT, len(p.Messages)); err != nil {
@@ -5398,9 +5626,66 @@ func (p *TrajectoryRun) writeField13(oprot thrift.TProtocol) (err error) {
 	}
 	return nil
 WriteFieldBeginError:
-	return thrift.PrependError(fmt.Sprintf("%T write field 13 begin error: ", p), err)
+	return thrift.PrependError(fmt.Sprintf("%T write field 15 begin error: ", p), err)
 WriteFieldEndError:
-	return thrift.PrependError(fmt.Sprintf("%T write field 13 end error: ", p), err)
+	return thrift.PrependError(fmt.Sprintf("%T write field 15 end error: ", p), err)
+}
+
+func (p *TrajectoryRun) writeField16(oprot thrift.TProtocol) (err error) {
+	if p.IsSetHistoryCount() {
+		if err = oprot.WriteFieldBegin("history_count", thrift.I32, 16); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI32(*p.HistoryCount); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 16 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 16 end error: ", p), err)
+}
+
+func (p *TrajectoryRun) writeField17(oprot thrift.TProtocol) (err error) {
+	if p.IsSetHistoryRounds() {
+		if err = oprot.WriteFieldBegin("history_rounds", thrift.I32, 17); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI32(*p.HistoryRounds); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 17 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 17 end error: ", p), err)
+}
+
+func (p *TrajectoryRun) writeField18(oprot thrift.TProtocol) (err error) {
+	if p.IsSetModelNameSnapshot() {
+		if err = oprot.WriteFieldBegin("model_name_snapshot", thrift.STRING, 18); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteString(*p.ModelNameSnapshot); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 18 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 18 end error: ", p), err)
 }
 
 func (p *TrajectoryRun) String() string {
