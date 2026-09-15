@@ -211,7 +211,7 @@ func (s *serviceImpl) ListMessages(ctx context.Context, conversationID, userID i
 	if err != nil {
 		return nil, err
 	}
-	return s.MessageRepo.ListByConversation(ctx, conversationDO.ID, limit)
+	return s.MessageRepo.ListByConversation(ctx, conversationDO.ID, conversationDO.SectionID, limit)
 }
 
 func (s *serviceImpl) CreateRunRecord(ctx context.Context, runDO *entity.Run) (*entity.Run, error) {

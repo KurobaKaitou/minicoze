@@ -15,6 +15,15 @@ import type {
 } from './types';
 
 /**
+ * 轨迹口径：只取当前 section。
+ *
+ * 「清空上下文」在后端是滚出一个新 section（O(1)），旧消息与旧 run 归档保留。
+ * 轨迹页与对话页必须同口径 —— 否则对话页已经清空，轨迹页却还从「第 3 轮」开始
+ * 计数，两个页面对不上。归档数据没有被删除，需要回看时把这里改成 false 即可。
+ */
+const CURRENT_SECTION_ONLY = true;
+
+/**
  * 调用轨迹的数据源。
  *
  * 两个来源合成一份台账：
@@ -82,7 +91,10 @@ export function useTrajectory() {
     }
     setLoading(true);
     try {
-      const runs = await conversationApi.trajectory({ conversationId });
+      const runs = await conversationApi.trajectory({
+        conversationId,
+        currentSectionOnly: CURRENT_SECTION_ONLY,
+      });
       if (seq !== requestSeqRef.current) return;
       setHistoryTurns(runsToTurns(runs));
       setError(null);
@@ -102,7 +114,10 @@ export function useTrajectory() {
     const seq = ++requestSeqRef.current;
     const liveSeq = liveSeqRef.current;
     try {
-      const runs = await conversationApi.trajectory({ conversationId: id });
+      const runs = await conversationApi.trajectory({
+        conversationId: id,
+        currentSectionOnly: CURRENT_SECTION_ONLY,
+      });
       if (seq !== requestSeqRef.current) return;
       setHistoryTurns(runsToTurns(runs));
       // 服务端已接管这一轮，丢弃本地打点的临时副本

@@ -334,10 +334,14 @@ export function ChatPage() {
   };
 
   const handleClear = async () => {
-    await clearHistory();
+    const cleared = await clearHistory();
+    // 清空失败已在 composer 内提示，轨迹保持原样
+    if (!cleared) return;
     setVerboseSteps([]);
-    // 轨迹是执行日志：清空上下文只影响后续请求携带的历史，不抹掉已有台账
+    // 会话已进入新 section：丢掉本地打点，再重拉一次服务端台账，
+    // 让轨迹与对话页同口径（轮次从第 1 轮重新计数）。
     traj.reset();
+    await loadTrajectory(conversationId);
     message.success('上下文已清空');
   };
 

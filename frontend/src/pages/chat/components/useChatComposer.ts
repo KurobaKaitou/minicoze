@@ -246,14 +246,19 @@ export function useChatComposer({
     );
   }, []);
 
-  /** 清空上下文：后端滚出新 section（O(1)），旧消息归档不删除 */
-  const clearHistory = useCallback(async () => {
-    if (!conv || streaming) return;
+  /**
+   * 清空上下文：后端滚出新 section（O(1)），旧消息归档不删除。
+   * 返回是否成功 —— 调用方据此决定要不要重拉轨迹、要不要提示成功。
+   */
+  const clearHistory = useCallback(async (): Promise<boolean> => {
+    if (!conv || streaming) return false;
     try {
       await conversationApi.clearHistory(conv.conversation_id);
       setMessages([]);
+      return true;
     } catch (e) {
       onError?.(e instanceof Error ? e.message : '清空失败');
+      return false;
     }
   }, [conv, streaming, onError]);
 

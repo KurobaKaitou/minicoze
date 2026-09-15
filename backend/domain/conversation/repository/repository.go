@@ -35,7 +35,8 @@ type MessageRepository interface {
 	BatchCreate(ctx context.Context, messageDOList []*entity.Message) error
 	// ListByRunIDs 按 (created_at, id) 升序返回,保证 user 消息先于同轮的 assistant 消息
 	ListByRunIDs(ctx context.Context, conversationID int64, runIDs []int64) ([]*entity.Message, error)
-	ListByConversation(ctx context.Context, conversationID int64, limit int) ([]*entity.Message, error)
+	// ListByConversation 返回指定 section 的消息,按 (created_at, id) 升序。
+	ListByConversation(ctx context.Context, conversationID, sectionID int64, limit int) ([]*entity.Message, error)
 }
 
 type RunRepository interface {

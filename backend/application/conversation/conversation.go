@@ -140,7 +140,11 @@ func (s *ApplicationService) UpdateConversationModel(ctx context.Context, req *c
 
 func (s *ApplicationService) ListTrajectory(ctx context.Context, req *conversation.ListTrajectoryRequest) (resp *conversation.ListTrajectoryResponse, err error) {
 	uid := ctxutil.MustGetUIDFromCtx(ctx)
-	runDOs, err := s.DomainSVC.ListRuns(ctx, req.GetConversationID(), uid, req.GetCurrentSectionOnly(), int(req.GetLimit()))
+	sectionOnly := true
+	if req.GetCurrentSectionOnly() {
+		sectionOnly = req.GetCurrentSectionOnly()
+	}
+	runDOs, err := s.DomainSVC.ListRuns(ctx, req.GetConversationID(), uid, sectionOnly, int(req.GetLimit()))
 	if err != nil {
 		return nil, err
 	}

@@ -83,7 +83,7 @@ func (c *ConversationDAO) Delete(ctx context.Context, conversationID int64) erro
 
 func (c *ConversationDAO) UpdateSection(ctx context.Context, conversationID, newSectionID int64) error {
 	_, err := c.query.Conversation.WithContext(ctx).Where(c.query.Conversation.ID.Eq(conversationID)).
-		Updates(c.query.Conversation.SectionID.Value(newSectionID))
+		UpdateSimple(c.query.Conversation.SectionID.Value(newSectionID))
 	if err != nil {
 		return fmt.Errorf("update conversation: %w", err)
 	}
