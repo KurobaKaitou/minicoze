@@ -170,6 +170,11 @@ func (s *serviceImpl) CreateMessage(ctx context.Context, params CreateMessagePar
 	if params.Content == "" {
 		return nil, fmt.Errorf("create message: message content is required")
 	}
+	switch params.Role {
+	case entity.MessageRoleUser, entity.MessageRoleAssistant:
+	default:
+		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "message role is incorrect"))
+	}
 	conversation, err := s.getOwnedConversation(ctx, params.ConversationID, params.UserID)
 	if err != nil {
 		return nil, err
