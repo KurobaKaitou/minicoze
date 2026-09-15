@@ -25,6 +25,7 @@ import (
 	"runtime"
 	"strings"
 
+	agentEntity "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/entity"
 	conversationEntity "github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
 	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	"github.com/joho/godotenv"
@@ -53,6 +54,12 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 			"usage": &conversationEntity.Usage{},
 		},
 		"message": {},
+	},
+	"domain/agent/single/internal/dal/query": {
+		"single_agent_draft": {
+			"model_info":      &agentEntity.ModelInfo{},
+			"onboarding_info": &agentEntity.OnboardingInfo{},
+		},
 	},
 }
 
