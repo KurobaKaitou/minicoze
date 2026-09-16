@@ -11,3 +11,6 @@ service ModelService extends model.ModelService {
 }
 service ConversationService extends conversation.ConversationService {
 }
+service ChatService extends chat.ChatService {
+
+}
