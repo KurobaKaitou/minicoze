@@ -153,6 +153,30 @@ struct ListTrajectoryResponse {
     3: required list<TrajectoryRun> data
 }
 
+// debug chat
+struct DebugMessage {
+    1: required i64 message_id (agw.js_conv = "str", api.js_conv = "true")
+    2: required string role            // user / assistant
+    3: required string content
+    4: optional string reasoning_content
+    5: required i64 created_at         // unix milliseconds
+}
+
+struct DebugSessionData {
+    1: required i64 conversation_id (agw.js_conv = "str", api.js_conv = "true")  // 无会话时为 "0"
+    2: required list<DebugMessage> messages  // 按时间正序,默认最多 100 条
+}
+
+struct DebugSessionRequest {
+    1: required i64 agent_id (agw.js_conv = "str", api.js_conv = "true")
+}
+
+struct DebugSessionResponse {
+    1: required i32 code
+    2: required string msg
+    3: required DebugSessionData data
+}
+
 service ConversationService {
     ListConversationsResponse ListConversations(1: ListConversationsRequest request) (api.get = "/api/conversation/list")
 
@@ -169,4 +193,6 @@ service ConversationService {
     UpdateConversationModelResponse UpdateConversationModel(1: UpdateConversationModelRequest request) (api.post = "/api/conversation/update_model")
 
     ListTrajectoryResponse ListTrajectory(1: ListTrajectoryRequest request) (api.get = "/api/conversation/trajectory")
+
+    DebugSessionResponse GetDebugSession(1: DebugSessionRequest request) (api.get = "/api/conversation/debug_session")
 }

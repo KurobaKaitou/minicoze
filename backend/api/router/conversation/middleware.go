@@ -65,3 +65,8 @@ func _listtrajectoryMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _getdebugsessionMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}

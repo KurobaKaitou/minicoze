@@ -43,4 +43,5 @@ type ConversationService interface {
 	UpdateConversationModel(ctx context.Context, conversationID int64, modelID int64, userID int64) (*entity.Conversation, error)
 	ListRuns(ctx context.Context, conversationID int64, userID int64, sectionOnly bool, limit int) ([]*entity.Run, error)
 	ListMessagesByRunIDs(ctx context.Context, conversationID int64, userID int64, runIDs []int64) ([]*entity.Message, error)
+	GetConversationByAgent(ctx context.Context, agentID int64, userID int64) (*entity.Conversation, bool, error)
 }

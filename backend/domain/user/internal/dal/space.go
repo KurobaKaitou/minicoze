@@ -44,6 +44,7 @@ func (dao *SpaceDAO) GetSpaceByIDs(ctx context.Context, spaceIDs []int64) ([]*en
 
 func spaceDo2Po(spaceDO *entity.Space) *model.Space {
 	return &model.Space{
+		ID:          spaceDO.ID,
 		OwnerID:     spaceDO.OwnerID,
 		Name:        spaceDO.Name,
 		Description: spaceDO.Description,

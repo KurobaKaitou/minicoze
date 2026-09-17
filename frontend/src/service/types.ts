@@ -269,6 +269,21 @@ export interface ConversationMessageInfo {
   created_at: number;
 }
 
+
+/** 调试会话中的单条消息（/api/conversation/debug_session 返回，按时间正序） */
+export interface DebugMessage {
+  message_id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  reasoning_content?: string;
+  created_at: number;
+}
+
+/** 调试会话视图：Agent IDE 打开时恢复上下文用；conversation_id="0" 表示还没有会话 */
+export interface DebugSession {
+  conversation_id: string;
+  messages: DebugMessage[];
+}
 /** 技能资源（插件/工作流/知识库/数据库）。P0 为静态 mock，后续替换为各域真实接口 */
 export interface SkillResource {
   id: number;

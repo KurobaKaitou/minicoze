@@ -216,42 +216,10 @@ recv:
 }
 
 func (s *ApplicationService) resolveTarget(ctx context.Context, userID, conversationID, agentID int64) (*chatTarget, error) {
-	uid := ctxutil.MustGetUIDFromCtx(ctx)
 	if agentID > 0 {
-		draftDO, err := s.SingleAgentSVC.GetDraft(ctx, agentID, uid)
-		if err != nil {
-			return nil, err
-		}
-		modelID, err := conv.StrToInt64(strings.TrimSpace(draftDO.ModelInfo.ModelID))
-		if err != nil || modelID <= 0 {
-			return nil, errorx.New(errno.ErrAgentInvalidParamCode, errorx.KV("msg", "agent has no valid model bound, please pick a model in agent IDE"))
-		}
-		conversationDO, err := s.ConversationSVC.CreateConversation(ctx, conversationService.CreateConversationParams{
-			CreatorID: userID,
-			ModelID:   modelID,
-			Name:      draftDO.Name,
-			AgentID:   agentID,
-		})
-		if err != nil {
-			return nil, err
-		}
-		return &chatTarget{
-			conversationDO: conversationDO,
-			modelID:        modelID,
-			systemPrompt:   resolveAgentPrompt(draftDO.Prompt),
-			historyRounds:  resolveHistoryRounds(draftDO.ModelInfo.ContextRounds),
-		}, nil
+		return s.resolveAgentTarget(ctx, agentID, userID)
 	}
-	conversationDO, err := s.ConversationSVC.GetConversation(ctx, conversationID, userID)
-	if err != nil {
-		return nil, err
-	}
-	return &chatTarget{
-		conversationDO: conversationDO,
-		modelID:        conversationDO.ModelID,
-		systemPrompt:   systemPrompt,
-		historyRounds:  historyRounds,
-	}, nil
+	return s.resolveConversationTarget(ctx, conversationID, userID)
 }
 
 func resolveAgentPrompt(prompt string) string {
@@ -348,6 +316,59 @@ func (s *ApplicationService) resolveModelWithProvider(ctx context.Context, model
 		return nil, nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", fmt.Sprintf("provider %q is disabled", providerDO.Name)))
 	}
 	return modelDO, providerDO, nil
+}
+
+func (s *ApplicationService) resolveAgentTarget(ctx context.Context, agentID int64, userID int64) (*chatTarget, error) {
+	draftDO, err := s.SingleAgentSVC.GetDraft(ctx, agentID, userID)
+	if err != nil {
+		return nil, err
+	}
+	modelID, err := conv.StrToInt64(draftDO.ModelInfo.ModelID)
+	if err != nil || modelID <= 0 {
+		return nil, errorx.New(errno.ErrAgentInvalidParamCode, errorx.KV("msg", "agent has no valid model bound, please pick a model in agent IDE"))
+	}
+	conversationDO, exist, err := s.ConversationSVC.GetConversationByAgent(ctx, agentID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !exist {
+		conversationDO, err = s.ConversationSVC.CreateConversation(ctx, conversationService.CreateConversationParams{
+			CreatorID: userID,
+			ModelID:   modelID,
+			Name:      draftDO.Name,
+			AgentID:   agentID,
+		})
+		if err != nil {
+			retryDO, retryExists, err := s.ConversationSVC.GetConversationByAgent(ctx, agentID, userID)
+			if err != nil || !retryExists {
+				return nil, err
+			}
+			conversationDO = retryDO
+		}
+	}
+	return &chatTarget{
+		conversationDO: conversationDO,
+		modelID:        modelID,
+		systemPrompt:   resolveAgentPrompt(draftDO.Prompt),
+		historyRounds:  resolveHistoryRounds(draftDO.ModelInfo.ContextRounds),
+	}, nil
+}
+
+func (s *ApplicationService) resolveConversationTarget(ctx context.Context, conversationID int64, userID int64) (*chatTarget, error) {
+	conversationDO, err := s.ConversationSVC.GetConversation(ctx, conversationID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if conversationDO.AgentID > 0 {
+		return s.resolveAgentTarget(ctx, conversationDO.AgentID, userID)
+	}
+	return &chatTarget{
+		conversationDO: conversationDO,
+		modelID:        conversationDO.ModelID,
+		systemPrompt:   systemPrompt,
+		historyRounds:  historyRounds,
+	}, nil
+
 }
 func checkParams(_ context.Context, req *chat.StreamChatRequest) error {
 	if req.GetConversationID() <= 0 && req.GetAgentID() <= 0 {

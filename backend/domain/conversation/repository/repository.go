@@ -27,6 +27,7 @@ type ConversationRepository interface {
 	Delete(ctx context.Context, conversationID int64) error
 	UpdateSection(ctx context.Context, conversationID, newSectionID int64) error
 	UpdateModel(ctx context.Context, conversationID int64, modelID int64) (*entity.Conversation, error)
+	GetByAgentAndCreator(ctx context.Context, agentID, creatorID int64) (*entity.Conversation, bool, error)
 }
 
 type MessageRepository interface {

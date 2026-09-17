@@ -169,3 +169,24 @@ func ListTrajectory(ctx context.Context, c *app.RequestContext) {
 
 	c.JSON(http.StatusOK, resp)
 }
+
+// GetDebugSession .
+// @router /api/conversation/debug_session [GET]
+func GetDebugSession(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req conversation.DebugSessionRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := application.ApplicationSVC.GetDebugSession(ctx, &req)
+
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}

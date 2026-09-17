@@ -22,10 +22,11 @@ const (
 )
 
 func BuildChatModel(ctx context.Context, params BuildParams) (model.BaseChatModel, error) {
-	switch params.Protocol {
+	protocol := strings.ToUpper(strings.TrimSpace(params.Protocol))
+	switch protocol {
 	case OPENAI, OLLAMA:
 		baseURL := strings.TrimSuffix(params.BaseURL, "/")
-		if params.Protocol == OLLAMA {
+		if params.Protocol == OLLAMA && !strings.HasSuffix(baseURL, "/") {
 			baseURL += "/v1"
 		}
 		return openai.NewChatModel(ctx, &openai.ChatModelConfig{

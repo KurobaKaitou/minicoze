@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Bubble, Prompts, Sender, Think, Welcome } from '@ant-design/x';
-import { Button, Tag, Tooltip } from 'antd';
+import { Button, Spin, Tag, Tooltip } from 'antd';
 import { CheckCircleOutlined, ClearOutlined } from '@ant-design/icons';
 import { SSE_EVENTS, streamChat, appendDelta } from '@/service/chat';
 import { conversationApi } from '@/service/conversation';
@@ -35,11 +35,51 @@ export function DebugChat({ agentId, botName, emoji, config }: Props) {
   const [verboseSteps, setVerboseSteps] = useState<VerboseStep[]>([]);
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
+  /** 历史恢复中（进面板时查调试会话），恢复完成前禁用输入 */
+  const [restoring, setRestoring] = useState(true);
   /**
-   * 调试会话 id：首轮由后端在 conversation.chat.created 事件回传，之后每轮复用。
-   * null 表示「还没有会话」，下一轮发送会带 agent_id 重新起一个。
+   * 调试会话 id：挂载时从 debug_session 恢复；首轮对话由后端在
+   * conversation.chat.created 事件回传。null 表示「还没有会话」。
    */
   const convIdRef = useRef<string | null>(null);
+
+  // 进入面板时恢复调试上下文：后端按 (user, agent) 返回调试会话与近期消息。
+  // 刷新/重进后不再出现「UI 空白但模型带着旧历史」的错位；失败则静默按新会话处理。
+  useEffect(() => {
+    let cancelled = false;
+    // restoring 的置位放进微任务,避免在 effect 内同步 setState(级联渲染反模式)
+    Promise.resolve().then(() => {
+      if (!cancelled) setRestoring(true);
+    });
+    conversationApi
+      .getDebugSession(agentId)
+      .then((session) => {
+        if (cancelled) return;
+        if (session.conversation_id && session.conversation_id !== '0') {
+          convIdRef.current = session.conversation_id;
+        }
+        setMessages(
+          session.messages.map((m) => ({
+            id: m.message_id,
+            role: m.role,
+            type: 'answer' as const,
+            content: m.content,
+            status: 'completed' as const,
+            ...(m.reasoning_content ? { reasoning: m.reasoning_content } : {}),
+          })),
+        );
+      })
+      .catch(() => {
+        // 接口异常时按无历史处理,不阻塞调试主链路
+      })
+      .finally(() => {
+        if (!cancelled) setRestoring(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [agentId]);
+
   const send = async (text: string) => {
     const content = text.trim();
     if (!content || streaming) return;
@@ -172,7 +212,7 @@ export function DebugChat({ agentId, botName, emoji, config }: Props) {
     });
   };
 
-  const showGreeting = messages.length === 0;
+  const showGreeting = !restoring && messages.length === 0;
   const showVerbose = verboseSteps.length > 0;
 
   // 输入 / 唤起快捷指令
@@ -296,7 +336,19 @@ export function DebugChat({ agentId, botName, emoji, config }: Props) {
       </div>
 
       <div className="debug-chat-body" style={bgStyle}>
-        {showGreeting ? (
+        {restoring ? (
+          <div
+            className="debug-chat-loading"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 40,
+            }}
+          >
+            <Spin tip="正在恢复调试上下文…" />
+          </div>
+        ) : showGreeting ? (
           <div className="debug-welcome">
             <Welcome
               variant="borderless"
@@ -380,7 +432,10 @@ export function DebugChat({ agentId, botName, emoji, config }: Props) {
           onChange={setInput}
           onSubmit={(msg) => send(msg)}
           loading={streaming}
-          placeholder={streaming ? '回复中…' : '输入消息调试智能体'}
+          disabled={restoring}
+          placeholder={
+            restoring ? '正在恢复调试上下文…' : streaming ? '回复中…' : '输入消息调试智能体'
+          }
           submitType="enter"
           autoSize={{ minRows: 1, maxRows: 4 }}
           footer={

@@ -32,6 +32,13 @@ type serviceImpl struct {
 	*Components
 }
 
+func (s *serviceImpl) GetConversationByAgent(ctx context.Context, agentID int64, userID int64) (*entity.Conversation, bool, error) {
+	if agentID <= 0 || userID <= 0 {
+		return nil, false, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "invalid agent or user id"))
+	}
+	return s.ConversationRepo.GetByAgentAndCreator(ctx, agentID, userID)
+}
+
 func (s *serviceImpl) ListMessagesByRunIDs(ctx context.Context, conversationID int64, userID int64, runIDs []int64) ([]*entity.Message, error) {
 	if conversationID <= 0 {
 		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "conversation id is required"))

@@ -127,6 +127,7 @@ func userDo2Po(userDO *entity.User) *model.User {
 		Name:         userDO.Name,
 		UniqueName:   userDO.UniqueName,
 		Email:        userDO.Email,
+		Password:     userDO.Password,
 		Description:  userDO.Description,
 		IconURI:      userDO.IconURI,
 		UserVerified: userDO.UserVerified,

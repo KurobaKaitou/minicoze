@@ -40,10 +40,10 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 	userSVC, userDomain := user.InitService(ctx, infra.DB, infra.IDGenSVC, infra.CacheCli, infra.SessionHMACKey)
 	// model domain
 	modelSVC, modelDomain := modelmgr.InitService(ctx, infra.DB, infra.Enc)
-	// conversation
-	conversationSVC, conversationDomain := conversation.InitService(ctx, infra.DB, infra.IDGenSVC, modelDomain)
 	// agent
 	agentSVC, agentDomain := agent.InitService(ctx, infra.DB, infra.IDGenSVC, userDomain)
+	// conversation
+	conversationSVC, conversationDomain := conversation.InitService(ctx, infra.DB, infra.IDGenSVC, modelDomain, agentDomain)
 	// chat
 	chatSVC := chat.InitService(ctx, conversationDomain, modelDomain, agentDomain)
 	return &basicServices{

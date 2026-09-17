@@ -5,6 +5,7 @@ import (
 
 	"github.com/KurobaKaitou/minicoze/backend/api/model/conversation"
 	"github.com/KurobaKaitou/minicoze/backend/application/base/ctxutil"
+	singleagent "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/service"
 	"github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
 	conv "github.com/KurobaKaitou/minicoze/backend/domain/conversation/service"
 	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
@@ -19,8 +20,9 @@ import (
 var ApplicationSVC = &ApplicationService{}
 
 type ApplicationService struct {
-	DomainSVC conv.ConversationService
-	ModelSVC  modelmgr.ModelService
+	DomainSVC      conv.ConversationService
+	ModelSVC       modelmgr.ModelService
+	SingleAgentSVC singleagent.SingleAgentService
 }
 
 type trajectoryModel struct {
@@ -200,6 +202,51 @@ func (s *ApplicationService) ListTrajectory(ctx context.Context, req *conversati
 		resp.Data = append(resp.Data, runDo2Trajectory(runDO, resolveMeta(runDO.ModelID, snap), snap, messageByRun[runDO.ID]))
 	}
 	return resp, nil
+}
+
+func (s *ApplicationService) GetDebugSession(ctx context.Context, req *conversation.DebugSessionRequest) (resp *conversation.DebugSessionResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	draftDO, err := s.SingleAgentSVC.GetDraft(ctx, req.GetAgentID(), uid)
+	if err != nil {
+		return nil, err
+	}
+	conversationDO, exist, err := s.DomainSVC.GetConversationByAgent(ctx, draftDO.AgentID, uid)
+	if err != nil {
+		return nil, err
+	}
+	if !exist {
+		// 从未调试过:返回空视图(不创建,创建留给首轮 StreamChat)
+		return &conversation.DebugSessionResponse{
+			Code: 0,
+			Data: &conversation.DebugSessionData{
+				ConversationID: 0,
+				Messages:       []*conversation.DebugMessage{},
+			},
+		}, nil
+	}
+	messageDOs, err := s.DomainSVC.ListMessages(ctx, conversationDO.ID, uid, 100)
+	if err != nil {
+		return nil, err
+	}
+	messages := slices.Transform(messageDOs, func(messageDO *entity.Message) *conversation.DebugMessage {
+		message := &conversation.DebugMessage{
+			MessageID: messageDO.ID,
+			Role:      string(messageDO.Role),
+			Content:   messageDO.Content,
+			CreatedAt: messageDO.CreatedAt,
+		}
+		if messageDO.ReasoningContent != "" {
+			message.ReasoningContent = &messageDO.ReasoningContent
+		}
+		return message
+	})
+	return &conversation.DebugSessionResponse{
+		Data: &conversation.DebugSessionData{
+			ConversationID: conversationDO.ID,
+			Messages:       messages,
+		},
+		Code: 0,
+	}, err
 }
 
 func parseRunSnapshot(raw string) *runSnapshot {

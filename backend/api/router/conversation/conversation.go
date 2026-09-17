@@ -23,6 +23,7 @@ func Register(r *server.Hertz) {
 			_conversation := _api.Group("/conversation", _conversationMw()...)
 			_conversation.POST("/clear_history", append(_clearhistoryMw(), conversation.ClearHistory)...)
 			_conversation.POST("/create", append(_createconversationMw(), conversation.CreateConversation)...)
+			_conversation.GET("/debug_session", append(_getdebugsessionMw(), conversation.GetDebugSession)...)
 			_conversation.POST("/delete", append(_deleteconversationMw(), conversation.DeleteConversation)...)
 			_conversation.GET("/list", append(_listconversationsMw(), conversation.ListConversations)...)
 			_conversation.GET("/messages", append(_listmessagesMw(), conversation.ListMessages)...)

@@ -3,6 +3,7 @@ import { streamSSE } from './sse';
 import type {
   Conversation,
   ConversationMessage,
+  DebugSession,
   TrajectoryRun,
 } from './types';
 
@@ -54,6 +55,11 @@ export const conversationApi = {
       `/conversation/trajectory?conversation_id=${params.conversationId}` +
         (params.limit ? `&limit=${params.limit}` : '') +
         (params.currentSectionOnly ? '&current_section_only=true' : ''),
+    ),
+  /** Agent IDE 打开时恢复调试上下文:按 agent 查调试会话与近期消息(无会话时 conversation_id="0") */
+  getDebugSession: (agentId: string) =>
+    get<DebugSession>(
+      `/conversation/debug_session?agent_id=${encodeURIComponent(agentId)}`,
     ),
 };
 
