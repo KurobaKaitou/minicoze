@@ -40,7 +40,7 @@ func (dao *AgentDraftDAO) Create(ctx context.Context, draftDO *entity.AgentDraft
 func (dao *AgentDraftDAO) GetByAgentID(ctx context.Context, agentID int64) (*entity.AgentDraft, error) {
 	draftPO, err := dao.query.SingleAgentDraft.WithContext(ctx).Where(dao.query.SingleAgentDraft.AgentID.Eq(agentID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, errorx.New(errno.ErrAgentNotFound)
+		return nil, errorx.New(errno.ErrAgentNotFoundCode)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get agent draft: %w", err)

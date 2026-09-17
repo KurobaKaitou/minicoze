@@ -8,6 +8,7 @@ import (
 
 type CreateDraftParams struct {
 	SpaceID     int64
+	CreatorID   int64
 	Name        string
 	Description string
 	IconURI     string
@@ -17,7 +18,6 @@ type CreateDraftParams struct {
 
 type UpdateDraftParams struct {
 	AgentID        int64
-	OperatorID     int64
 	Name           *string
 	Description    *string
 	IconURI        *string
@@ -35,5 +35,5 @@ type SingleAgentService interface {
 	GetDraft(ctx context.Context, agentID int64) (*entity.AgentDraft, error)
 	ListDrafts(ctx context.Context, spaceID int64) ([]*entity.AgentDraft, error)
 	UpdateDraft(ctx context.Context, params UpdateDraftParams) (*entity.AgentDraft, error)
-	DeleteDraft(ctx context.Context, agentID, operatorID int64) error
+	DeleteDraft(ctx context.Context, agentID int64) error
 }

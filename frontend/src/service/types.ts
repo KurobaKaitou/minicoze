@@ -36,7 +36,6 @@ export interface SpaceMember {
   joined_at: number;
 }
 
-export type BotStatus = 'draft' | 'published';
 
 /** 智能体变量（P3 记忆体系，运行时可在 Prompt 中以 {{name}} 引用） */
 export interface BotVariable {
@@ -75,23 +74,62 @@ export interface BotConfig {
   chat_background: string; // 调试聊天背景色（空 = 默认）
 }
 
-/** 智能体发布记录 */
-export interface BotPublishRecord {
-  record_id: number;
-  bot_id: number;
-  version: string;
-  channels: string[];
-  operator: string;
-  published_at: number;
-}
+// ---------- 智能体（agent 域，阶段四） ----------
 
-export interface Bot {
-  bot_id: number;
-  space_id: number;
+/*
+ * BotConfig 保留全部字段（组件依赖它）。其中 6 个字段后端尚无对应列
+ * （variables / shortcut_commands / long_term_memory_enabled /
+ * long_term_memory_window / fallback_answer / chat_background），
+ * 由 service/bot.ts 存 localStorage，不参与后端请求。
+ */
+
+/**
+ * 后端 AgentDraftInfo 的前端镜像（字段名与后端 json 一一对应）。
+ * 约定：i64 在 JSON 边界统一字符串化；plugin / knowledge / workflow /
+ * database_config 是 jsonb 原样透传的 JSON 字符串，后端不解析其内部结构。
+ */
+export interface AgentDraftInfo {
+  agent_id: string;
+  space_id: string;
   name: string;
   description: string;
-  emoji: string; // P0 用 emoji 当头像，后端可存 icon_url 替代
-  status: BotStatus;
+  /** 当前用 emoji 承载，后续可换对象存储 URL */
+  icon_uri: string;
+  model_info: {
+    model_id?: string;
+    temperature?: number;
+    top_p?: number;
+    max_tokens?: number;
+    context_rounds?: number;
+  };
+  prompt: string;
+  onboarding_info: {
+    opening_statement?: string;
+    suggested_questions?: string[];
+  };
+  plugin: string;
+  knowledge: string;
+  workflow: string;
+  database_config: string;
+  bot_mode: number;
+  created_at: number;
+  updated_at: number;
+}
+
+/**
+ * 上层组件使用的扁平智能体视图。
+ * 后端只有草稿态（无发布流），字段到 AgentDraftInfo 的双向映射统一收在
+ * service/bot.ts：组件不需要知道 jsonb 分组与本地扩展字段的细节。
+ */
+export interface Bot {
+  agent_id: string;
+  space_id: string;
+  name: string;
+  description: string;
+  /** 由后端 icon_uri 映射（当前存 emoji） */
+  emoji: string;
+  /** 后端只有草稿态 */
+  status: 'draft';
   config: BotConfig;
   created_at: number;
   updated_at: number;

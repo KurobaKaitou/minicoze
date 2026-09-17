@@ -43,6 +43,20 @@ type userImpl struct {
 	*Components
 }
 
+func (u *userImpl) CheckSpaceMembership(ctx context.Context, spaceID int64, userID int64) error {
+	if spaceID <= 0 || userID <= 0 {
+		return errorx.New(errno.ErrUserInvalidParamCode, errorx.KV("msg", "invalid space or user id"))
+	}
+	isMember, err := u.SpaceRepo.IsSpaceMember(ctx, spaceID, userID)
+	if err != nil {
+		return err
+	}
+	if !isMember {
+		return errorx.New(errno.ErrUserPermissionCode, errorx.KV("msg", "not a member of this space"))
+	}
+	return nil
+}
+
 func (u *userImpl) GetUserSpaceList(ctx context.Context, userID int64) (spaces []*userEntity.Space, err error) {
 	userSpaces, err := u.SpaceRepo.GetSpaceList(ctx, userID)
 	if err != nil {

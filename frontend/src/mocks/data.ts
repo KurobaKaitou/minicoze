@@ -1,8 +1,6 @@
 import type {
   App,
-  Bot,
   BotConfig,
-  BotPublishRecord,
   BotTemplate,
   DatabaseTable,
   Knowledge,
@@ -15,6 +13,34 @@ import type {
   User,
   Workflow,
 } from '@/service/types';
+
+/*
+ * mock 专用类型：真实 Bot 已切到后端 agent 域（agent_id 字符串 / 仅草稿态），
+ * 这里保留旧的 bot_id 数字形态，让 mock 这份「假后端」自洽，MSW 已关闭不生效。
+ */
+
+/** mock 智能体（旧形态，仅 mock 内部使用） */
+export interface MockBot {
+  bot_id: number;
+  space_id: number;
+  name: string;
+  description: string;
+  emoji: string;
+  status: 'draft' | 'published';
+  config: BotConfig;
+  created_at: number;
+  updated_at: number;
+}
+
+/** mock 智能体发布记录（仅 mock 内部使用） */
+export interface MockBotPublishRecord {
+  record_id: number;
+  bot_id: number;
+  version: string;
+  channels: string[];
+  operator: string;
+  published_at: number;
+}
 
 /**
  * mock 数据库（内存态）：刷新页面即重置。
@@ -86,7 +112,7 @@ export function defaultBotConfig(): BotConfig {
 export const db = {
   users: [] as MockUser[],
   spaces: [] as Space[],
-  bots: [] as Bot[],
+  bots: [] as MockBot[],
   modelProviders: [] as ModelProviderInfo[],
   models: [] as ModelInfo[],
   workflows: [] as Workflow[],
@@ -97,7 +123,7 @@ export const db = {
   apps: [] as App[],
   patTokens: [] as PatToken[],
   templates: [] as BotTemplate[],
-  botPublishes: [] as BotPublishRecord[],
+  botPublishes: [] as MockBotPublishRecord[],
 };
 
 // ---------- 种子数据 ----------

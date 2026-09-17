@@ -55,4 +55,6 @@ type UserService interface {
 	ResetPassword(ctx context.Context, email, newPassword string) (err error)
 	GetUserSpaceList(ctx context.Context, userID int64) (spaces []*entity.Space, err error)
 	GetUserSpaceBySpaceIDs(ctx context.Context, spaceIDs []int64) (spaces []*entity.Space, err error)
+
+	CheckSpaceMembership(ctx context.Context, spaceID int64, userID int64) error
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/KurobaKaitou/minicoze/backend/application/agent"
 	"github.com/KurobaKaitou/minicoze/backend/application/base/appinfra"
 	"github.com/KurobaKaitou/minicoze/backend/application/chat"
 	"github.com/KurobaKaitou/minicoze/backend/application/conversation"
@@ -18,6 +19,7 @@ type basicServices struct {
 	modelSVC        *modelmgr.ApplicationService
 	conversationSVC *conversation.ApplicationService
 	chatSVC         *chat.ApplicationService
+	agentSVC        *agent.ApplicationService
 }
 
 func Init(ctx context.Context) (err error) {
@@ -35,18 +37,21 @@ func Init(ctx context.Context) (err error) {
 
 func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*basicServices, error) {
 	// user domain
-	userSVC := user.InitService(ctx, infra.DB, infra.IDGenSVC, infra.CacheCli)
+	userSVC, userDomain := user.InitService(ctx, infra.DB, infra.IDGenSVC, infra.CacheCli)
 	// model domain
 	modelSVC, modelDomain := modelmgr.InitService(ctx, infra.DB, infra.Enc)
 	// conversation
 	conversationSVC, conversationDomain := conversation.InitService(ctx, infra.DB, infra.IDGenSVC, modelDomain)
 	// chat
 	chatSVC := chat.InitService(ctx, conversationDomain, modelDomain)
+	// agent
+	agentSVC := agent.InitService(ctx, infra.DB, infra.IDGenSVC, userDomain)
 	return &basicServices{
 		infra:           infra,
 		userSVC:         userSVC,
 		modelSVC:        modelSVC,
 		conversationSVC: conversationSVC,
 		chatSVC:         chatSVC,
+		agentSVC:        agentSVC,
 	}, nil
 }

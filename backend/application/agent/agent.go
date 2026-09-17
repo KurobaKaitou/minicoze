@@ -1,0 +1,191 @@
+package agent
+
+import (
+	"context"
+
+	"github.com/KurobaKaitou/minicoze/backend/api/model/agent"
+	"github.com/KurobaKaitou/minicoze/backend/application/base/ctxutil"
+	"github.com/KurobaKaitou/minicoze/backend/domain/agent/single/entity"
+	singleagent "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/service"
+	user "github.com/KurobaKaitou/minicoze/backend/domain/user/service"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/ptr"
+)
+
+var ApplicationSVC = &ApplicationService{}
+
+type ApplicationService struct {
+	DomainSVC singleagent.SingleAgentService
+	UserSVC   user.UserService
+}
+
+func (s *ApplicationService) CreateDraft(ctx context.Context, req *agent.CreateAgentDraftRequest) (resp *agent.CreateAgentDraftResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	err = s.UserSVC.CheckSpaceMembership(ctx, req.GetSpaceID(), uid)
+	if err != nil {
+		return nil, err
+	}
+	draftDO, err := s.DomainSVC.CreateDraft(ctx, singleagent.CreateDraftParams{
+		SpaceID:     req.GetSpaceID(),
+		Name:        req.GetName(),
+		Description: req.GetDescription(),
+		IconURI:     req.GetIconURI(),
+		ModelInfo:   modelInfoTo2Do(req.GetModelInfo()),
+		Prompt:      req.GetPrompt(),
+		CreatorID:   uid,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &agent.CreateAgentDraftResponse{
+		Data: draftDo2To(draftDO),
+		Code: 0,
+	}, nil
+}
+
+func (s *ApplicationService) GetDraft(ctx context.Context, req *agent.GetAgentDraftRequest) (resp *agent.GetAgentDraftResponse, err error) {
+	draftDO, err := s.DomainSVC.GetDraft(ctx, req.GetAgentID())
+	if err != nil {
+		return nil, err
+	}
+	return &agent.GetAgentDraftResponse{
+		Data: draftDo2To(draftDO),
+		Code: 0,
+	}, nil
+}
+
+func (s *ApplicationService) ListDrafts(ctx context.Context, req *agent.ListAgentDraftsRequest) (resp *agent.ListAgentDraftsResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	if err = s.UserSVC.CheckSpaceMembership(ctx, req.GetSpaceID(), uid); err != nil {
+		return nil, err
+	}
+	draftDOs, err := s.DomainSVC.ListDrafts(ctx, req.GetSpaceID())
+	if err != nil {
+		return nil, err
+	}
+	return &agent.ListAgentDraftsResponse{
+		Data: slices.Transform(draftDOs, draftDo2To),
+		Code: 0,
+	}, nil
+}
+
+func (s *ApplicationService) UpdateDraft(ctx context.Context, req *agent.UpdateAgentDraftRequest) (resp *agent.UpdateAgentDraftResponse, err error) {
+	draftDO, err := s.DomainSVC.UpdateDraft(ctx, singleagent.UpdateDraftParams{
+		AgentID:        req.GetAgentID(),
+		Name:           req.Name,
+		Description:    req.Description,
+		IconURI:        req.IconURI,
+		ModelInfo:      modelInfoTo2DoPtr(req.GetModelInfo()),
+		Prompt:         req.Prompt,
+		OnboardingInfo: onboardingInfoTo2DoPtr(req.GetOnboardingInfo()),
+		Plugin:         req.Plugin,
+		Knowledge:      req.Knowledge,
+		Workflow:       req.Workflow,
+		DatabaseConfig: req.DatabaseConfig,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &agent.UpdateAgentDraftResponse{
+		Data: draftDo2To(draftDO),
+		Code: 0,
+	}, nil
+}
+
+func (s *ApplicationService) DeleteDraft(ctx context.Context, req *agent.DeleteAgentDraftRequest) (resp *agent.DeleteAgentDraftResponse, err error) {
+	err = s.DomainSVC.DeleteDraft(ctx, req.GetAgentID())
+	if err != nil {
+		return nil, err
+	}
+	return &agent.DeleteAgentDraftResponse{
+		Code: 0,
+	}, nil
+}
+
+func draftDo2To(draftDO *entity.AgentDraft) *agent.AgentDraftInfo {
+	return &agent.AgentDraftInfo{
+		AgentID:        draftDO.AgentID,
+		SpaceID:        draftDO.SpaceID,
+		Name:           draftDO.Name,
+		Description:    draftDO.Description,
+		IconURI:        draftDO.IconURI,
+		ModelInfo:      modelInfoDo2To(draftDO.ModelInfo),
+		Prompt:         draftDO.Prompt,
+		OnboardingInfo: onboardingInfoDo2To(draftDO.OnboardingInfo),
+		Plugin:         draftDO.Plugin,
+		Knowledge:      draftDO.Knowledge,
+		Workflow:       draftDO.Workflow,
+		DatabaseConfig: draftDO.DatabaseConfig,
+		BotMode:        int16(draftDO.BotMode),
+		CreatedAt:      draftDO.CreatedAt,
+		UpdatedAt:      draftDO.UpdatedAt,
+	}
+}
+
+func modelInfoTo2DoPtr(in *agent.ModelInfo) *entity.ModelInfo {
+	if in == nil {
+		return nil
+	}
+	do := modelInfoTo2Do(in)
+	return &do
+}
+
+func onboardingInfoTo2DoPtr(in *agent.OnboardingInfo) *entity.OnboardingInfo {
+	if in == nil {
+		return nil
+	}
+	do := onboardingInfoTo2Do(in)
+	return &do
+}
+
+func modelInfoTo2Do(modelInfoTO *agent.ModelInfo) entity.ModelInfo {
+	if modelInfoTO == nil {
+		return entity.ModelInfo{}
+	}
+	return entity.ModelInfo{
+		ModelID:       ptr.From(modelInfoTO.ModelID),
+		Temperature:   ptr.From(modelInfoTO.Temperature),
+		TopP:          ptr.From(modelInfoTO.TopP),
+		MaxTokens:     ptr.From(modelInfoTO.MaxTokens),
+		ContextRounds: ptr.From(modelInfoTO.ContextRounds),
+	}
+}
+func modelInfoDo2To(modelInfoDO entity.ModelInfo) *agent.ModelInfo {
+	modelInfoTo := &agent.ModelInfo{}
+	if modelInfoDO.ModelID != "" {
+		modelInfoTo.ModelID = &modelInfoDO.ModelID
+	}
+	if modelInfoDO.Temperature != 0 {
+		modelInfoTo.Temperature = &modelInfoDO.Temperature
+	}
+	if modelInfoDO.TopP != 0 {
+		modelInfoTo.TopP = &modelInfoDO.TopP
+	}
+	if modelInfoDO.MaxTokens != 0 {
+		modelInfoTo.MaxTokens = &modelInfoDO.MaxTokens
+	}
+	if modelInfoDO.ContextRounds != 0 {
+		modelInfoTo.ContextRounds = &modelInfoDO.ContextRounds
+	}
+	return modelInfoTo
+}
+
+func onboardingInfoDo2To(onboardingInfoDO entity.OnboardingInfo) *agent.OnboardingInfo {
+	onboardingInfoTO := &agent.OnboardingInfo{
+		SuggestedQuestions: onboardingInfoDO.SuggestedQuestions,
+	}
+	if onboardingInfoDO.OpeningStatement != "" {
+		onboardingInfoTO.OpeningStatement = &onboardingInfoDO.OpeningStatement
+	}
+	return onboardingInfoTO
+}
+
+func onboardingInfoTo2Do(onboardingInfoTO *agent.OnboardingInfo) entity.OnboardingInfo {
+	if onboardingInfoTO == nil {
+		return entity.OnboardingInfo{}
+	}
+	return entity.OnboardingInfo{
+		OpeningStatement:   ptr.From(onboardingInfoTO.OpeningStatement),
+		SuggestedQuestions: onboardingInfoTO.SuggestedQuestions,
+	}
+}

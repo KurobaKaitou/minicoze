@@ -8,7 +8,8 @@ import type { BotConfig, ChatMessage } from '@/service/types';
 import { MarkdownMessage } from './MarkdownMessage';
 
 interface Props {
-  botId: number;
+  /** 后端 agent_id（雪花 ID 字符串），调试链路接通后作为对话归属 */
+  agentId: string;
   botName: string;
   emoji: string;
   config: BotConfig;
@@ -28,7 +29,7 @@ interface VerboseStep {
  * - 思考过程（reasoning）用 <Think> 折叠块承载，流式累加。
  * - 工作流执行过程（verbose）作为回答前的过程卡片展示。
  */
-export function DebugChat({ botId, botName, emoji, config }: Props) {
+export function DebugChat({ agentId, botName, emoji, config }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [verboseSteps, setVerboseSteps] = useState<VerboseStep[]>([]);
   const [input, setInput] = useState('');
@@ -62,8 +63,9 @@ export function DebugChat({ botId, botName, emoji, config }: Props) {
     setStreaming(true);
 
     try {
+      // TODO: 后端 /api/chat/stream 目前只接受 conversation_id，agent 调试链路待后端支持后接通
       await streamChat(
-        { bot_id: botId, chat_id: chatIdRef.current, content },
+        { bot_id: agentId, chat_id: chatIdRef.current, content },
         (event, data) => {
           const d = data as {
             content?: string;

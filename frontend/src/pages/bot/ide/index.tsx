@@ -4,10 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   App,
   Button,
-  Checkbox,
-  Drawer,
   Empty,
-  Flex,
   Form,
   Input,
   Modal,
@@ -21,8 +18,7 @@ import { botApi } from '@/service/bot';
 import { ConfigHubPanel } from './components/ConfigHubPanel';
 import { PersonaPanel } from './components/PersonaPanel';
 import { DebugChat } from './components/DebugChat';
-import type { BotConfig, BotPublishRecord } from '@/service/types';
-import { formatTime } from '@/utils/format';
+import type { BotConfig } from '@/service/types';
 import './ide.css';
 
 const EMOJI_OPTIONS = [
@@ -46,10 +42,13 @@ export function AgentIdePage() {
   const queryClient = useQueryClient();
   const { message } = App.useApp();
 
+  // 路由参数就是后端 agent_id（雪花 ID 字符串），不要转 Number（会丢精度）
+  const agentId = botId ?? '';
+
   const botQuery = useQuery({
-    queryKey: ['bot', botId],
-    queryFn: () => botApi.detail(Number(botId)),
-    enabled: !!botId,
+    queryKey: ['bot', agentId],
+    queryFn: () => botApi.detail(agentId),
+    enabled: !!agentId,
     retry: false,
   });
 
@@ -58,14 +57,11 @@ export function AgentIdePage() {
     'idle',
   );
   const [settingsVisible, setSettingsVisible] = useState(false);
-  const [publishModal, setPublishModal] = useState(false);
-  const [historyVisible, setHistoryVisible] = useState(false);
-  const [historyRecords, setHistoryRecords] = useState<BotPublishRecord[]>([]);
 
   // 切换智能体时用后端数据重置本地草稿（渲染期重置模式，避免 effect 级联渲染）
-  const [syncedBotId, setSyncedBotId] = useState<number | null>(null);
-  if (botQuery.data && botQuery.data.bot_id !== syncedBotId) {
-    setSyncedBotId(botQuery.data.bot_id);
+  const [syncedBotId, setSyncedBotId] = useState<string | null>(null);
+  if (botQuery.data && botQuery.data.agent_id !== syncedBotId) {
+    setSyncedBotId(botQuery.data.agent_id);
     setConfig(botQuery.data.config);
   }
 
@@ -73,10 +69,10 @@ export function AgentIdePage() {
   // 切换智能体后的第一个周期只重置基线，不触发保存
   const savedBaselineRef = useRef<{ botId?: string; config?: string }>({});
   useEffect(() => {
-    if (!config || !botId) return;
+    if (!config || !agentId) return;
     const serialized = JSON.stringify(config);
-    if (savedBaselineRef.current.botId !== botId) {
-      savedBaselineRef.current = { botId, config: serialized };
+    if (savedBaselineRef.current.botId !== agentId) {
+      savedBaselineRef.current = { botId: agentId, config: serialized };
       setSaveState('idle');
       return;
     }
@@ -85,45 +81,24 @@ export function AgentIdePage() {
     setSaveState('saving');
     const timer = setTimeout(() => {
       botApi
-        .update({ bot_id: Number(botId), config })
+        .update({ agent_id: agentId, config })
         .then(() => {
-          savedBaselineRef.current = { botId, config: serialized };
+          savedBaselineRef.current = { botId: agentId, config: serialized };
           setSaveState('saved');
         })
         .catch(() => setSaveState('idle'));
     }, 800);
     return () => clearTimeout(timer);
-  }, [config, botId]);
-
-  const publishMutation = useMutation({
-    mutationFn: (channels: string[]) =>
-      botApi.publish({ bot_id: Number(botId), channels }),
-    onSuccess: (bot) => {
-      queryClient.setQueryData(['bot', botId], bot);
-      queryClient.invalidateQueries({ queryKey: ['bots'] });
-      setPublishModal(false);
-      message.success('发布成功');
-    },
-    onError: (e) => message.error(e.message),
-  });
-
-  const historyMutation2 = useMutation({
-    mutationFn: () => botApi.publishHistory(Number(botId)),
-    onSuccess: (records) => {
-      setHistoryRecords(records);
-      setHistoryVisible(true);
-    },
-    onError: (e) => message.error(e.message),
-  });
+  }, [config, agentId]);
 
   const settingsMutation = useMutation({
     mutationFn: (values: {
       name: string;
       description: string;
-      emoji: string;
-    }) => botApi.update({ bot_id: Number(botId!), ...values }),
+      icon_uri: string;
+    }) => botApi.update({ agent_id: agentId, ...values }),
     onSuccess: (bot) => {
-      queryClient.setQueryData(['bot', botId], bot);
+      queryClient.setQueryData(['bot', agentId], bot);
       queryClient.invalidateQueries({ queryKey: ['bots'] });
       setSettingsVisible(false);
       message.success('已保存');
@@ -167,9 +142,8 @@ export function AgentIdePage() {
         </Link>
         <span className="ide-topbar-emoji">{bot.emoji}</span>
         <span className="ide-topbar-name">{bot.name}</span>
-        <Tag color={bot.status === 'published' ? 'success' : 'warning'}>
-          {bot.status === 'published' ? '已发布' : '草稿'}
-        </Tag>
+        {/* 后端只有草稿态，无发布流 */}
+        <Tag color="warning">草稿</Tag>
         <span className="ide-save-state ide-topbar-save">{saveText}</span>
         <div className="ide-topbar-actions">
           <Button
@@ -178,14 +152,6 @@ export function AgentIdePage() {
             onClick={() => setSettingsVisible(true)}
           >
             设置
-          </Button>
-          <Button onClick={() => historyMutation2.mutate()}>历史</Button>
-          <Button
-            type="primary"
-            loading={publishMutation.isPending}
-            onClick={() => setPublishModal(true)}
-          >
-            发布
           </Button>
         </div>
       </div>
@@ -222,7 +188,7 @@ export function AgentIdePage() {
           <Splitter.Panel defaultSize={420} min={340} collapsible>
             <div className="ide-panel ide-panel-right">
               <DebugChat
-                botId={bot.bot_id}
+                agentId={bot.agent_id}
                 botName={bot.name}
                 emoji={bot.emoji}
                 config={config}
@@ -231,80 +197,6 @@ export function AgentIdePage() {
           </Splitter.Panel>
         </Splitter>
       </div>
-
-      <Modal
-        title="发布智能体"
-        open={publishModal}
-        onCancel={() => setPublishModal(false)}
-        footer={null}
-        destroyOnHidden
-      >
-        <Form
-          layout="vertical"
-          onFinish={(v) => publishMutation.mutate(v.channels ?? ['API'])}
-          initialValues={{ channels: ['API'] }}
-        >
-          <Form.Item name="channels" label="发布渠道">
-            <Checkbox.Group
-              options={[
-                { value: 'API', label: 'API（OpenAPI 调用）' },
-                { value: 'ChatSDK', label: 'Chat SDK（嵌入网页）' },
-              ]}
-            />
-          </Form.Item>
-          <Button
-            type="primary"
-            htmlType="submit"
-            block
-            loading={publishMutation.isPending}
-          >
-            确认发布
-          </Button>
-        </Form>
-      </Modal>
-
-      <Drawer
-        title="发布历史"
-        placement="right"
-        width={380}
-        open={historyVisible}
-        onClose={() => setHistoryVisible(false)}
-        destroyOnHidden
-      >
-        {historyRecords.length === 0 ? (
-          <Empty
-            description="还没有发布记录"
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-          />
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {historyRecords.map((r) => (
-              <div
-                key={r.record_id}
-                style={{
-                  border: '1px solid var(--mc-border)',
-                  borderRadius: 4,
-                  padding: '8px 12px',
-                }}
-              >
-                <Flex justify="space-between">
-                  <b>{r.version}</b>
-                  <span
-                    style={{ fontSize: 12, color: 'var(--mc-text-tertiary)' }}
-                  >
-                    {formatTime(r.published_at)}
-                  </span>
-                </Flex>
-                <div
-                  style={{ fontSize: 12, color: 'var(--mc-text-secondary)' }}
-                >
-                  {r.operator} · {r.channels.join(' / ')}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Drawer>
 
       <Modal
         title="智能体设置"
@@ -318,13 +210,13 @@ export function AgentIdePage() {
           requiredMark={false}
           onFinish={(values) =>
             settingsMutation.mutate(
-              values as { name: string; description: string; emoji: string },
+              values as { name: string; description: string; icon_uri: string },
             )
           }
           initialValues={{
             name: bot.name,
             description: bot.description,
-            emoji: bot.emoji,
+            icon_uri: bot.emoji,
           }}
         >
           <Form.Item
@@ -337,7 +229,8 @@ export function AgentIdePage() {
           <Form.Item name="description" label="描述">
             <Input.TextArea rows={3} placeholder="一句话介绍它的用途" />
           </Form.Item>
-          <Form.Item name="emoji" label="头像">
+          {/* 后端字段名为 icon_uri（当前存 emoji） */}
+          <Form.Item name="icon_uri" label="头像">
             <Select options={EMOJI_OPTIONS} />
           </Form.Item>
           <Button

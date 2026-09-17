@@ -2,6 +2,7 @@ package dal
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/user/internal/dal/model"
 	"github.com/KurobaKaitou/minicoze/backend/domain/user/internal/dal/query"
@@ -16,6 +17,14 @@ func NewSpaceDAO(db *gorm.DB) *SpaceDAO {
 
 type SpaceDAO struct {
 	query *query.Query
+}
+
+func (dao *SpaceDAO) IsSpaceMember(ctx context.Context, spaceID int64, userID int64) (bool, error) {
+	count, err := dao.query.SpaceUser.Where(dao.query.SpaceUser.SpaceID.Eq(spaceID), dao.query.SpaceUser.UserID.Eq(userID)).Count()
+	if err != nil {
+		return false, fmt.Errorf("count space number :%w", err)
+	}
+	return count > 0, nil
 }
 
 func (dao *SpaceDAO) CreateSpace(ctx context.Context, space *model.Space) error {

@@ -22,7 +22,8 @@ export const SSE_EVENTS = {
 } as const;
 
 export interface ChatStreamParams {
-  bot_id: number;
+  /** agent_id（字符串雪花 ID）；后端 /api/chat/stream 当前只接受 conversation_id */
+  bot_id: string;
   chat_id: string;
   content: string;
 }

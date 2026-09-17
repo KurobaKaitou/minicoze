@@ -1,13 +1,14 @@
 import { http } from 'msw';
 import { db, defaultBotConfig } from '../data';
 import { fail, ok } from '../helpers';
-import type { Bot, BotConfig, BotPublishRecord } from '@/service/types';
+import type { BotConfig } from '@/service/types';
+import type { MockBot, MockBotPublishRecord } from '../data';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.now();
 
 /** 发布记录（内存态） */
-const botPublishRecords: BotPublishRecord[] = [
+const botPublishRecords: MockBotPublishRecord[] = [
   {
     record_id: 1,
     bot_id: 1,
@@ -18,7 +19,7 @@ const botPublishRecords: BotPublishRecord[] = [
   },
 ];
 
-function findBot(botId: number): Bot | undefined {
+function findBot(botId: number): MockBot | undefined {
   return db.bots.find((b) => b.bot_id === botId);
 }
 
@@ -50,7 +51,7 @@ export const botHandlers = [
     if (!name) return fail(40001, '智能体名称不能为空');
 
     const now = Date.now();
-    const bot: Bot = {
+    const bot: MockBot = {
       bot_id: Math.max(0, ...db.bots.map((b) => b.bot_id)) + 1,
       space_id: body.space_id ?? 1,
       name,

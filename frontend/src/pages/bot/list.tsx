@@ -1,17 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  App,
-  Button,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Spin,
-  Tag,
-  Tooltip,
-} from 'antd';
+import { App, Button, Form, Input, Modal, Popconfirm, Spin, Tag, Tooltip } from 'antd';
 import {
   DeleteOutlined,
   EditOutlined,
@@ -25,11 +15,19 @@ import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
 import type { Bot } from '@/service/types';
 
-/** 按 bot_id 取一组固定的纯色（扁平化），让头像有层次又不喧宾夺主 */
+/** 按 agent_id 取一组固定的纯色（扁平化），让头像有层次又不喧宾夺主 */
 const AVATAR_COLORS = ['#5147e5', '#2b9d8f', '#ed8936', '#d53f8c', '#6b46c1'];
 
-function avatarColor(botId: number) {
-  return AVATAR_COLORS[botId % AVATAR_COLORS.length];
+/**
+ * agent_id 是雪花 ID 字符串，转 Number 会丢精度，这里做字符串稳定哈希取色
+ * （同 ID 恒定同色，分布够均匀即可，不追求密码学强度）。
+ */
+function avatarColor(agentId: string) {
+  let hash = 0;
+  for (let i = 0; i < agentId.length; i += 1) {
+    hash = (hash * 31 + agentId.charCodeAt(i)) % 1000000007;
+  }
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
 }
 
 export function BotListPage() {
@@ -41,10 +39,12 @@ export function BotListPage() {
   const [keyword, setKeyword] = useState('');
   const [createVisible, setCreateVisible] = useState(false);
 
-  const spaceId = space?.space_id ?? 1;
+  // 后端 space_id 是字符串化的 i64（IDL: js_conv=str），请求体也必须传字符串
+  const spaceId = space ? String(space.space_id) : '';
   const { data: bots = [], isLoading } = useQuery({
     queryKey: ['bots', spaceId],
     queryFn: () => botApi.list(spaceId),
+    enabled: !!spaceId,
   });
 
   const createMutation = useMutation({
@@ -53,22 +53,13 @@ export function BotListPage() {
       queryClient.invalidateQueries({ queryKey: ['bots'] });
       setCreateVisible(false);
       message.success('创建成功，开始编排你的智能体吧');
-      navigate(`/bot/${bot.bot_id}`);
-    },
-    onError: (e) => message.error(e.message),
-  });
-
-  const publishMutation = useMutation({
-    mutationFn: (botId: number) => botApi.publish({ bot_id: botId }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bots'] });
-      message.success('发布成功');
+      navigate(`/bot/${bot.agent_id}`);
     },
     onError: (e) => message.error(e.message),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (botId: number) => botApi.remove(botId),
+    mutationFn: (agentId: string) => botApi.remove(agentId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bots'] });
       message.success('已删除');
@@ -91,7 +82,7 @@ export function BotListPage() {
       <PageHeader
         title={`${space?.name ?? '工作空间'} · 智能体`}
         extraTitle={bots.length}
-        subtitle="创建并编排智能体，配置人设、模型与技能后发布"
+        subtitle="创建并编排智能体，配置人设、模型与技能"
         extra={[
           <Input
             key="search"
@@ -139,12 +130,10 @@ export function BotListPage() {
         <div className="bot-grid">
           {filtered.map((bot) => (
             <BotCard
-              key={bot.bot_id}
+              key={bot.agent_id}
               bot={bot}
-              onOpen={() => navigate(`/bot/${bot.bot_id}`)}
-              onPublish={() => publishMutation.mutate(bot.bot_id)}
-              onDelete={() => deleteMutation.mutate(bot.bot_id)}
-              publishing={publishMutation.isPending}
+              onOpen={() => navigate(`/bot/${bot.agent_id}`)}
+              onDelete={() => deleteMutation.mutate(bot.agent_id)}
             />
           ))}
         </div>
@@ -195,31 +184,26 @@ export function BotListPage() {
 function BotCard({
   bot,
   onOpen,
-  onPublish,
   onDelete,
-  publishing,
 }: {
   bot: Bot;
   onOpen: () => void;
-  onPublish: () => void;
   onDelete: () => void;
-  publishing: boolean;
 }) {
   return (
     <div className="bot-card" onClick={onOpen}>
       <div className="bot-card-top">
         <div
           className="bot-card-emoji"
-          style={{ background: avatarColor(bot.bot_id) }}
+          style={{ background: avatarColor(bot.agent_id) }}
         >
           {bot.emoji}
         </div>
         <div className="bot-card-head">
           <div className="bot-card-name">
             <span className="bot-card-name-text">{bot.name}</span>
-            <Tag color={bot.status === 'published' ? 'success' : 'warning'}>
-              {bot.status === 'published' ? '已发布' : '草稿'}
-            </Tag>
+            {/* 后端只有草稿态，无发布流 */}
+            <Tag color="warning">草稿</Tag>
           </div>
           <div className="bot-card-time">
             更新于 {formatTime(bot.updated_at)}
@@ -237,18 +221,6 @@ function BotCard({
           <Tooltip title="编辑">
             <Button type="text" icon={<EditOutlined />} onClick={onOpen} />
           </Tooltip>
-          {bot.status === 'draft' && (
-            <Popconfirm
-              title="发布智能体"
-              description="发布后可通过 API 调用"
-              okText="发布"
-              onConfirm={onPublish}
-            >
-              <Button type="text" size="small" loading={publishing}>
-                发布
-              </Button>
-            </Popconfirm>
-          )}
           <Popconfirm
             title="删除智能体"
             description="删除后不可恢复，确定删除？"
