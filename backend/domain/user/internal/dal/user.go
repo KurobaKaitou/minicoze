@@ -123,6 +123,7 @@ func (dao *UserDAO) CreateUser(ctx context.Context, userDO *entity.User) error {
 
 func userDo2Po(userDO *entity.User) *model.User {
 	return &model.User{
+		ID:           userDO.ID,
 		Name:         userDO.Name,
 		UniqueName:   userDO.UniqueName,
 		Email:        userDO.Email,
@@ -140,6 +141,7 @@ func userPo2Do(userPO *model.User) *entity.User {
 		Name:         userPO.Name,
 		UniqueName:   userPO.UniqueName,
 		Email:        userPO.Email,
+		Password:     userPO.Password,
 		Description:  userPO.Description,
 		IconURI:      userPO.IconURI,
 		UserVerified: userPO.UserVerified,

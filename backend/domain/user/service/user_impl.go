@@ -538,6 +538,7 @@ func userPo2Do(model *model.User, iconURL string) *userEntity.User {
 		Name:         model.Name,
 		UniqueName:   model.UniqueName,
 		Email:        model.Email,
+		Password:     model.Password,
 		Description:  model.Description,
 		IconURI:      model.IconURI,
 		IconURL:      iconURL,
