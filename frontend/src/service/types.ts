@@ -240,6 +240,8 @@ export interface ChatMessage {
   type: 'answer' | 'verbose';
   content: string;
   status: 'streaming' | 'completed' | 'failed';
+  /** 失败原因（后端 conversation.chat.failed 的 msg；空则 UI 用默认文案） */
+  error?: string;
   /** 思考过程文本（assistant 可选，reasoning 流式累加） */
   reasoning?: string;
 }

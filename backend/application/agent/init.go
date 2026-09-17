@@ -10,11 +10,12 @@ import (
 	"gorm.io/gorm"
 )
 
-func InitService(ctx context.Context, db *gorm.DB, generator idgen.IDGenerator, userSVC user.UserService) *ApplicationService {
-	ApplicationSVC.DomainSVC = singleagent.NewSingleAgentDomain(ctx, &singleagent.Components{
+func InitService(ctx context.Context, db *gorm.DB, generator idgen.IDGenerator, userSVC user.UserService) (*ApplicationService, singleagent.SingleAgentService) {
+	domain := singleagent.NewSingleAgentDomain(ctx, &singleagent.Components{
 		AgentDraftRepo: repository.NewAgentDraftRepo(db),
 		IDGen:          generator,
 	})
+	ApplicationSVC.DomainSVC = domain
 	ApplicationSVC.UserSVC = userSVC
-	return ApplicationSVC
+	return ApplicationSVC, domain
 }

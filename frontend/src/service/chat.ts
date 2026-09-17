@@ -7,6 +7,9 @@ import type { ChatMessage } from './types';
  *   → message.completed → chat.completed → done
  * reasoning_* 为「思考过程」流（可选，随模型/意图出现）；后端按这套事件名下发即可，
  * 前端解析器已按事件名分发。
+ *
+ * 失败分支：任意阶段出错下发 conversation.chat.failed（data.msg 为原因），
+ * 随后 conversation.stream.done；前端把该轮气泡标记为失败并展示 msg。
  */
 export const SSE_EVENTS = {
   CHAT_CREATED: 'conversation.chat.created',
@@ -21,12 +24,17 @@ export const SSE_EVENTS = {
   DONE: 'conversation.stream.done',
 } as const;
 
-export interface ChatStreamParams {
-  /** agent_id（字符串雪花 ID）；后端 /api/chat/stream 当前只接受 conversation_id */
-  bot_id: string;
-  chat_id: string;
-  content: string;
-}
+/**
+ * 流式对话入参：conversation_id 与 agent_id 二选一（编译期互斥）。
+ * - conversation_id：已有会话继续对话（对话页）
+ * - agent_id：以智能体身份起一轮调试对话（Agent IDE）。后端据 agent 的
+ *   prompt / model_info / context_rounds 建立会话，并在 conversation.chat.created
+ *   事件里回传新建的 conversation_id，前端缓存后供后续轮次复用。
+ */
+export type ChatStreamParams = { content: string } & (
+  | { conversation_id: string; agent_id?: never }
+  | { agent_id: string; conversation_id?: never }
+);
 
 export async function streamChat(
   params: ChatStreamParams,

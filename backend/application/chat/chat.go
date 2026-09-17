@@ -10,11 +10,13 @@ import (
 
 	"github.com/KurobaKaitou/minicoze/backend/api/model/chat"
 	"github.com/KurobaKaitou/minicoze/backend/application/base/ctxutil"
+	singleagent "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/service"
 	conversationEntity "github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
 	conversationService "github.com/KurobaKaitou/minicoze/backend/domain/conversation/service"
 	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	modelmgr "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/service"
 	"github.com/KurobaKaitou/minicoze/backend/infra/llm"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/conv"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
@@ -27,6 +29,7 @@ var ApplicationSVC = &ApplicationService{}
 type ApplicationService struct {
 	ConversationSVC conversationService.ConversationService
 	ModelSVC        modelmgr.ModelService
+	SingleAgentSVC  singleagent.SingleAgentService
 }
 type SendFunc func(event string, data any) error
 
@@ -36,17 +39,26 @@ const (
 	systemPrompt  = "You are a helpful assistant!"
 )
 
+type chatTarget struct {
+	conversationDO *conversationEntity.Conversation
+	modelID        int64
+	systemPrompt   string
+	historyRounds  int
+}
+
 func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamChatRequest, send SendFunc) (resp *chat.StreamChatResponse, err error) {
 	if checkErr := checkParams(ctx, req); checkErr != nil {
 		return nil, checkErr
 	}
 	uid := ctxutil.MustGetUIDFromCtx(ctx)
 	content := strings.TrimSpace(req.GetContent())
-	conversationDO, err := s.ConversationSVC.GetConversation(ctx, req.GetConversationID(), uid)
+
+	target, err := s.resolveTarget(ctx, uid, req.GetConversationID(), req.GetAgentID())
 	if err != nil {
 		return nil, err
 	}
-	modelDO, providerDO, err := s.resolveModelWithProvider(ctx, conversationDO.ModelID)
+	conversationDO := target.conversationDO
+	modelDO, providerDO, err := s.resolveModelWithProvider(ctx, target.modelID)
 	if err != nil {
 		return nil, err
 	}
@@ -60,17 +72,18 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 		return nil, sendErr
 	}
 
-	history, err := s.ConversationSVC.AssembleHistory(ctx, conversationDO, historyRounds)
+	history, err := s.ConversationSVC.AssembleHistory(ctx, conversationDO, target.historyRounds)
 	if err != nil {
 		return resp, s.streamFailed(ctx, send, 0, fmt.Errorf("assemble history: %w", err))
 	}
 
 	run, err := s.ConversationSVC.CreateRunRecord(ctx, &conversationEntity.Run{
 		ConversationID: conversationDO.ID,
+		AgentID:        conversationDO.AgentID,
 		ModelID:        modelDO.ID,
 		UserID:         uid,
 		CreatorID:      uid,
-		ChatRequest:    buildRunSnapshot(modelDO, providerDO, conversationDO, content, history),
+		ChatRequest:    buildRunSnapshot(modelDO, providerDO, conversationDO, target.systemPrompt, content, target.historyRounds, history),
 	})
 	if err != nil {
 		return nil, s.streamFailed(ctx, send, 0, fmt.Errorf("create run record: %w", err))
@@ -83,6 +96,7 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 
 	userMessage, err := s.ConversationSVC.CreateMessage(ctx, conversationService.CreateMessageParams{
 		ConversationID: conversationDO.ID,
+		AgentID:        conversationDO.AgentID,
 		RunID:          runID,
 		Role:           conversationEntity.MessageRoleUser,
 		Content:        content,
@@ -105,7 +119,7 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 	streamCtx, cancel := context.WithTimeout(ctx, streamTimeout)
 	defer cancel()
 
-	respReader, err := chatModel.Stream(streamCtx, toSchemaMessage(history, userMessage.Content))
+	respReader, err := chatModel.Stream(streamCtx, toSchemaMessage(target.systemPrompt, history, userMessage.Content))
 	if err != nil {
 		return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("stream chat model: %w", err))
 	}
@@ -133,7 +147,7 @@ recv:
 				"id":      fmt.Sprintf("%d", runID),
 				"content": chunk.ReasoningContent,
 			}); sendErr != nil {
-				return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("write reasoning delta: %w", err))
+				return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("write reasoning delta: %w", sendErr))
 			}
 		}
 		if chunk.Content != "" {
@@ -155,6 +169,7 @@ recv:
 	}
 	assistantMessage, err := s.ConversationSVC.CreateMessage(ctx, conversationService.CreateMessageParams{
 		ConversationID: conversationDO.ID,
+		AgentID:        conversationDO.AgentID,
 		RunID:          runID,
 		Role:           conversationEntity.MessageRoleAssistant,
 		Content:        full.String(),
@@ -200,7 +215,60 @@ recv:
 	return resp, nil
 }
 
-func toSchemaMessage(history []*conversationEntity.Message, content string) []*schema.Message {
+func (s *ApplicationService) resolveTarget(ctx context.Context, userID, conversationID, agentID int64) (*chatTarget, error) {
+	if agentID > 0 {
+		draftDO, err := s.SingleAgentSVC.GetDraft(ctx, agentID)
+		if err != nil {
+			return nil, err
+		}
+		modelID, err := conv.StrToInt64(strings.TrimSpace(draftDO.ModelInfo.ModelID))
+		if err != nil || modelID <= 0 {
+			return nil, errorx.New(errno.ErrAgentInvalidParamCode, errorx.KV("msg", "agent has no valid model bound, please pick a model in agent IDE"))
+		}
+		conversationDO, err := s.ConversationSVC.CreateConversation(ctx, conversationService.CreateConversationParams{
+			CreatorID: userID,
+			ModelID:   modelID,
+			Name:      draftDO.Name,
+			AgentID:   agentID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &chatTarget{
+			conversationDO: conversationDO,
+			modelID:        modelID,
+			systemPrompt:   resolveAgentPrompt(draftDO.Prompt),
+			historyRounds:  resolveHistoryRounds(draftDO.ModelInfo.ContextRounds),
+		}, nil
+	}
+	conversationDO, err := s.ConversationSVC.GetConversation(ctx, conversationID, userID)
+	if err != nil {
+		return nil, err
+	}
+	return &chatTarget{
+		conversationDO: conversationDO,
+		modelID:        conversationDO.ModelID,
+		systemPrompt:   systemPrompt,
+		historyRounds:  historyRounds,
+	}, nil
+}
+
+func resolveAgentPrompt(prompt string) string {
+	if strings.TrimSpace(prompt) == "" {
+		return systemPrompt
+	}
+	return prompt
+}
+
+// resolveHistoryRounds 0 表示不带历史(前端语义);负数等非法值退回默认轮数。
+func resolveHistoryRounds(rounds int64) int {
+	if rounds <= 0 {
+		return 0
+	}
+	return int(rounds)
+}
+
+func toSchemaMessage(systemPrompt string, history []*conversationEntity.Message, content string) []*schema.Message {
 	messages := make([]*schema.Message, 0, len(history))
 	messages = append(messages, &schema.Message{
 		Role:    schema.System,
@@ -234,7 +302,7 @@ func (s *ApplicationService) streamFailed(ctx context.Context, send SendFunc, ru
 	return send(EventStreamDone, map[string]any{})
 }
 
-func buildRunSnapshot(modelDO *modelEntity.Model, providerDO *modelEntity.Provider, conversationDO *conversationEntity.Conversation, content string, history []*conversationEntity.Message) string {
+func buildRunSnapshot(modelDO *modelEntity.Model, providerDO *modelEntity.Provider, conversationDO *conversationEntity.Conversation, systemPrompt, content string, rounds int, history []*conversationEntity.Message) string {
 	historyRefs := make([]map[string]any, 0, len(history))
 	for _, message := range history {
 		historyRefs = append(historyRefs, map[string]any{
@@ -248,10 +316,11 @@ func buildRunSnapshot(modelDO *modelEntity.Model, providerDO *modelEntity.Provid
 		"model":           modelDO.Name,
 		"provider":        providerDO.Name,
 		"conversation_id": conversationDO.ID,
+		"agent_id":        conversationDO.AgentID,
 		"section_id":      conversationDO.SectionID,
 		"system_prompt":   systemPrompt,
 		"content":         content,
-		"history_rounds":  historyRounds,
+		"history_rounds":  rounds,
 		"history_count":   len(history),
 		"history":         historyRefs,
 	})
@@ -280,8 +349,8 @@ func (s *ApplicationService) resolveModelWithProvider(ctx context.Context, model
 	return modelDO, providerDO, nil
 }
 func checkParams(_ context.Context, req *chat.StreamChatRequest) error {
-	if req.GetConversationID() <= 0 {
-		return errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "conversation id is required"))
+	if req.GetConversationID() <= 0 && req.GetAgentID() <= 0 {
+		return errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "either conversation_id or agent_id is required"))
 	}
 	if strings.TrimSpace(req.GetContent()) == "" {
 		return errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "content is required"))

@@ -3,6 +3,7 @@ import { Bubble, Prompts, Sender, Think, Welcome } from '@ant-design/x';
 import { Button, Tag, Tooltip } from 'antd';
 import { CheckCircleOutlined, ClearOutlined } from '@ant-design/icons';
 import { SSE_EVENTS, streamChat, appendDelta } from '@/service/chat';
+import { conversationApi } from '@/service/conversation';
 import { genId } from '@/utils/format';
 import type { BotConfig, ChatMessage } from '@/service/types';
 import { MarkdownMessage } from './MarkdownMessage';
@@ -34,8 +35,11 @@ export function DebugChat({ agentId, botName, emoji, config }: Props) {
   const [verboseSteps, setVerboseSteps] = useState<VerboseStep[]>([]);
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
-  const chatIdRef = useRef(genId());
-
+  /**
+   * 调试会话 id：首轮由后端在 conversation.chat.created 事件回传，之后每轮复用。
+   * null 表示「还没有会话」，下一轮发送会带 agent_id 重新起一个。
+   */
+  const convIdRef = useRef<string | null>(null);
   const send = async (text: string) => {
     const content = text.trim();
     if (!content || streaming) return;
@@ -63,73 +67,81 @@ export function DebugChat({ agentId, botName, emoji, config }: Props) {
     setStreaming(true);
 
     try {
-      // TODO: 后端 /api/chat/stream 目前只接受 conversation_id，agent 调试链路待后端支持后接通
-      await streamChat(
-        { bot_id: agentId, chat_id: chatIdRef.current, content },
-        (event, data) => {
-          const d = data as {
-            content?: string;
-            reasoning?: string;
-            node_id?: string;
-            title?: string;
-            workflow?: string;
-          };
-          if (event === SSE_EVENTS.MESSAGE_DELTA && d.content) {
-            setMessages((prev) => appendDelta(prev, asstId, d.content ?? ''));
-          } else if (event === SSE_EVENTS.REASONING_DELTA && d.content) {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === asstId
-                  ? { ...m, reasoning: (m.reasoning ?? '') + (d.content ?? '') }
-                  : m,
-              ),
-            );
-          } else if (
-            event === SSE_EVENTS.REASONING_COMPLETED &&
-            d.reasoning != null
-          ) {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === asstId ? { ...m, reasoning: d.reasoning } : m,
-              ),
-            );
-          } else if (event === 'workflow.node.started') {
-            setVerboseSteps((prev) => [
-              ...prev.filter((s) => s.nodeId !== d.node_id),
-              {
-                nodeId: d.node_id ?? '',
-                title: d.title ?? '',
-                workflow: d.workflow ?? '',
-                status: 'running',
-              },
-            ]);
-          } else if (event === 'workflow.node.succeeded') {
-            setVerboseSteps((prev) =>
-              prev.map((s) =>
-                s.nodeId === d.node_id ? { ...s, status: 'succeeded' } : s,
-              ),
-            );
-          } else if (event === SSE_EVENTS.MESSAGE_COMPLETED) {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === asstId
-                  ? {
-                      ...m,
-                      content: d.content ?? m.content,
-                      status: 'completed',
-                    }
-                  : m,
-              ),
-            );
-          } else if (event === SSE_EVENTS.CHAT_FAILED) {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === asstId ? { ...m, status: 'failed' } : m,
-              ),
-            );
-          }
-        },
-      );
+      // 首轮按 agent_id 起会话（后端据 agent 配置建会话并在 chat.created 回传 id）；
+      // 后续轮次复用该 conversation_id，历史才连得上
+      const streamParams = convIdRef.current
+        ? { conversation_id: convIdRef.current, content }
+        : { agent_id: agentId, content };
+      await streamChat(streamParams, (event, data) => {
+        const d = data as {
+          conversation_id?: string;
+          content?: string;
+          reasoning?: string;
+          msg?: string;
+          node_id?: string;
+          title?: string;
+          workflow?: string;
+        };
+        if (event === SSE_EVENTS.CHAT_CREATED) {
+          // 后端据 agent_id 建好会话后回传 id：缓存下来，后续轮次复用它才连得上历史
+          if (d.conversation_id) convIdRef.current = d.conversation_id;
+        } else if (event === SSE_EVENTS.MESSAGE_DELTA && d.content) {
+          setMessages((prev) => appendDelta(prev, asstId, d.content ?? ''));
+        } else if (event === SSE_EVENTS.REASONING_DELTA && d.content) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === asstId
+                ? { ...m, reasoning: (m.reasoning ?? '') + (d.content ?? '') }
+                : m,
+            ),
+          );
+        } else if (
+          event === SSE_EVENTS.REASONING_COMPLETED &&
+          d.reasoning != null
+        ) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === asstId ? { ...m, reasoning: d.reasoning } : m,
+            ),
+          );
+        } else if (event === 'workflow.node.started') {
+          setVerboseSteps((prev) => [
+            ...prev.filter((s) => s.nodeId !== d.node_id),
+            {
+              nodeId: d.node_id ?? '',
+              title: d.title ?? '',
+              workflow: d.workflow ?? '',
+              status: 'running',
+            },
+          ]);
+        } else if (event === 'workflow.node.succeeded') {
+          setVerboseSteps((prev) =>
+            prev.map((s) =>
+              s.nodeId === d.node_id ? { ...s, status: 'succeeded' } : s,
+            ),
+          );
+        } else if (event === SSE_EVENTS.MESSAGE_COMPLETED) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === asstId
+                ? {
+                    ...m,
+                    content: d.content ?? m.content,
+                    status: 'completed',
+                  }
+                : m,
+            ),
+          );
+        } else if (event === SSE_EVENTS.CHAT_FAILED) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === asstId
+                ? { ...m, status: 'failed', error: d.msg ?? '' }
+                : m,
+            ),
+          );
+        }
+      });
       // 兜底：流正常结束但没有收到 completed 事件
       setMessages((prev) =>
         prev.map((m) =>
@@ -147,11 +159,17 @@ export function DebugChat({ agentId, botName, emoji, config }: Props) {
     }
   };
 
+  /** 清除上下文：已有会话时滚新 section（后端 O(1)），否则下次发送重开一个调试会话 */
   const clearContext = () => {
     if (streaming) return;
+    const conversationId = convIdRef.current;
     setMessages([]);
     setVerboseSteps([]);
-    chatIdRef.current = genId();
+    if (!conversationId) return;
+    conversationApi.clearHistory(conversationId).catch(() => {
+      // 会话可能已被删除：下次发送按 agent_id 重开
+      convIdRef.current = null;
+    });
   };
 
   const showGreeting = messages.length === 0;
@@ -244,7 +262,9 @@ export function DebugChat({ agentId, botName, emoji, config }: Props) {
             ) : streamingNow ? (
               <span className="text-tertiary">思考中…</span>
             ) : failed ? (
-              <span className="text-danger">回复失败，请重试</span>
+              <span className="text-danger">
+                {m.error || '回复失败，请重试'}
+              </span>
             ) : null}
           </div>
         ),

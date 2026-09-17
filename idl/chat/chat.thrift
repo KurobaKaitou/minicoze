@@ -1,8 +1,9 @@
 namespace go chat
 
 struct StreamChatRequest {
-    1: required i64 conversation_id (agw.js_conv = "str", api.js_conv = "true")
+    1: optional i64 conversation_id (agw.js_conv = "str", api.js_conv = "true")
     2: required string content
+    3: optional i64 agent_id (agw.js_conv = "str", api.js_conv = "true")
 }
 
 // SSE 场景下响应不走 JSON 壳;生成代码仅承担绑定与路由,流式部分由 handler 手写。

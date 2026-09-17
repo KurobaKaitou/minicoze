@@ -119,6 +119,7 @@ func (s *serviceImpl) CreateConversation(ctx context.Context, p CreateConversati
 		Name:        name,
 		ConnectorID: entity.ConnectorWeb,
 		ModelID:     p.ModelID,
+		AgentID:     p.AgentID,
 		SectionID:   sectionID,
 		CreatorID:   p.CreatorID,
 	}
@@ -181,6 +182,7 @@ func (s *serviceImpl) CreateMessage(ctx context.Context, params CreateMessagePar
 	}
 	messageDO := &entity.Message{
 		ConversationID:   conversation.ID,
+		AgentID:          params.AgentID,
 		Content:          params.Content,
 		Role:             params.Role,
 		UserID:           params.UserID,

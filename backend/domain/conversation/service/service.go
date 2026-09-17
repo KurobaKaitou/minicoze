@@ -10,9 +10,11 @@ type CreateConversationParams struct {
 	CreatorID int64
 	ModelID   int64
 	Name      string // 可空，默认「新对话」；前端通常取首条消息前 20 字
+	AgentID   int64
 }
 type CreateMessageParams struct {
 	ConversationID int64
+	AgentID        int64
 	RunID          int64
 	Role           entity.MessageRole
 	Content        string

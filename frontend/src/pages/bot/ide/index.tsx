@@ -187,7 +187,9 @@ export function AgentIdePage() {
           {/* 板块三：预览与调试小助手 */}
           <Splitter.Panel defaultSize={420} min={340} collapsible>
             <div className="ide-panel ide-panel-right">
+              {/* key 绑定 agent_id：切换智能体时重挂载，丢弃上一个 agent 的调试会话与消息 */}
               <DebugChat
+                key={bot.agent_id}
                 agentId={bot.agent_id}
                 botName={bot.name}
                 emoji={bot.emoji}

@@ -146,6 +146,8 @@ export function ChatPage() {
             workflow?: string;
             /** 后端 run_record 主键：message.completed / reasoning.completed 带回 */
             run_id?: string;
+            /** 失败原因：conversation.chat.failed 带回 */
+            msg?: string;
           };
           if (event === SSE_EVENTS.MESSAGE_DELTA && d.content) {
             // 首个正文 token → 记录 TTFT（只记一次）
@@ -270,7 +272,9 @@ export function ChatPage() {
           } else if (event === SSE_EVENTS.CHAT_FAILED) {
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === asstId ? { ...m, status: 'failed' } : m,
+                m.id === asstId
+                  ? { ...m, status: 'failed', error: d.msg ?? '' }
+                  : m,
               ),
             );
             traj.addRecord(turnNumber, {
@@ -408,7 +412,9 @@ export function ChatPage() {
             ) : streamingNow ? (
               <span className="text-tertiary">思考中…</span>
             ) : m.status === 'failed' ? (
-              <span className="text-danger">回复失败，请重试</span>
+              <span className="text-danger">
+                {m.error || '回复失败，请重试'}
+              </span>
             ) : null}
           </div>
         ),

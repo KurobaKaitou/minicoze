@@ -9,8 +9,9 @@ import (
 )
 
 type StreamChatRequest struct {
-	ConversationID int64  `thrift:"conversation_id,1,required" form:"conversation_id,required" json:"conversation_id,string,required" query:"conversation_id,required"`
+	ConversationID *int64 `thrift:"conversation_id,1,optional" form:"conversation_id" json:"conversation_id,string,omitempty" query:"conversation_id"`
 	Content        string `thrift:"content,2,required" form:"content,required" json:"content,required" query:"content,required"`
+	AgentID        *int64 `thrift:"agent_id,3,optional" form:"agent_id" json:"agent_id,string,omitempty" query:"agent_id"`
 }
 
 func NewStreamChatRequest() *StreamChatRequest {
@@ -20,24 +21,46 @@ func NewStreamChatRequest() *StreamChatRequest {
 func (p *StreamChatRequest) InitDefault() {
 }
 
+var StreamChatRequest_ConversationID_DEFAULT int64
+
 func (p *StreamChatRequest) GetConversationID() (v int64) {
-	return p.ConversationID
+	if !p.IsSetConversationID() {
+		return StreamChatRequest_ConversationID_DEFAULT
+	}
+	return *p.ConversationID
 }
 
 func (p *StreamChatRequest) GetContent() (v string) {
 	return p.Content
 }
 
+var StreamChatRequest_AgentID_DEFAULT int64
+
+func (p *StreamChatRequest) GetAgentID() (v int64) {
+	if !p.IsSetAgentID() {
+		return StreamChatRequest_AgentID_DEFAULT
+	}
+	return *p.AgentID
+}
+
 var fieldIDToName_StreamChatRequest = map[int16]string{
 	1: "conversation_id",
 	2: "content",
+	3: "agent_id",
+}
+
+func (p *StreamChatRequest) IsSetConversationID() bool {
+	return p.ConversationID != nil
+}
+
+func (p *StreamChatRequest) IsSetAgentID() bool {
+	return p.AgentID != nil
 }
 
 func (p *StreamChatRequest) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
 	var fieldId int16
-	var issetConversationID bool = false
 	var issetContent bool = false
 
 	if _, err = iprot.ReadStructBegin(); err != nil {
@@ -59,7 +82,6 @@ func (p *StreamChatRequest) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField1(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetConversationID = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -69,6 +91,14 @@ func (p *StreamChatRequest) Read(iprot thrift.TProtocol) (err error) {
 					goto ReadFieldError
 				}
 				issetContent = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -83,11 +113,6 @@ func (p *StreamChatRequest) Read(iprot thrift.TProtocol) (err error) {
 	}
 	if err = iprot.ReadStructEnd(); err != nil {
 		goto ReadStructEndError
-	}
-
-	if !issetConversationID {
-		fieldId = 1
-		goto RequiredFieldNotSetError
 	}
 
 	if !issetContent {
@@ -114,11 +139,11 @@ RequiredFieldNotSetError:
 
 func (p *StreamChatRequest) ReadField1(iprot thrift.TProtocol) error {
 
-	var _field int64
+	var _field *int64
 	if v, err := iprot.ReadI64(); err != nil {
 		return err
 	} else {
-		_field = v
+		_field = &v
 	}
 	p.ConversationID = _field
 	return nil
@@ -134,6 +159,17 @@ func (p *StreamChatRequest) ReadField2(iprot thrift.TProtocol) error {
 	p.Content = _field
 	return nil
 }
+func (p *StreamChatRequest) ReadField3(iprot thrift.TProtocol) error {
+
+	var _field *int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.AgentID = _field
+	return nil
+}
 
 func (p *StreamChatRequest) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
@@ -147,6 +183,10 @@ func (p *StreamChatRequest) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField2(oprot); err != nil {
 			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
 			goto WriteFieldError
 		}
 	}
@@ -168,14 +208,16 @@ WriteStructEndError:
 }
 
 func (p *StreamChatRequest) writeField1(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("conversation_id", thrift.I64, 1); err != nil {
-		goto WriteFieldBeginError
-	}
-	if err := oprot.WriteI64(p.ConversationID); err != nil {
-		return err
-	}
-	if err = oprot.WriteFieldEnd(); err != nil {
-		goto WriteFieldEndError
+	if p.IsSetConversationID() {
+		if err = oprot.WriteFieldBegin("conversation_id", thrift.I64, 1); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI64(*p.ConversationID); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
 	}
 	return nil
 WriteFieldBeginError:
@@ -199,6 +241,25 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *StreamChatRequest) writeField3(oprot thrift.TProtocol) (err error) {
+	if p.IsSetAgentID() {
+		if err = oprot.WriteFieldBegin("agent_id", thrift.I64, 3); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI64(*p.AgentID); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
 }
 
 func (p *StreamChatRequest) String() string {
