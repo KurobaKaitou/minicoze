@@ -44,7 +44,8 @@ func (s *ApplicationService) CreateDraft(ctx context.Context, req *agent.CreateA
 }
 
 func (s *ApplicationService) GetDraft(ctx context.Context, req *agent.GetAgentDraftRequest) (resp *agent.GetAgentDraftResponse, err error) {
-	draftDO, err := s.DomainSVC.GetDraft(ctx, req.GetAgentID())
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	draftDO, err := s.DomainSVC.GetDraft(ctx, req.GetAgentID(), uid)
 	if err != nil {
 		return nil, err
 	}
@@ -70,6 +71,7 @@ func (s *ApplicationService) ListDrafts(ctx context.Context, req *agent.ListAgen
 }
 
 func (s *ApplicationService) UpdateDraft(ctx context.Context, req *agent.UpdateAgentDraftRequest) (resp *agent.UpdateAgentDraftResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
 	draftDO, err := s.DomainSVC.UpdateDraft(ctx, singleagent.UpdateDraftParams{
 		AgentID:        req.GetAgentID(),
 		Name:           req.Name,
@@ -82,7 +84,7 @@ func (s *ApplicationService) UpdateDraft(ctx context.Context, req *agent.UpdateA
 		Knowledge:      req.Knowledge,
 		Workflow:       req.Workflow,
 		DatabaseConfig: req.DatabaseConfig,
-	})
+	}, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +95,8 @@ func (s *ApplicationService) UpdateDraft(ctx context.Context, req *agent.UpdateA
 }
 
 func (s *ApplicationService) DeleteDraft(ctx context.Context, req *agent.DeleteAgentDraftRequest) (resp *agent.DeleteAgentDraftResponse, err error) {
-	err = s.DomainSVC.DeleteDraft(ctx, req.GetAgentID())
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	err = s.DomainSVC.DeleteDraft(ctx, req.GetAgentID(), uid)
 	if err != nil {
 		return nil, err
 	}

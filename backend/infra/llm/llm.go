@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	"github.com/cloudwego/eino-ext/components/model/openai"
 	"github.com/cloudwego/eino/components/model"
 )
@@ -17,12 +16,16 @@ type BuildParams struct {
 	Model    string
 }
 
+const (
+	OPENAI = "OPENAI"
+	OLLAMA = "OLLAMA"
+)
+
 func BuildChatModel(ctx context.Context, params BuildParams) (model.BaseChatModel, error) {
-	protocol := entity.Protocol(params.Protocol)
-	switch protocol {
-	case entity.ProtocolOpenAI, entity.ProtocolOllama:
+	switch params.Protocol {
+	case OPENAI, OLLAMA:
 		baseURL := strings.TrimSuffix(params.BaseURL, "/")
-		if protocol == entity.ProtocolOllama {
+		if params.Protocol == OLLAMA {
 			baseURL += "/v1"
 		}
 		return openai.NewChatModel(ctx, &openai.ChatModelConfig{

@@ -10,11 +10,12 @@ import (
 	"gorm.io/gorm"
 )
 
-func InitService(ctx context.Context, db *gorm.DB, generator idgen.IDGenerator, cacheCli cache.Cmdable) (*ApplicationService, service.UserService) {
+func InitService(ctx context.Context, db *gorm.DB, generator idgen.IDGenerator, cacheCli cache.Cmdable, hmacKey []byte) (*ApplicationService, service.UserService) {
 	domain := service.NewUserDomain(ctx, &service.Components{
-		IDGen:     generator,
-		UserRepo:  repository.NewUserRepo(db),
-		SpaceRepo: repository.NewSpaceRepo(db),
+		IDGen:          generator,
+		UserRepo:       repository.NewUserRepo(db),
+		SpaceRepo:      repository.NewSpaceRepo(db),
+		SessionHMACKey: hmacKey,
 	})
 	ApplicationSVC.DomainSVC = domain
 	ApplicationSVC.CacheCli = cacheCli

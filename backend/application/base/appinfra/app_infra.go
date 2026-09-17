@@ -3,6 +3,7 @@ package appinfra
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/KurobaKaitou/minicoze/backend/infra/cache"
 	"github.com/KurobaKaitou/minicoze/backend/infra/cache/impl/redis"
@@ -13,10 +14,11 @@ import (
 )
 
 type AppDependencies struct {
-	DB       *gorm.DB
-	CacheCli cache.Cmdable
-	IDGenSVC idgen.IDGenerator
-	Enc      secret.Encryptor
+	DB             *gorm.DB
+	CacheCli       cache.Cmdable
+	IDGenSVC       idgen.IDGenerator
+	Enc            secret.Encryptor
+	SessionHMACKey []byte
 }
 
 func Init(ctx context.Context) (*AppDependencies, error) {
@@ -32,6 +34,11 @@ func Init(ctx context.Context) (*AppDependencies, error) {
 	if err != nil {
 		return nil, fmt.Errorf("init id gen svc failed, err=%w", err)
 	}
+	msk := os.Getenv("MINICOZE_SESSION_HMAC_KEY")
+	if msk == "" {
+		return nil, fmt.Errorf("MINICOZE_SESSION_HMAC_KEY environment variable not set")
+	}
+	deps.SessionHMACKey = []byte(msk)
 	deps.Enc, err = secret.New()
 	if err != nil {
 		return nil, fmt.Errorf("init encryptor failed, err=%w", err)

@@ -5,23 +5,18 @@ import (
 	"fmt"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
-	"github.com/KurobaKaitou/minicoze/backend/infra/modelfetch/impl/openai"
 )
 
-type protocolFetcher interface {
+type ProtocolFetcher interface {
 	ListModels(ctx context.Context, provider entity.Provider) ([]entity.RemoteModel, error)
 }
 
 type Fetcher struct {
-	protocolFetchers map[entity.Protocol]protocolFetcher
+	protocolFetchers map[entity.Protocol]ProtocolFetcher
 }
 
-func New() *Fetcher {
-	return &Fetcher{
-		protocolFetchers: map[entity.Protocol]protocolFetcher{
-			entity.ProtocolOpenAI: openai.New(),
-		},
-	}
+func New(fetchers map[entity.Protocol]ProtocolFetcher) *Fetcher {
+	return &Fetcher{protocolFetchers: fetchers}
 }
 
 func (f *Fetcher) ListModels(ctx context.Context, provider entity.Provider) ([]entity.RemoteModel, error) {

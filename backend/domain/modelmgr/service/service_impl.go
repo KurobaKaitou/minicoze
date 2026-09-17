@@ -148,6 +148,7 @@ func (s *serviceImpl) CreateModel(ctx context.Context, modelDO *entity.Model) er
 	modelDO.Source = entity.ModelSourceManual
 	modelDO.Status = entity.ModelStatusEnabled
 	return s.ModelRepo.CreateModel(ctx, modelDO)
+
 }
 func (s *serviceImpl) ListModels(ctx context.Context) ([]*entity.Model, error) {
 	return s.ModelRepo.ListModels(ctx)

@@ -28,9 +28,10 @@ import (
 )
 
 type Components struct {
-	IDGen     idgen.IDGenerator
-	UserRepo  repository.UserRepository
-	SpaceRepo repository.SpaceRepository
+	IDGen          idgen.IDGenerator
+	UserRepo       repository.UserRepository
+	SpaceRepo      repository.SpaceRepository
+	SessionHMACKey []byte
 }
 
 func NewUserDomain(ctx context.Context, c *Components) UserService {
@@ -62,20 +63,20 @@ func (u *userImpl) GetUserSpaceList(ctx context.Context, userID int64) (spaces [
 	if err != nil {
 		return nil, err
 	}
-	spaceIDs := slices.Transform(userSpaces, func(us *model.SpaceUser) int64 {
+	spaceIDs := slices.Transform(userSpaces, func(us *userEntity.SpaceUser) int64 {
 		return us.SpaceID
 	})
 	spaceModels, err := u.SpaceRepo.GetSpaceByIDs(ctx, spaceIDs)
 	if err != nil {
 		return nil, err
 	}
-	uris := slices.ToMap(spaceModels, func(sm *model.Space) (string, bool) {
-		return sm.IconURI, false
+	uris := slices.ToMap(spaceModels, func(sm *userEntity.Space) (string, bool) {
+		return sm.IconURL, false
 	})
 	urls := make(map[string]string, len(uris))
 	// TODO fetch Icon url
-	return slices.Transform(spaceModels, func(sm *model.Space) *userEntity.Space {
-		return spacePo2Do(sm, urls[sm.IconURI])
+	return slices.Transform(spaceModels, func(sm *userEntity.Space) *userEntity.Space {
+		return spacePo2Do(sm, urls[sm.IconURL])
 	}), nil
 }
 
@@ -90,14 +91,14 @@ func (u *userImpl) GetUserSpaceBySpaceIDs(ctx context.Context, spaceIDs []int64)
 	if len(spaceModels) == 0 {
 		return []*userEntity.Space{}, nil
 	}
-	uris := slices.ToMap(spaceModels, func(sm *model.Space) (string, bool) {
-		return sm.IconURI, false
+	uris := slices.ToMap(spaceModels, func(sm *userEntity.Space) (string, bool) {
+		return sm.IconURL, false
 	})
 
 	urls := make(map[string]string, len(uris))
 	// TODO fetch Icon url
-	return slices.Transform(spaceModels, func(sm *model.Space) *userEntity.Space {
-		return spacePo2Do(sm, urls[sm.IconURI])
+	return slices.Transform(spaceModels, func(sm *userEntity.Space) *userEntity.Space {
+		return spacePo2Do(sm, urls[sm.IconURL])
 	}), nil
 }
 
@@ -122,7 +123,7 @@ func (u *userImpl) ResetPassword(ctx context.Context, email, newPassword string)
 		return err
 	}
 	if !exist {
-		return errorx.New(errno.ErrUserResourceNotFound, errorx.KV("msg", "user not found"))
+		return errorx.New(errno.ErrUserPermissionCode, errorx.KV("msg", "user not found"))
 	}
 	return u.setPassword(ctx, userInfo.ID, newPassword)
 }
@@ -211,7 +212,7 @@ func (u *userImpl) UpdateProfile(ctx context.Context, req *UpdateProfileRequest)
 }
 
 func (u *userImpl) ValidateSession(ctx context.Context, sessionKey string) (session *userEntity.Session, exist bool, err error) {
-	sessionModel, err := verifySessionKey(sessionKey)
+	sessionModel, err := u.verifySessionKey(sessionKey)
 	if err != nil {
 		return nil, false, fmt.Errorf("session key verification failed: %w", err)
 	}
@@ -242,7 +243,7 @@ func (u *userImpl) GetUserInfo(ctx context.Context, userID int64) (user *userEnt
 	if err != nil {
 		return nil, err
 	}
-	return userPo2Do(userModel, ""), nil
+	return userModel, nil
 }
 
 func (u *userImpl) Create(ctx context.Context, req *CreateUserRequest) (user *userEntity.User, err error) {
@@ -275,11 +276,11 @@ func (u *userImpl) Create(ctx context.Context, req *CreateUserRequest) (user *us
 			return nil, fmt.Errorf("failed to generate space id: %w", err)
 		}
 
-		err = u.SpaceRepo.CreateSpace(ctx, &model.Space{
+		err = u.SpaceRepo.CreateSpace(ctx, &userEntity.Space{
 			ID:          sid,
 			Name:        "Personal Space",
 			Description: "This is your personal space",
-			IconURI:     "",
+			IconURL:     "",
 			OwnerID:     userID,
 			CreatorID:   userID,
 			CreatedAt:   now,
@@ -290,7 +291,7 @@ func (u *userImpl) Create(ctx context.Context, req *CreateUserRequest) (user *us
 		}
 		spaceID = sid
 	}
-	newUser := &model.User{
+	newUser := &userEntity.User{
 		ID:           userID,
 		Name:         name,
 		UniqueName:   u.getUniqueNameFormEmail(ctx, req.Email),
@@ -306,7 +307,7 @@ func (u *userImpl) Create(ctx context.Context, req *CreateUserRequest) (user *us
 	if err != nil {
 		return nil, fmt.Errorf("failed to create user: %w", err)
 	}
-	err = u.SpaceRepo.AddSpaceUser(ctx, &model.SpaceUser{
+	err = u.SpaceRepo.AddSpaceUser(ctx, &userEntity.SpaceUser{
 		SpaceID:   spaceID,
 		UserID:    userID,
 		RoleType:  1,
@@ -316,7 +317,11 @@ func (u *userImpl) Create(ctx context.Context, req *CreateUserRequest) (user *us
 	if err != nil {
 		return nil, fmt.Errorf("failed to add user to space: %w", err)
 	}
-	return userPo2Do(newUser, ""), nil
+	userDO, err := u.UserRepo.GetUserByID(ctx, newUser.ID)
+	if err != nil {
+		return nil, err
+	}
+	return userDO, nil
 }
 
 func (u *userImpl) Login(ctx context.Context, email, password string) (user *userEntity.User, err error) {
@@ -338,7 +343,7 @@ func (u *userImpl) Login(ctx context.Context, email, password string) (user *use
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate unique session id: %w", err)
 	}
-	sessionKey, err := generateSessionKey(uniqueSessionID)
+	sessionKey, err := u.generateSessionKey(uniqueSessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -350,7 +355,7 @@ func (u *userImpl) Login(ctx context.Context, email, password string) (user *use
 	}
 	userModel.SessionKey = sessionKey
 
-	return userPo2Do(userModel, ""), err
+	return userModel, err
 }
 
 func (u *userImpl) Logout(ctx context.Context, userID int64) (err error) {
@@ -401,11 +406,8 @@ type Session struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-// The key used for signing (in practice you should read from the configuration or use environment variables)
-var hmacSecret = []byte("opencoze-session-hmac-key")
-
 // Generate a secure session key
-func generateSessionKey(sessionID int64) (string, error) {
+func (u *userImpl) generateSessionKey(sessionID int64) (string, error) {
 	// Create the default session structure (without the user ID, which will be set in the Login method)
 	session := Session{
 		ID:        sessionID,
@@ -420,7 +422,7 @@ func generateSessionKey(sessionID int64) (string, error) {
 	}
 
 	// Calculate HMAC signatures to ensure integrity
-	h := hmac.New(sha256.New, hmacSecret)
+	h := hmac.New(sha256.New, u.SessionHMACKey)
 	h.Write(sessionData)
 	signature := h.Sum(nil)
 
@@ -431,7 +433,7 @@ func generateSessionKey(sessionID int64) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(finalData), nil
 }
 
-func verifySessionKey(sessionKey string) (*Session, error) {
+func (u *userImpl) verifySessionKey(sessionKey string) (*Session, error) {
 	data, err := base64.RawURLEncoding.DecodeString(sessionKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode session key: %w", err)
@@ -443,7 +445,7 @@ func verifySessionKey(sessionKey string) (*Session, error) {
 	signature := data[len(data)-32:]
 
 	// verify signature
-	h := hmac.New(sha256.New, hmacSecret)
+	h := hmac.New(sha256.New, u.SessionHMACKey)
 	h.Write(sessionData)
 	expectedSignature := h.Sum(nil)
 	if !hmac.Equal(signature, expectedSignature) {
@@ -547,7 +549,7 @@ func userPo2Do(model *model.User, iconURL string) *userEntity.User {
 	}
 }
 
-func spacePo2Do(model *model.Space, iconURL string) *userEntity.Space {
+func spacePo2Do(model *userEntity.Space, iconURL string) *userEntity.Space {
 	return &userEntity.Space{
 		ID:          model.ID,
 		Name:        model.Name,

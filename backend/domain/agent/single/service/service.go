@@ -32,8 +32,8 @@ type UpdateDraftParams struct {
 
 type SingleAgentService interface {
 	CreateDraft(ctx context.Context, params CreateDraftParams) (*entity.AgentDraft, error)
-	GetDraft(ctx context.Context, agentID int64) (*entity.AgentDraft, error)
+	GetDraft(ctx context.Context, agentID, userID int64) (*entity.AgentDraft, error)
 	ListDrafts(ctx context.Context, spaceID int64) ([]*entity.AgentDraft, error)
-	UpdateDraft(ctx context.Context, params UpdateDraftParams) (*entity.AgentDraft, error)
-	DeleteDraft(ctx context.Context, agentID int64) error
+	UpdateDraft(ctx context.Context, params UpdateDraftParams, userID int64) (*entity.AgentDraft, error)
+	DeleteDraft(ctx context.Context, agentID, userID int64) error
 }

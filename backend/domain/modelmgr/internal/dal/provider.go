@@ -75,7 +75,7 @@ func (dao *ProviderDAO) DeleteCascade(ctx context.Context, providerID int64) err
 			return fmt.Errorf("delete provider: %w", err)
 		}
 		if info.RowsAffected == 0 {
-			return fmt.Errorf("delete provider: %w", err)
+			return errorx.New(errno.ErrProviderNotFoundCode)
 		}
 		_, err = tx.ModelInstance.WithContext(ctx).Where(tx.ModelInstance.ProviderID.Eq(providerID)).
 			Updates(map[string]interface{}{

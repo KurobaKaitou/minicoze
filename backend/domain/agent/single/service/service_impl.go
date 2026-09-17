@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 
-	"github.com/KurobaKaitou/minicoze/backend/application/base/ctxutil"
 	"github.com/KurobaKaitou/minicoze/backend/domain/agent/single/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/agent/single/repository"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen"
@@ -64,12 +63,11 @@ func (s *serviceImpl) CreateDraft(ctx context.Context, params CreateDraftParams)
 	return draftDO, nil
 }
 
-func (s *serviceImpl) GetDraft(ctx context.Context, agentID int64) (*entity.AgentDraft, error) {
-	uid := ctxutil.MustGetUIDFromCtx(ctx)
+func (s *serviceImpl) GetDraft(ctx context.Context, agentID, userID int64) (*entity.AgentDraft, error) {
 	if agentID <= 0 {
 		return nil, errorx.New(errno.ErrAgentInvalidParamCode, errorx.KV("msg", "invalid agent id"))
 	}
-	draftDO, err := s.getOwnedAgentDraft(ctx, agentID, uid)
+	draftDO, err := s.getOwnedAgentDraft(ctx, agentID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -87,9 +85,8 @@ func (s *serviceImpl) ListDrafts(ctx context.Context, spaceID int64) ([]*entity.
 	return draftDOs, nil
 }
 
-func (s *serviceImpl) UpdateDraft(ctx context.Context, params UpdateDraftParams) (*entity.AgentDraft, error) {
-	uid := ctxutil.MustGetUIDFromCtx(ctx)
-	draftDO, err := s.getOwnedAgentDraft(ctx, params.AgentID, uid)
+func (s *serviceImpl) UpdateDraft(ctx context.Context, params UpdateDraftParams, userID int64) (*entity.AgentDraft, error) {
+	draftDO, err := s.getOwnedAgentDraft(ctx, params.AgentID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -134,12 +131,11 @@ func (s *serviceImpl) UpdateDraft(ctx context.Context, params UpdateDraftParams)
 	return draftDO, nil
 }
 
-func (s *serviceImpl) DeleteDraft(ctx context.Context, agentID int64) error {
+func (s *serviceImpl) DeleteDraft(ctx context.Context, agentID, userID int64) error {
 	if agentID <= 0 {
 		return errorx.New(errno.ErrAgentInvalidParamCode, errorx.KV("msg", "invalid agent id"))
 	}
-	uid := ctxutil.MustGetUIDFromCtx(ctx)
-	_, err := s.getOwnedAgentDraft(ctx, agentID, uid)
+	_, err := s.getOwnedAgentDraft(ctx, agentID, userID)
 	if err != nil {
 		return err
 	}

@@ -37,7 +37,7 @@ func Init(ctx context.Context) (err error) {
 
 func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*basicServices, error) {
 	// user domain
-	userSVC, userDomain := user.InitService(ctx, infra.DB, infra.IDGenSVC, infra.CacheCli)
+	userSVC, userDomain := user.InitService(ctx, infra.DB, infra.IDGenSVC, infra.CacheCli, infra.SessionHMACKey)
 	// model domain
 	modelSVC, modelDomain := modelmgr.InitService(ctx, infra.DB, infra.Enc)
 	// conversation

@@ -186,6 +186,9 @@ func (s *ApplicationService) CreateModel(ctx context.Context, req *model.CreateM
 		return nil, err
 	}
 	modelDO, err = s.DomainSVC.GetModel(ctx, modelDO.ID)
+	if err != nil {
+		return nil, err
+	}
 	return &model.CreateModelResponse{
 		Code: 0,
 		Data: modelDo2To(modelDO, nil),

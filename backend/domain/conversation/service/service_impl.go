@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/conversation/repository"
@@ -67,7 +66,7 @@ func (s *serviceImpl) ListRuns(ctx context.Context, conversationID int64, userID
 
 func (s *serviceImpl) UpdateConversationModel(ctx context.Context, conversationID int64, newModelID int64, userID int64) (*entity.Conversation, error) {
 	if conversationID <= 0 || newModelID <= 0 {
-		return nil, fmt.Errorf("conversation id or model id is required")
+		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "either conversation id or new model id is required"))
 	}
 	conversationDO, err := s.getOwnedConversation(ctx, conversationID, userID)
 	if err != nil {
@@ -86,14 +85,14 @@ func (s *serviceImpl) getOwnedConversation(ctx context.Context, conversationID, 
 		return nil, err
 	}
 	if conversationDO.CreatorID != userID {
-		return nil, fmt.Errorf("conversation is not found")
+		return nil, errorx.New(errno.ErrConversationNotFoundCode)
 	}
 	return conversationDO, nil
 }
 
 func (s *serviceImpl) ListConversations(ctx context.Context, modelID, creatorID int64) ([]*entity.Conversation, error) {
 	if creatorID <= 0 {
-		return nil, fmt.Errorf("creatorID must greater than zero")
+		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "creator id is required"))
 	}
 	// modelID <= 0 表示不过滤:会话列表需要跨模型展示全部会话
 	conversations, err := s.ConversationRepo.ListByCreator(ctx, modelID, creatorID)
@@ -105,11 +104,11 @@ func (s *serviceImpl) ListConversations(ctx context.Context, modelID, creatorID 
 
 func (s *serviceImpl) CreateConversation(ctx context.Context, p CreateConversationParams) (*entity.Conversation, error) {
 	if p.ModelID <= 0 {
-		return nil, fmt.Errorf("create conversation: model_id is required")
+		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "model id is required"))
 	}
 	sectionID, err := s.IDGen.GenID(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("create conversation: %w", err)
+		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "generate id failed"))
 	}
 	name := p.Name
 	if p.Name == "" {
@@ -136,14 +135,14 @@ func (s *serviceImpl) CreateConversation(ctx context.Context, p CreateConversati
 
 func (s *serviceImpl) GetConversation(ctx context.Context, conversationID, userID int64) (*entity.Conversation, error) {
 	if conversationID <= 0 {
-		return nil, fmt.Errorf("conversationID must greater than zero")
+		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "conversationID id is required"))
 	}
 	return s.getOwnedConversation(ctx, conversationID, userID)
 }
 
 func (s *serviceImpl) DeleteConversation(ctx context.Context, conversationID, userID int64) error {
 	if conversationID <= 0 {
-		return fmt.Errorf("conversationID must greater than zero")
+		return errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "conversationID id is required"))
 	}
 	_, err := s.getOwnedConversation(ctx, conversationID, userID)
 	if err != nil {
@@ -154,7 +153,7 @@ func (s *serviceImpl) DeleteConversation(ctx context.Context, conversationID, us
 
 func (s *serviceImpl) ClearHistory(ctx context.Context, conversationID, userID int64) error {
 	if conversationID <= 0 {
-		return fmt.Errorf("conversationID must greater than zero")
+		return errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "conversationID id is required"))
 	}
 	_, err := s.getOwnedConversation(ctx, conversationID, userID)
 	if err != nil {
@@ -162,14 +161,14 @@ func (s *serviceImpl) ClearHistory(ctx context.Context, conversationID, userID i
 	}
 	sectionID, err := s.IDGen.GenID(ctx)
 	if err != nil {
-		return fmt.Errorf("generate sectionID: %w", err)
+		return errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "generate id failed"))
 	}
 	return s.ConversationRepo.UpdateSection(ctx, conversationID, sectionID)
 }
 
 func (s *serviceImpl) CreateMessage(ctx context.Context, params CreateMessageParams) (*entity.Message, error) {
 	if params.Content == "" {
-		return nil, fmt.Errorf("create message: message content is required")
+		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "content is required"))
 	}
 	switch params.Role {
 	case entity.MessageRoleUser, entity.MessageRoleAssistant:
@@ -212,7 +211,7 @@ func (s *serviceImpl) CreateMessage(ctx context.Context, params CreateMessagePar
 
 func (s *serviceImpl) ListMessages(ctx context.Context, conversationID, userID int64, limit int) ([]*entity.Message, error) {
 	if conversationID <= 0 {
-		return nil, fmt.Errorf("conversationID must greater than zero")
+		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "conversationID id is required"))
 	}
 	conversationDO, err := s.getOwnedConversation(ctx, conversationID, userID)
 	if err != nil {
@@ -244,21 +243,21 @@ func (s *serviceImpl) CreateRunRecord(ctx context.Context, runDO *entity.Run) (*
 
 func (s *serviceImpl) StepRunRecordInProgress(ctx context.Context, runID int64) error {
 	if runID <= 0 {
-		return fmt.Errorf("runID must greater than zero")
+		return errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "runID id is required"))
 	}
 	return s.RunRepo.StepToInProgress(ctx, runID)
 }
 
 func (s *serviceImpl) StepRunRecordCompleted(ctx context.Context, runID, firstTokenAt int64, usage *entity.Usage) error {
 	if runID <= 0 {
-		return fmt.Errorf("runID must greater than zero")
+		return errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "runID id is required"))
 	}
 	return s.RunRepo.StepToCompleted(ctx, runID, firstTokenAt, usage)
 }
 
 func (s *serviceImpl) StepRunRecordFailed(ctx context.Context, runID int64, lastErr string) error {
 	if runID <= 0 {
-		return fmt.Errorf("runID must greater than zero")
+		return errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "runID id is required"))
 	}
 	return s.RunRepo.StepToFailed(ctx, runID, lastErr)
 }

@@ -99,6 +99,7 @@ func (m *ModelDAO) CreateModel(ctx context.Context, modelDO *entity.Model) error
 	if err != nil {
 		return fmt.Errorf("create model: %w", err)
 	}
+	modelDO.ID = modelPO.ID
 	return nil
 }
 

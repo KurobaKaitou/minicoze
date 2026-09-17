@@ -6,6 +6,7 @@ type User struct {
 	Name         string // nickname
 	UniqueName   string // unique name
 	Email        string // email
+	Password     string
 	Description  string // user description
 	IconURI      string // avatar URI
 	IconURL      string // avatar URL

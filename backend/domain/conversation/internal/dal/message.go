@@ -59,15 +59,19 @@ func (m *MessageDAO) ListByRunIDs(ctx context.Context, conversationID int64, run
 }
 
 func (m *MessageDAO) ListByConversation(ctx context.Context, conversationID, sectionID int64, limit int) ([]*entity.Message, error) {
+	if limit <= 0 {
+		limit = 100
+	}
 	messagePOs, err := m.query.Message.WithContext(ctx).
 		Where(
 			m.query.Message.ConversationID.Eq(conversationID),
 			m.query.Message.SectionID.Eq(sectionID),
-		).Order(m.query.Message.CreatedAt.Asc(), m.query.Message.ID.Asc()).Limit(limit).
+		).Order(m.query.Message.CreatedAt.Desc(), m.query.Message.ID.Desc()).Limit(limit).
 		Find()
 	if err != nil {
 		return nil, fmt.Errorf("find message: %w", err)
 	}
+	slices.Reverse(messagePOs)
 	return slices.Transform(messagePOs, messagePo2Do), nil
 }
 

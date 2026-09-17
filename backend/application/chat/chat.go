@@ -216,8 +216,9 @@ recv:
 }
 
 func (s *ApplicationService) resolveTarget(ctx context.Context, userID, conversationID, agentID int64) (*chatTarget, error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
 	if agentID > 0 {
-		draftDO, err := s.SingleAgentSVC.GetDraft(ctx, agentID)
+		draftDO, err := s.SingleAgentSVC.GetDraft(ctx, agentID, uid)
 		if err != nil {
 			return nil, err
 		}
