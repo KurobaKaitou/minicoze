@@ -66,10 +66,10 @@ type singleAgentDraft struct {
 	ModelInfo      field.Field  // Model Configuration: {model_id, temperature, top_p, max_tokens, context_rounds}
 	Prompt         field.String // Agent Prompt (Persona and Reply Logic, Plain Text for Now)
 	OnboardingInfo field.Field  // Onboarding Information: {opening_statement, suggested_questions[]}
-	Plugin         field.String // Agent Plugin Configuration (P9, Empty for Now)
-	Knowledge      field.String // Agent Knowledge Base Configuration (P7, Empty for Now)
-	Workflow       field.String // Agent Workflow Configuration (P5, Empty for Now)
-	DatabaseConfig field.String // Agent Database Configuration (P8, Empty for Now)
+	Plugin         field.String // Agent Plugin Configuration (Stage 5, Empty for Now)
+	Knowledge      field.String // Agent Knowledge Base Configuration (Stage 6, Empty for Now)
+	Workflow       field.String // Agent Workflow Configuration (Stage 8, Empty for Now)
+	DatabaseConfig field.String // Agent Database Configuration (Stage 7, Empty for Now)
 	BotMode        field.Int16  // Bot Mode: 0-single agent 2-chatflow
 	CreatedAt      field.Int64  // Creation Time (Milliseconds)
 	UpdatedAt      field.Int64  // Update Time (Milliseconds)

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/api/model/agent"
 	"github.com/KurobaKaitou/minicoze/backend/application/base/ctxutil"
@@ -105,6 +106,45 @@ func (s *ApplicationService) DeleteDraft(ctx context.Context, req *agent.DeleteA
 	}, nil
 }
 
+func (s *ApplicationService) Publish(ctx context.Context, req *agent.PublishAgentRequest) (resp *agent.PublishAgentResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	publishTime := time.Now().UnixMilli()
+	// 渠道不传时按 IDL 约定兜底成 ["api"]
+	connectors := req.GetConnectors()
+	if len(connectors) == 0 {
+		connectors = []string{string(entity.ConnectorAPI)}
+	}
+	version, err := s.DomainSVC.PublishDraft(ctx, singleagent.PublishVersionParams{
+		AgentID:     req.GetAgentID(),
+		Connectors:  connectors,
+		VersionDesc: req.GetVersionDesc(),
+	}, uid)
+	if err != nil {
+		return nil, err
+	}
+	return &agent.PublishAgentResponse{
+		Data: &agent.AgentVersionInfo{
+			AgentID:   req.GetAgentID(),
+			Version:   version,
+			CreatedAt: publishTime,
+		},
+		Code: 0,
+	}, nil
+}
+
+func (s *ApplicationService) ListPublishHistory(ctx context.Context, req *agent.ListAgentPublishHistoryRequest) (resp *agent.ListAgentPublishHistoryResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	publishDOs, err := s.DomainSVC.ListPublishHistory(ctx, req.GetAgentID(), uid)
+	if err != nil {
+		return nil, err
+	}
+	publishInfos := slices.Transform(publishDOs, publishDo2To)
+	return &agent.ListAgentPublishHistoryResponse{
+		Data: publishInfos,
+		Code: 0,
+	}, nil
+}
+
 func draftDo2To(draftDO *entity.AgentDraft) *agent.AgentDraftInfo {
 	return &agent.AgentDraftInfo{
 		AgentID:        draftDO.AgentID,
@@ -191,4 +231,17 @@ func onboardingInfoTo2Do(onboardingInfoTO *agent.OnboardingInfo) entity.Onboardi
 		OpeningStatement:   ptr.From(onboardingInfoTO.OpeningStatement),
 		SuggestedQuestions: onboardingInfoTO.SuggestedQuestions,
 	}
+}
+
+func publishDo2To(publishDO *entity.AgentPublish) *agent.AgentPublishInfo {
+	info := &agent.AgentPublishInfo{
+		Version:     publishDO.Version,
+		Connectors:  publishDO.Connectors,
+		VersionDesc: &publishDO.VersionDesc,
+		PublishedAt: publishDO.PublishedAt,
+	}
+	if publishDO.VersionDesc != "" {
+		info.VersionDesc = &publishDO.VersionDesc
+	}
+	return info
 }

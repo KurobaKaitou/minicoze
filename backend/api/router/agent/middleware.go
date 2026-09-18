@@ -45,3 +45,13 @@ func _updatedraftMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _publishMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _listpublishhistoryMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}

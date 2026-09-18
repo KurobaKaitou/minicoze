@@ -1,10 +1,17 @@
 import { get, post } from './http';
-import type { AgentDraftInfo, Bot, BotConfig } from './types';
+import type {
+  AgentDraftInfo,
+  AgentPublishInfo,
+  AgentVersionInfo,
+  Bot,
+  BotConfig,
+  PublishConnector,
+} from './types';
 
 /**
  * 智能体（agent 域，阶段四）接口层 + 双向字段映射。
  *
- * 后端只有草稿态 CRUD（见 idl/agent/agent.thrift），字段是分组 jsonb：
+ * 草稿 CRUD 的字段是分组 jsonb：
  * model_info / onboarding_info 是复合结构，plugin / knowledge / workflow /
  * database_config 是后端不解析的 JSON 字符串。上层组件继续用扁平的 BotConfig，
  * 分组与拆包全部收在这里。
@@ -12,6 +19,9 @@ import type { AgentDraftInfo, Bot, BotConfig } from './types';
  * 另有 6 个 BotConfig 字段后端没有对应列（本地扩展），存 localStorage，
  * 不参与请求：variables / shortcut_commands / long_term_memory_enabled /
  * long_term_memory_window / fallback_answer / chat_background。
+ *
+ * 发布/版本流（阶段四收尾）：publish 把当前草稿冻结成 version 快照并记录一次发布，
+ * publishHistory 查历史。版本号由后端生成（v1/v2/...），前端不参与。
  */
 
 /** 本地扩展字段的 localStorage key 前缀 */
@@ -191,7 +201,6 @@ function draftToBot(d: AgentDraftInfo): Bot {
     name: d.name ?? '',
     description: d.description ?? '',
     emoji: d.icon_uri ?? '',
-    status: 'draft',
     config,
     created_at: d.created_at,
     updated_at: d.updated_at,
@@ -301,4 +310,20 @@ export const botApi = {
   /** 删除草稿（后端软删） */
   remove: (agentId: string) =>
     post<null>('/agent/delete', { agent_id: agentId }),
+
+  /**
+   * 发布：把当前草稿冻结成一个版本快照，并记录一次发布。
+   * connectors 不传时后端按 IDL 约定兜底成 ['api']；版本号由后端生成（v1/v2/...）。
+   */
+  publish: (payload: {
+    agent_id: string;
+    connectors?: PublishConnector[];
+    version_desc?: string;
+  }) => post<AgentVersionInfo>('/agent/publish', payload),
+
+  /** 发布历史（按发布时间倒序） */
+  publishHistory: (agentId: string) =>
+    get<AgentPublishInfo[]>(
+      `/agent/publish_history?agent_id=${encodeURIComponent(agentId)}`,
+    ),
 };

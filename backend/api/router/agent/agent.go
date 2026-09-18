@@ -25,6 +25,8 @@ func Register(r *server.Hertz) {
 			_agent.POST("/delete", append(_deletedraftMw(), agent.DeleteDraft)...)
 			_agent.GET("/detail", append(_getdraftMw(), agent.GetDraft)...)
 			_agent.GET("/list", append(_listdraftsMw(), agent.ListDrafts)...)
+			_agent.POST("/publish", append(_publishMw(), agent.Publish)...)
+			_agent.GET("/publish_history", append(_listpublishhistoryMw(), agent.ListPublishHistory)...)
 			_agent.POST("/update", append(_updatedraftMw(), agent.UpdateDraft)...)
 		}
 	}

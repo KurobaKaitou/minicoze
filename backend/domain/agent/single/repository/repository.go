@@ -12,10 +12,19 @@ func NewAgentDraftRepo(db *gorm.DB) AgentDraftRepository {
 	return dal.NewAgentDraftDAO(db)
 }
 
+func NewAgentPublishRepo(db *gorm.DB) AgentPublishRepository {
+	return dal.NewAgentPublishDAO(db)
+}
+
 type AgentDraftRepository interface {
 	Create(ctx context.Context, draftDO *entity.AgentDraft) error
 	GetByAgentID(ctx context.Context, agentID int64) (*entity.AgentDraft, error)
 	ListBySpace(ctx context.Context, spaceID int64) ([]*entity.AgentDraft, error)
 	Update(ctx context.Context, draftDO *entity.AgentDraft) error
 	Delete(ctx context.Context, agentID int64) error
+}
+
+type AgentPublishRepository interface {
+	Publish(ctx context.Context, agentPublishDO *entity.AgentPublish) error
+	ListHistory(ctx context.Context, agentID int64) ([]*entity.AgentPublish, error)
 }

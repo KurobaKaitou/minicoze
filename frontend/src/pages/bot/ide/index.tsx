@@ -12,8 +12,13 @@ import {
   Spin,
   Splitter,
   Tag,
+  Tooltip,
 } from 'antd';
-import { ArrowLeftOutlined, SettingOutlined } from '@ant-design/icons';
+import {
+  ArrowLeftOutlined,
+  CloudUploadOutlined,
+  SettingOutlined,
+} from '@ant-design/icons';
 import { botApi } from '@/service/bot';
 import { ConfigHubPanel } from './components/ConfigHubPanel';
 import { PersonaPanel } from './components/PersonaPanel';
@@ -106,6 +111,25 @@ export function AgentIdePage() {
     onError: (e) => message.error(e.message),
   });
 
+  /** 发布历史：仅用于顶栏展示「已发布 vN」状态 */
+  const publishHistoryQuery = useQuery({
+    queryKey: ['agent-publish-history', agentId],
+    queryFn: () => botApi.publishHistory(agentId),
+    enabled: !!agentId,
+  });
+  const latestPublish = publishHistoryQuery.data?.[0];
+
+  const publishMutation = useMutation({
+    mutationFn: () => botApi.publish({ agent_id: agentId }),
+    onSuccess: (info) => {
+      queryClient.invalidateQueries({
+        queryKey: ['agent-publish-history', agentId],
+      });
+      message.success(`已发布 ${info.version}`);
+    },
+    onError: (e) => message.error(e.message),
+  });
+
   if (botQuery.isLoading) {
     return (
       <div className="page-loading">
@@ -142,10 +166,25 @@ export function AgentIdePage() {
         </Link>
         <span className="ide-topbar-emoji">{bot.emoji}</span>
         <span className="ide-topbar-name">{bot.name}</span>
-        {/* 后端只有草稿态，无发布流 */}
-        <Tag color="warning">草稿</Tag>
+        <span className="ide-topbar-name">{bot.name}</span>
+        {/* 已发布显示版本号，未发布显示草稿；版本号由后端生成 */}
+        {latestPublish ? (
+          <Tag color="success">已发布 {latestPublish.version}</Tag>
+        ) : (
+          <Tag color="warning">草稿</Tag>
+        )}
         <span className="ide-save-state ide-topbar-save">{saveText}</span>
         <div className="ide-topbar-actions">
+          <Tooltip title="把当前配置冻结为一个版本">
+            <Button
+              type="primary"
+              icon={<CloudUploadOutlined />}
+              loading={publishMutation.isPending}
+              onClick={() => publishMutation.mutate()}
+            >
+              发布
+            </Button>
+          </Tooltip>
           <Button
             type="text"
             icon={<SettingOutlined />}

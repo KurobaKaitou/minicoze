@@ -1,0 +1,121 @@
+package dal
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/KurobaKaitou/minicoze/backend/domain/agent/single/entity"
+	"github.com/KurobaKaitou/minicoze/backend/domain/agent/single/internal/dal/model"
+	"github.com/KurobaKaitou/minicoze/backend/domain/agent/single/internal/dal/query"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"gorm.io/gorm"
+)
+
+func NewAgentPublishDAO(db *gorm.DB) *AgentPublishDAO {
+	return &AgentPublishDAO{
+		query: query.Use(db),
+	}
+}
+
+type AgentPublishDAO struct {
+	query *query.Query
+}
+
+func (dao *AgentPublishDAO) ListHistory(ctx context.Context, agentID int64) ([]*entity.AgentPublish, error) {
+	publishPOs, err := dao.query.SingleAgentPublish.WithContext(ctx).
+		Where(dao.query.SingleAgentPublish.AgentID.Eq(agentID)).
+		Order(dao.query.SingleAgentPublish.PublishedAt.Desc()).Find()
+	if err != nil {
+		return nil, err
+	}
+	return slices.Transform(publishPOs, publishPo2Do), nil
+}
+
+func (dao *AgentPublishDAO) Publish(ctx context.Context, agentPublishDO *entity.AgentPublish) error {
+	draftDO, err := dao.query.SingleAgentDraft.WithContext(ctx).Where(dao.query.SingleAgentDraft.AgentID.Eq(agentPublishDO.AgentID)).First()
+	if err != nil {
+		return fmt.Errorf("get agent draft: %w", err)
+	}
+	return dao.query.Transaction(func(tx *query.Query) error {
+		version, err := nextVersion(tx, ctx, agentPublishDO.AgentID)
+		if err != nil {
+			return err
+		}
+		agentPublishDO.Version = version
+		publishPO := publishDo2Po(agentPublishDO)
+		if err := tx.SingleAgentPublish.WithContext(ctx).Create(publishPO); err != nil {
+			return fmt.Errorf("create agent publish err: %w", err)
+		}
+		if err = tx.SingleAgentVersion.WithContext(ctx).Create(&model.SingleAgentVersion{
+			AgentID:        draftDO.AgentID,
+			SpaceID:        draftDO.SpaceID,
+			Version:        version,
+			Name:           draftDO.Name,
+			Description:    draftDO.Description,
+			IconURI:        draftDO.IconURI,
+			ModelInfo:      draftDO.ModelInfo,
+			Prompt:         draftDO.Prompt,
+			OnboardingInfo: draftDO.OnboardingInfo,
+			Plugin:         draftDO.Plugin,
+			Knowledge:      draftDO.Knowledge,
+			Workflow:       draftDO.Workflow,
+			DatabaseConfig: draftDO.DatabaseConfig,
+			BotMode:        draftDO.BotMode,
+			CreatorID:      publishPO.CreatorID,
+			VersionDesc:    publishPO.VersionDesc,
+		}); err != nil {
+			return fmt.Errorf("create agent version: %w", err)
+		}
+		return nil
+	})
+}
+
+func nextVersion(tx *query.Query, ctx context.Context, agentID int64) (string, error) {
+	count, err := tx.SingleAgentVersion.WithContext(ctx).
+		Where(tx.SingleAgentVersion.AgentID.Eq(agentID)).
+		Count()
+	if err != nil {
+		return "", fmt.Errorf("count agent versions: %w", err)
+	}
+	return fmt.Sprintf("v%d", count+1), nil
+}
+
+func publishDo2Po(publishDO *entity.AgentPublish) *model.SingleAgentPublish {
+	ptrs := make([]*string, 0, len(publishDO.Connectors))
+	for i := range publishDO.Connectors {
+		ptrs = append(ptrs, &publishDO.Connectors[i]) // 注意取地址要用下标，不能取 range 变量
+	}
+	return &model.SingleAgentPublish{
+		AgentID:     publishDO.AgentID,
+		SpaceID:     publishDO.SpaceID,
+		Version:     publishDO.Version,
+		Connectors:  ptrs,
+		VersionDesc: publishDO.VersionDesc,
+		Status:      int16(publishDO.Status),
+		CreatorID:   publishDO.CreatorID,
+		PublishedAt: publishDO.PublishedAt,
+	}
+}
+
+func publishPo2Do(publishPO *model.SingleAgentPublish) *entity.AgentPublish {
+	Connectors := make([]string, 0, len(publishPO.Connectors))
+	for i := range publishPO.Connectors {
+		if publishPO.Connectors[i] == nil {
+			continue
+		}
+		Connectors = append(Connectors, *publishPO.Connectors[i])
+	}
+	return &entity.AgentPublish{
+		ID:          publishPO.ID,
+		AgentID:     publishPO.AgentID,
+		SpaceID:     publishPO.SpaceID,
+		Version:     publishPO.Version,
+		Connectors:  Connectors,
+		VersionDesc: publishPO.VersionDesc,
+		Status:      entity.PublishStatus(publishPO.Status),
+		CreatorID:   publishPO.CreatorID,
+		PublishedAt: publishPO.PublishedAt,
+		CreatedAt:   publishPO.CreatedAt,
+		UpdatedAt:   publishPO.UpdatedAt,
+	}
+}

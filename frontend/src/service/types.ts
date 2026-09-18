@@ -116,10 +116,33 @@ export interface AgentDraftInfo {
   updated_at: number;
 }
 
+/** 发布渠道（与后端 entity.PublishedConnector 对齐；阶段 9 引入 connector 表后可能扩展） */
+export type PublishConnector = 'api' | 'chat_sdk' | 'web';
+
+/** 一次发布生成的版本信息（后端 AgentVersionInfo） */
+export interface AgentVersionInfo {
+  agent_id: string;
+  version: string;
+  /** unix milliseconds */
+  created_at: number;
+}
+
+/** 发布历史条目（后端 AgentPublishInfo，按发布时间倒序） */
+export interface AgentPublishInfo {
+  version: string;
+  connectors: string[];
+  version_desc?: string;
+  /** unix milliseconds */
+  published_at: number;
+}
+
 /**
  * 上层组件使用的扁平智能体视图。
- * 后端只有草稿态（无发布流），字段到 AgentDraftInfo 的双向映射统一收在
- * service/bot.ts：组件不需要知道 jsonb 分组与本地扩展字段的细节。
+ * 草稿字段到 AgentDraftInfo 的双向映射统一收在 service/bot.ts：
+ * 组件不需要知道 jsonb 分组与本地扩展字段的细节。
+ *
+ * 发布状态不在草稿里（后端 draft 表没有该列），由页面按需单独查
+ * botApi.publishHistory 推断，避免每次列表都多打一轮请求。
  */
 export interface Bot {
   agent_id: string;
@@ -128,8 +151,6 @@ export interface Bot {
   description: string;
   /** 由后端 icon_uri 映射（当前存 emoji） */
   emoji: string;
-  /** 后端只有草稿态 */
-  status: 'draft';
   config: BotConfig;
   created_at: number;
   updated_at: number;

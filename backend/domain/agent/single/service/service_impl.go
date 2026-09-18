@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/agent/single/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/agent/single/repository"
@@ -11,8 +12,9 @@ import (
 )
 
 type Components struct {
-	AgentDraftRepo repository.AgentDraftRepository
-	IDGen          idgen.IDGenerator
+	AgentDraftRepo   repository.AgentDraftRepository
+	AgentPublishRepo repository.AgentPublishRepository
+	IDGen            idgen.IDGenerator
 }
 
 func NewSingleAgentDomain(ctx context.Context, c *Components) SingleAgentService {
@@ -24,6 +26,39 @@ func NewSingleAgentDomain(ctx context.Context, c *Components) SingleAgentService
 
 type serviceImpl struct {
 	*Components
+}
+
+func (s *serviceImpl) ListPublishHistory(ctx context.Context, agentID, userID int64) ([]*entity.AgentPublish, error) {
+	draftDO, err := s.getOwnedAgentDraft(ctx, agentID, userID)
+	if err != nil {
+		return nil, err
+	}
+	publishDOs, err := s.AgentPublishRepo.ListHistory(ctx, draftDO.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	return publishDOs, nil
+}
+
+func (s *serviceImpl) PublishDraft(ctx context.Context, params PublishVersionParams, userID int64) (string, error) {
+	draftDO, err := s.getOwnedAgentDraft(ctx, params.AgentID, userID)
+	if err != nil {
+		return "", err
+	}
+	publishDO := &entity.AgentPublish{
+		AgentID:     draftDO.AgentID,
+		SpaceID:     draftDO.SpaceID,
+		Connectors:  params.Connectors,
+		VersionDesc: params.VersionDesc,
+		Status:      entity.OnlineStatus,
+		CreatorID:   userID,
+		PublishedAt: time.Now().UnixMilli(),
+	}
+	err = s.AgentPublishRepo.Publish(ctx, publishDO)
+	if err != nil {
+		return "", err
+	}
+	return publishDO.Version, nil
 }
 
 func (s *serviceImpl) getOwnedAgentDraft(ctx context.Context, agentID, userID int64) (*entity.AgentDraft, error) {

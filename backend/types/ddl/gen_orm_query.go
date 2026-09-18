@@ -60,6 +60,13 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 			"model_info":      &agentEntity.ModelInfo{},
 			"onboarding_info": &agentEntity.OnboardingInfo{},
 		},
+		"single_agent_version": {
+			"model_info":      &agentEntity.ModelInfo{},
+			"onboarding_info": &agentEntity.OnboardingInfo{},
+		},
+		"single_agent_publish": {
+			"connectors": &[]string{},
+		},
 	},
 }
 

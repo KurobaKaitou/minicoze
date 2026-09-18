@@ -9,12 +9,11 @@ namespace go agent
 //   * 时间戳为 unix milliseconds,不做字符串化(前端按 number 接收)
 //
 // 范围说明(重要):
-//   * 本文件只覆盖「草稿态」CRUD,与 domain/agent/single 的 5 个方法一一对应
-//   * 不含发布/版本流(publish / publish-history):docker/init/06-single_agent.sql 明确
-//     未建 single_agent_publish / single_agent_version,执行永远按草稿(对齐原版
-//     AgentIdentity.IsDraft = true 的常态);发布流引入时再补 IDL 与两表
-//   * plugin / knowledge / workflow / database_config 目前尚无内部结构约定(P5/P7/P8/P9 落地),
-//     故以 JSON 字符串原样透传,后端不解析、不校验其内部结构
+//   * 本文件覆盖「草稿态 CRUD + 发布/版本流」,阶段编号见仓库根 ROADMAP.md
+//   * 发布/版本流(阶段 4 收尾):draft 是唯一可编辑态,发布时全量快照为 version,
+//     publish 记录「某版本在某渠道上的发布」。运行时只认 version,调试才碰 draft
+//   * plugin / knowledge / workflow / database_config 目前尚无内部结构约定
+//     (阶段 5/6/7/8 落地),故以 JSON 字符串原样透传,后端不解析、不校验其内部结构
 
 // 空响应数据,保持统一的 { code, msg, data } 响应结构
 struct EmptyData {
@@ -47,12 +46,12 @@ struct AgentDraftInfo {
     4: required string description
     5: required string icon_uri      // 当前用 emoji 承载,后续可换对象存储 URL
     6: required ModelInfo model_info
-    7: required string prompt        // 人设与回复逻辑(纯文本;变量系统 P10 引入时再迁移为模板)
+    7: required string prompt        // 人设与回复逻辑(纯文本;变量系统阶段 10 引入时再迁移为模板)
     8: required OnboardingInfo onboarding_info
-    9: required string plugin        // jsonb 原样透传(P9)
-    10: required string knowledge    // jsonb 原样透传(P7)
-    11: required string workflow     // jsonb 原样透传(P5)
-    12: required string database_config // jsonb 原样透传(P8)
+    9: required string plugin        // jsonb 原样透传(阶段 5)
+    10: required string knowledge    // jsonb 原样透传(阶段 6)
+    11: required string workflow     // jsonb 原样透传(阶段 8)
+    12: required string database_config // jsonb 原样透传(阶段 7)
     13: required i16 bot_mode        // 0-single agent 2-chatflow
     14: required i64 created_at      // unix milliseconds
     15: required i64 updated_at      // unix milliseconds
@@ -130,6 +129,53 @@ struct DeleteAgentDraftResponse {
     3: required EmptyData data
 }
 
+// ============ Publish / Version(阶段 4 收尾) ============
+//
+// 三态发布模型:
+//   draft   唯一可编辑态(AgentDraftInfo),编排页读写它
+//   version 发布时把 draft 全量快照 + 分配版本号,不可变
+//   publish 某版本在某渠道(connector)上的发布记录
+//
+// 运行时只认 version,调试才碰 draft。
+
+// 版本快照的元信息(不含各 jsonb 配置的完整内容,列表场景够用)
+struct AgentVersionInfo {
+    1: required i64 agent_id (agw.js_conv = "str", api.js_conv = "true")
+    2: required string version      // 版本号(时间戳序列,发布时生成)
+    3: required i64 created_at      // unix milliseconds
+}
+
+// 发布:把当前 draft 冻结为 version,并在指定渠道上记录一次发布
+struct PublishAgentRequest {
+    1: required i64 agent_id (agw.js_conv = "str", api.js_conv = "true")
+    2: optional list<string> connectors // 发布渠道;不传默认 ["api"]
+    3: optional string version_desc        // 版本说明
+}
+
+struct PublishAgentResponse {
+    1: required i32 code
+    2: required string msg
+    3: required AgentVersionInfo data      // 本次生成的版本
+}
+
+// 查询发布历史(按发布时间倒序)
+struct ListAgentPublishHistoryRequest {
+    1: required i64 agent_id (agw.js_conv = "str", api.js_conv = "true")
+}
+
+struct AgentPublishInfo {
+    1: required string version      // 版本号
+    2: required list<string> connectors // 该次发布的渠道
+    3: optional string version_desc
+    4: required i64 published_at    // unix milliseconds
+}
+
+struct ListAgentPublishHistoryResponse {
+    1: required i32 code
+    2: required string msg
+    3: required list<AgentPublishInfo> data
+}
+
 service AgentService {
     // ---- draft ----
     CreateAgentDraftResponse CreateDraft(1: CreateAgentDraftRequest request) (api.post = "/api/agent/create")
@@ -141,4 +187,9 @@ service AgentService {
     UpdateAgentDraftResponse UpdateDraft(1: UpdateAgentDraftRequest request) (api.post = "/api/agent/update")
 
     DeleteAgentDraftResponse DeleteDraft(1: DeleteAgentDraftRequest request) (api.post = "/api/agent/delete")
+
+    // ---- publish / version ----
+    PublishAgentResponse Publish(1: PublishAgentRequest request) (api.post = "/api/agent/publish")
+
+    ListAgentPublishHistoryResponse ListPublishHistory(1: ListAgentPublishHistoryRequest request) (api.get = "/api/agent/publish_history")
 }

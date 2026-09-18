@@ -9,6 +9,7 @@ import (
 	agent "github.com/KurobaKaitou/minicoze/backend/api/model/agent"
 	application "github.com/KurobaKaitou/minicoze/backend/application/agent"
 	"github.com/cloudwego/hertz/pkg/app"
+	"github.com/cloudwego/hertz/pkg/protocol/consts"
 )
 
 // CreateDraft 创建智能体草稿
@@ -154,6 +155,47 @@ func DeleteDraft(ctx context.Context, c *app.RequestContext) {
 
 	resp, err := application.ApplicationSVC.DeleteDraft(ctx, &req)
 
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+// Publish .
+// @router /api/agent/publish [POST]
+func Publish(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req agent.PublishAgentRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := application.ApplicationSVC.Publish(ctx, &req)
+
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(consts.StatusOK, resp)
+}
+
+// ListPublishHistory .
+// @router /api/agent/publish_history [GET]
+func ListPublishHistory(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req agent.ListAgentPublishHistoryRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := application.ApplicationSVC.ListPublishHistory(ctx, &req)
 	if err != nil {
 		internalServerErrorResponse(ctx, c, err)
 		return
