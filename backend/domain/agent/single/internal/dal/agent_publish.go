@@ -2,6 +2,7 @@ package dal
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/agent/single/entity"
@@ -19,6 +20,33 @@ func NewAgentPublishDAO(db *gorm.DB) *AgentPublishDAO {
 
 type AgentPublishDAO struct {
 	query *query.Query
+}
+
+func (dao *AgentPublishDAO) GetVersion(ctx context.Context, agentID int64, version string) (*entity.AgentDraft, bool, error) {
+	draftVersionPO, err := dao.query.SingleAgentVersion.WithContext(ctx).Where(
+		dao.query.SingleAgentVersion.AgentID.Eq(agentID),
+		dao.query.SingleAgentVersion.Version.Eq(version),
+	).First()
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("get agent version: %w", err)
+	}
+	return versionPo2DraftDo(draftVersionPO), true, nil
+}
+
+func (dao *AgentPublishDAO) GetLatestOnlineVersion(ctx context.Context, agentID int64) (string, bool, error) {
+	po, err := dao.query.SingleAgentPublish.WithContext(ctx).
+		Where(dao.query.SingleAgentPublish.AgentID.Eq(agentID), dao.query.SingleAgentPublish.Status.Eq(int16(entity.OnlineStatus))).
+		Order(dao.query.SingleAgentPublish.PublishedAt.Desc()).First()
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("get latest online version: %w", err)
+	}
+	return po.Version, true, nil
 }
 
 func (dao *AgentPublishDAO) ListHistory(ctx context.Context, agentID int64) ([]*entity.AgentPublish, error) {
@@ -118,4 +146,29 @@ func publishPo2Do(publishPO *model.SingleAgentPublish) *entity.AgentPublish {
 		CreatedAt:   publishPO.CreatedAt,
 		UpdatedAt:   publishPO.UpdatedAt,
 	}
+}
+
+func versionPo2DraftDo(draftVersionPO *model.SingleAgentVersion) *entity.AgentDraft {
+	draftDO := &entity.AgentDraft{
+		ID:             draftVersionPO.ID,
+		AgentID:        draftVersionPO.AgentID,
+		SpaceID:        draftVersionPO.SpaceID,
+		CreatorID:      draftVersionPO.CreatorID,
+		Name:           draftVersionPO.Name,
+		Description:    draftVersionPO.Description,
+		IconURI:        draftVersionPO.IconURI,
+		Prompt:         draftVersionPO.Prompt,
+		Plugin:         draftVersionPO.Plugin,
+		Knowledge:      draftVersionPO.Knowledge,
+		Workflow:       draftVersionPO.Workflow,
+		DatabaseConfig: draftVersionPO.DatabaseConfig,
+		BotMode:        entity.BotMode(draftVersionPO.BotMode),
+	}
+	if draftVersionPO.ModelInfo != nil {
+		draftDO.ModelInfo = *draftVersionPO.ModelInfo
+	}
+	if draftVersionPO.OnboardingInfo != nil {
+		draftDO.OnboardingInfo = *draftVersionPO.OnboardingInfo
+	}
+	return draftDO
 }

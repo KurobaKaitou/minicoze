@@ -27,4 +27,6 @@ type AgentDraftRepository interface {
 type AgentPublishRepository interface {
 	Publish(ctx context.Context, agentPublishDO *entity.AgentPublish) error
 	ListHistory(ctx context.Context, agentID int64) ([]*entity.AgentPublish, error)
+	GetLatestOnlineVersion(ctx context.Context, agentID int64) (string, bool, error)
+	GetVersion(ctx context.Context, agentID int64, version string) (*entity.AgentDraft, bool, error)
 }

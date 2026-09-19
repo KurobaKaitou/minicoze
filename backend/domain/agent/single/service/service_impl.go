@@ -28,6 +28,30 @@ type serviceImpl struct {
 	*Components
 }
 
+func (s *serviceImpl) GetRunnableAgent(ctx context.Context, agentID int64, userID int64, draftMode bool) (*entity.AgentDraft, error) {
+	if agentID <= 0 {
+		return nil, errorx.New(errno.ErrAgentInvalidParamCode, errorx.KV("msg", "invalid agent id"))
+	}
+	if draftMode {
+		return s.getOwnedAgentDraft(ctx, agentID, userID)
+	}
+	version, exists, err := s.AgentPublishRepo.GetLatestOnlineVersion(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, errorx.New(errno.ErrAgentNotFoundCode, errorx.KV("msg", "agent has not online publish"))
+	}
+	if _, err := s.getOwnedAgentDraft(ctx, agentID, userID); err != nil {
+		return nil, err
+	}
+	snapshot, exists, err := s.AgentPublishRepo.GetVersion(ctx, agentID, version)
+	if err != nil {
+		return nil, errorx.New(errno.ErrAgentInvalidParamCode, errorx.KV("msg", "agent version snapshot is missing"))
+	}
+	return snapshot, nil
+}
+
 func (s *serviceImpl) ListPublishHistory(ctx context.Context, agentID, userID int64) ([]*entity.AgentPublish, error) {
 	draftDO, err := s.getOwnedAgentDraft(ctx, agentID, userID)
 	if err != nil {

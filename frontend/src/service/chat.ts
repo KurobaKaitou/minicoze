@@ -27,11 +27,15 @@ export const SSE_EVENTS = {
 /**
  * 流式对话入参：conversation_id 与 agent_id 二选一（编译期互斥）。
  * - conversation_id：已有会话继续对话（对话页）
- * - agent_id：以智能体身份起一轮调试对话（Agent IDE）。后端据 agent 的
- *   prompt / model_info / context_rounds 建立会话，并在 conversation.chat.created
- *   事件里回传新建的 conversation_id，前端缓存后供后续轮次复用。
+ * - agent_id：以智能体身份起一轮对话（Agent IDE 调试 / 线上渠道）。
+ *   后端据 agent 的 prompt / model_info / context_rounds 建立或复用会话，
+ *   并在 conversation.chat.created 事件里回传 conversation_id 供后续轮次复用。
+ *
+ * draft_mode（agent_id 场景下有意义）：
+ * - true  = 调试：读 single_agent_draft，草稿改动立即生效（Agent IDE 用）
+ * - false/缺省 = 线上：读最新发布的 single_agent_version 快照，草稿改动不影响
  */
-export type ChatStreamParams = { content: string } & (
+export type ChatStreamParams = { content: string; draft_mode?: boolean } & (
   | { conversation_id: string; agent_id?: never }
   | { agent_id: string; conversation_id?: never }
 );

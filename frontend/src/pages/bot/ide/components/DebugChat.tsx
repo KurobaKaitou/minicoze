@@ -108,10 +108,12 @@ export function DebugChat({ agentId, botName, emoji, config }: Props) {
 
     try {
       // 首轮按 agent_id 起会话（后端据 agent 配置建会话并在 chat.created 回传 id）；
-      // 后续轮次复用该 conversation_id，历史才连得上
+      // 后续轮次复用该 conversation_id，历史才连得上。
+      // draft_mode: true —— 调试面板始终读草稿，IDE 里的改动立即生效；
+      // 线上渠道（将来）不传此字段，读最新发布版本快照。
       const streamParams = convIdRef.current
-        ? { conversation_id: convIdRef.current, content }
-        : { agent_id: agentId, content };
+        ? { conversation_id: convIdRef.current, content, draft_mode: true }
+        : { agent_id: agentId, content, draft_mode: true };
       await streamChat(streamParams, (event, data) => {
         const d = data as {
           conversation_id?: string;

@@ -18,6 +18,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/infra/llm"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/conv"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/ternary"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 	"github.com/cloudwego/eino/schema"
@@ -44,6 +45,10 @@ type chatTarget struct {
 	modelID        int64
 	systemPrompt   string
 	historyRounds  int
+
+	temperature         *float64
+	topP                *float64
+	maxCompletionTokens *int64
 }
 
 func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamChatRequest, send SendFunc) (resp *chat.StreamChatResponse, err error) {
@@ -53,7 +58,7 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 	uid := ctxutil.MustGetUIDFromCtx(ctx)
 	content := strings.TrimSpace(req.GetContent())
 
-	target, err := s.resolveTarget(ctx, uid, req.GetConversationID(), req.GetAgentID())
+	target, err := s.resolveTarget(ctx, uid, req.GetConversationID(), req.GetAgentID(), req.GetDraftMode())
 	if err != nil {
 		return nil, err
 	}
@@ -107,10 +112,13 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 	}
 
 	chatModel, err := llm.BuildChatModel(ctx, llm.BuildParams{
-		Protocol: providerDO.Protocol,
-		BaseURL:  providerDO.BaseURL,
-		APIKey:   providerDO.APIKey,
-		Model:    modelDO.Name,
+		Protocol:            providerDO.Protocol,
+		BaseURL:             providerDO.BaseURL,
+		APIKey:              providerDO.APIKey,
+		Model:               modelDO.Name,
+		Temperature:         target.temperature,
+		TopP:                target.topP,
+		MaxCompletionTokens: target.maxCompletionTokens,
 	})
 	if err != nil {
 		return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("build chat model: %w", err))
@@ -215,11 +223,11 @@ recv:
 	return resp, nil
 }
 
-func (s *ApplicationService) resolveTarget(ctx context.Context, userID, conversationID, agentID int64) (*chatTarget, error) {
+func (s *ApplicationService) resolveTarget(ctx context.Context, userID, conversationID, agentID int64, draftMode bool) (*chatTarget, error) {
 	if agentID > 0 {
-		return s.resolveAgentTarget(ctx, agentID, userID)
+		return s.resolveAgentTarget(ctx, agentID, userID, draftMode)
 	}
-	return s.resolveConversationTarget(ctx, conversationID, userID)
+	return s.resolveConversationTarget(ctx, conversationID, userID, draftMode)
 }
 
 func resolveAgentPrompt(prompt string) string {
@@ -318,8 +326,8 @@ func (s *ApplicationService) resolveModelWithProvider(ctx context.Context, model
 	return modelDO, providerDO, nil
 }
 
-func (s *ApplicationService) resolveAgentTarget(ctx context.Context, agentID int64, userID int64) (*chatTarget, error) {
-	draftDO, err := s.SingleAgentSVC.GetDraft(ctx, agentID, userID)
+func (s *ApplicationService) resolveAgentTarget(ctx context.Context, agentID int64, userID int64, draftMode bool) (*chatTarget, error) {
+	draftDO, err := s.SingleAgentSVC.GetRunnableAgent(ctx, agentID, userID, draftMode)
 	if err != nil {
 		return nil, err
 	}
@@ -347,20 +355,23 @@ func (s *ApplicationService) resolveAgentTarget(ctx context.Context, agentID int
 		}
 	}
 	return &chatTarget{
-		conversationDO: conversationDO,
-		modelID:        modelID,
-		systemPrompt:   resolveAgentPrompt(draftDO.Prompt),
-		historyRounds:  resolveHistoryRounds(draftDO.ModelInfo.ContextRounds),
+		conversationDO:      conversationDO,
+		modelID:             modelID,
+		systemPrompt:        resolveAgentPrompt(draftDO.Prompt),
+		historyRounds:       resolveHistoryRounds(draftDO.ModelInfo.ContextRounds),
+		temperature:         ternary.IFElse(draftDO.ModelInfo.Temperature == 0, nil, &draftDO.ModelInfo.Temperature),
+		topP:                ternary.IFElse(draftDO.ModelInfo.TopP == 0, nil, &draftDO.ModelInfo.TopP),
+		maxCompletionTokens: ternary.IFElse(draftDO.ModelInfo.MaxTokens == 0, nil, &draftDO.ModelInfo.MaxTokens),
 	}, nil
 }
 
-func (s *ApplicationService) resolveConversationTarget(ctx context.Context, conversationID int64, userID int64) (*chatTarget, error) {
+func (s *ApplicationService) resolveConversationTarget(ctx context.Context, conversationID int64, userID int64, draftMode bool) (*chatTarget, error) {
 	conversationDO, err := s.ConversationSVC.GetConversation(ctx, conversationID, userID)
 	if err != nil {
 		return nil, err
 	}
 	if conversationDO.AgentID > 0 {
-		return s.resolveAgentTarget(ctx, conversationDO.AgentID, userID)
+		return s.resolveAgentTarget(ctx, conversationDO.AgentID, userID, draftMode)
 	}
 	return &chatTarget{
 		conversationDO: conversationDO,

@@ -12,6 +12,8 @@ type StreamChatRequest struct {
 	ConversationID *int64 `thrift:"conversation_id,1,optional" form:"conversation_id" json:"conversation_id,string,omitempty" query:"conversation_id"`
 	Content        string `thrift:"content,2,required" form:"content,required" json:"content,required" query:"content,required"`
 	AgentID        *int64 `thrift:"agent_id,3,optional" form:"agent_id" json:"agent_id,string,omitempty" query:"agent_id"`
+	// true = 调试读草稿(默认) false = 线上读已发布版本
+	DraftMode *bool `thrift:"draft_mode,4,optional" form:"draft_mode" json:"draft_mode,omitempty" query:"draft_mode"`
 }
 
 func NewStreamChatRequest() *StreamChatRequest {
@@ -43,10 +45,20 @@ func (p *StreamChatRequest) GetAgentID() (v int64) {
 	return *p.AgentID
 }
 
+var StreamChatRequest_DraftMode_DEFAULT bool
+
+func (p *StreamChatRequest) GetDraftMode() (v bool) {
+	if !p.IsSetDraftMode() {
+		return StreamChatRequest_DraftMode_DEFAULT
+	}
+	return *p.DraftMode
+}
+
 var fieldIDToName_StreamChatRequest = map[int16]string{
 	1: "conversation_id",
 	2: "content",
 	3: "agent_id",
+	4: "draft_mode",
 }
 
 func (p *StreamChatRequest) IsSetConversationID() bool {
@@ -55,6 +67,10 @@ func (p *StreamChatRequest) IsSetConversationID() bool {
 
 func (p *StreamChatRequest) IsSetAgentID() bool {
 	return p.AgentID != nil
+}
+
+func (p *StreamChatRequest) IsSetDraftMode() bool {
+	return p.DraftMode != nil
 }
 
 func (p *StreamChatRequest) Read(iprot thrift.TProtocol) (err error) {
@@ -97,6 +113,14 @@ func (p *StreamChatRequest) Read(iprot thrift.TProtocol) (err error) {
 		case 3:
 			if fieldTypeId == thrift.I64 {
 				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 4:
+			if fieldTypeId == thrift.BOOL {
+				if err = p.ReadField4(iprot); err != nil {
 					goto ReadFieldError
 				}
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
@@ -170,6 +194,17 @@ func (p *StreamChatRequest) ReadField3(iprot thrift.TProtocol) error {
 	p.AgentID = _field
 	return nil
 }
+func (p *StreamChatRequest) ReadField4(iprot thrift.TProtocol) error {
+
+	var _field *bool
+	if v, err := iprot.ReadBool(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.DraftMode = _field
+	return nil
+}
 
 func (p *StreamChatRequest) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
@@ -187,6 +222,10 @@ func (p *StreamChatRequest) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField3(oprot); err != nil {
 			fieldId = 3
+			goto WriteFieldError
+		}
+		if err = p.writeField4(oprot); err != nil {
+			fieldId = 4
 			goto WriteFieldError
 		}
 	}
@@ -260,6 +299,25 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
+}
+
+func (p *StreamChatRequest) writeField4(oprot thrift.TProtocol) (err error) {
+	if p.IsSetDraftMode() {
+		if err = oprot.WriteFieldBegin("draft_mode", thrift.BOOL, 4); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteBool(*p.DraftMode); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 end error: ", p), err)
 }
 
 func (p *StreamChatRequest) String() string {
