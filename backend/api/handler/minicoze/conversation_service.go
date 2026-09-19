@@ -11,7 +11,17 @@ import (
 	"github.com/cloudwego/hertz/pkg/app"
 )
 
-// ListConversations .
+// ListConversations 查询当前用户的会话列表
+// @Summary 会话列表
+// @Description 返回当前登录用户创建的会话,按更新时间倒序;仅返回裸模型会话(agent_id = 0),
+// @Description 智能体调试会话由 /api/conversation/debug_session 单独获取。
+// @Tags 对话
+// @Produce json
+// @Security SessionAuth
+// @Param model_id query integer false "按绑定的模型过滤;不传返回全部会话(跨模型)"
+// @Success 200 {object} conversation.ListConversationsResponse "会话列表(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败(code != 0)"
+// @Failure 500 {string} string "服务内部错误(code = 500)"
 // @router /api/conversation/list [GET]
 func ListConversations(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -31,7 +41,17 @@ func ListConversations(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// CreateConversation .
+// CreateConversation 创建会话
+// @Summary 创建会话
+// @Description 在指定模型下新建一个会话;不传 name 时由后端兜底为「新对话」。
+// @Tags 对话
+// @Accept json
+// @Produce json
+// @Security SessionAuth
+// @Param request body conversation.CreateConversationRequest true "创建请求"
+// @Success 200 {object} conversation.CreateConversationResponse "创建后的会话(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败(code != 0)"
+// @Failure 500 {string} string "服务内部错误(code = 500)"
 // @router /api/conversation/create [POST]
 func CreateConversation(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -50,7 +70,17 @@ func CreateConversation(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// DeleteConversation .
+// DeleteConversation 删除会话
+// @Summary 删除会话
+// @Description 软删除会话(写 deleted_at 毫秒),不物理删除;仅创建者本人可删。
+// @Tags 对话
+// @Accept json
+// @Produce json
+// @Security SessionAuth
+// @Param request body conversation.DeleteConversationRequest true "删除请求"
+// @Success 200 {object} conversation.DeleteConversationResponse "删除成功(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败(code != 0)"
+// @Failure 500 {string} string "服务内部错误(code = 500)"
 // @router /api/conversation/delete [POST]
 func DeleteConversation(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -70,7 +100,17 @@ func DeleteConversation(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// ListMessages .
+// ListMessages 查询会话内的消息
+// @Summary 消息列表
+// @Description 返回指定会话的历史消息,按创建时间升序;不传 limit 时后端兜底为 100 条。
+// @Tags 对话
+// @Produce json
+// @Security SessionAuth
+// @Param conversation_id query integer true "会话 ID"
+// @Param limit query integer false "返回条数上限,默认 100"
+// @Success 200 {object} conversation.ListMessagesResponse "消息列表(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败(code != 0)"
+// @Failure 500 {string} string "服务内部错误(code = 500)"
 // @router /api/conversation/messages [GET]
 func ListMessages(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -89,7 +129,18 @@ func ListMessages(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// AppendMessage .
+// AppendMessage 手动追加一条消息
+// @Summary 追加消息
+// @Description 向会话追加一条消息,用于非流式场景(如导入或回填);SSE 流式对话链路不经过此接口。
+// @Description role 仅允许 user / assistant,system 消息由内部链路写入。
+// @Tags 对话
+// @Accept json
+// @Produce json
+// @Security SessionAuth
+// @Param request body conversation.AppendMessageRequest true "追加请求"
+// @Success 200 {object} conversation.AppendMessageResponse "追加后的消息(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败或 role 非法(code != 0)"
+// @Failure 500 {string} string "服务内部错误(code = 500)"
 // @router /api/conversation/message/append [POST]
 func AppendMessage(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -109,7 +160,18 @@ func AppendMessage(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// ClearHistory .
+// ClearHistory 清空会话历史
+// @Summary 清空历史
+// @Description 不删除消息,而是为会话滚出一个新的 section_id:历史消息留在旧 section 中自然隔离,
+// @Description 后续组装上下文只读取当前 section 的消息。
+// @Tags 对话
+// @Accept json
+// @Produce json
+// @Security SessionAuth
+// @Param request body conversation.ClearHistoryRequest true "清空请求"
+// @Success 200 {object} conversation.ClearHistoryResponse "清空成功(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败(code != 0)"
+// @Failure 500 {string} string "服务内部错误(code = 500)"
 // @router /api/conversation/clear_history [POST]
 func ClearHistory(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -130,7 +192,18 @@ func ClearHistory(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// UpdateConversationModel .
+// UpdateConversationModel 切换会话绑定的模型
+// @Summary 更新会话模型
+// @Description 把会话改绑到另一个模型;目标模型必须存在且处于启用状态,否则拒绝。
+// @Description 该操作只影响后续对话,历史消息中记录的模型名保持不变。
+// @Tags 对话
+// @Accept json
+// @Produce json
+// @Security SessionAuth
+// @Param request body conversation.UpdateConversationModelRequest true "更新请求"
+// @Success 200 {object} conversation.UpdateConversationModelResponse "更新后的会话(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败或模型不可用(code != 0)"
+// @Failure 500 {string} string "服务内部错误(code = 500)"
 // @router /api/conversation/update_model [POST]
 func UpdateConversationModel(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -150,7 +223,20 @@ func UpdateConversationModel(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// ListTrajectory .
+// ListTrajectory 查询会话的执行轨迹
+// @Summary 执行轨迹
+// @Description 以 run(一次执行)为单位返回会话的执行记录,含状态、模型信息、首 token / 完成 / 失败时刻、
+// @Description token 用量与每轮消息;不传 limit 时后端兜底为 50 条。
+// @Description current_section_only 用于在「清空历史」后只查看当前 section(默认 false,返回全部历史)。
+// @Tags 对话
+// @Produce json
+// @Security SessionAuth
+// @Param conversation_id query integer true "会话 ID"
+// @Param limit query integer false "返回条数上限,默认 50"
+// @Param current_section_only query boolean false "true=仅当前 section;默认 false=全部历史"
+// @Success 200 {object} conversation.ListTrajectoryResponse "执行轨迹(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败(code != 0)"
+// @Failure 500 {string} string "服务内部错误(code = 500)"
 // @router /api/conversation/trajectory [GET]
 func ListTrajectory(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -170,7 +256,17 @@ func ListTrajectory(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// GetDebugSession .
+// GetDebugSession 查询智能体调试会话
+// @Summary 调试会话
+// @Description 返回该智能体调试链路的会话与最近消息(供 Agent IDE 调试面板复用历史);仅创建者本人可查。
+// @Description 从未调试过时不创建会话,返回 conversation_id = 0 与空消息列表(会话留给首轮对话建立)。
+// @Tags 对话
+// @Produce json
+// @Security SessionAuth
+// @Param agent_id query integer true "智能体 ID"
+// @Success 200 {object} conversation.DebugSessionResponse "调试会话(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败(code != 0)"
+// @Failure 500 {string} string "服务内部错误(code = 500)"
 // @router /api/conversation/debug_session [GET]
 func GetDebugSession(ctx context.Context, c *app.RequestContext) {
 	var err error

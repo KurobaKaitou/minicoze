@@ -149,7 +149,19 @@ func GetAccountInfo(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// GetSpaceList .
+// GetSpaceList 查询当前用户的空间列表
+// @Summary 空间列表
+// @Description 返回当前登录用户已加入的空间(个人空间与团队空间);支持按名称模糊搜索与分页。
+// @Description page 与 size 均不传时返回全部空间(不分页)。
+// @Tags 账号
+// @Produce json
+// @Security SessionAuth
+// @Param search_word query string false "空间名称搜索词"
+// @Param page query integer false "页码(与 size 同时传才生效)"
+// @Param size query integer false "每页条数(与 page 同时传才生效)"
+// @Success 200 {object} passport.GetSpaceListResponse "空间列表(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败(code != 0)"
+// @Failure 500 {string} string "服务内部错误(code = 500)"
 // @router /api/space/list [GET]
 func GetSpaceList(ctx context.Context, c *app.RequestContext) {
 	var err error

@@ -97,7 +97,6 @@ func (dao *ProviderDAO) UpdateProviderCredential(ctx context.Context, providerID
 		Where(dao.query.ModelProvider.ID.Eq(providerID)).
 		UpdateSimple(
 			dao.query.ModelProvider.APIKey.Value(enc),
-			dao.query.ModelProvider.UpdatedAt.Value(time.Now().UnixMilli()),
 		)
 	if err != nil {
 		return fmt.Errorf("dao.query.ModelProvider.Update: %w", err)

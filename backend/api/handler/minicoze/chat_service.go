@@ -12,7 +12,22 @@ import (
 	"github.com/cloudwego/hertz/pkg/app"
 )
 
-// StreamChat .
+// StreamChat 流式对话(SSE)
+// @Summary 流式对话
+// @Description 以 SSE(Server-Sent Events)返回流式对话结果,响应不走 { code, msg, data } JSON 壳。
+// @Description 首次请求传 agent_id 即可:后端据智能体配置建立或复用会话,并在 conversation.chat.created 事件中回传 conversation_id;
+// @Description 后续轮次传该 conversation_id 以延续上下文。content 必填。
+// @Description draft_mode 仅在 agent_id 场景下有意义:true 读草稿(Agent IDE 调试,改动立即生效),缺省/false 读最新已发布版本。
+// @Description 事件序列:conversation.chat.created → conversation.message.reasoning_delta* → conversation.message.delta*
+// @Description → conversation.message.completed → conversation.chat.completed → conversation.stream.done;
+// @Description 任一步失败则发 conversation.chat.failed 后以 conversation.stream.done 收尾。
+// @Tags 对话
+// @Accept json
+// @Produce text/event-stream
+// @Security SessionAuth
+// @Param request body chat.StreamChatRequest true "对话请求"
+// @Failure 400 {string} string "参数校验失败(conversation_id 与 agent_id 至少一个,且 content 非空)"
+// @Failure 500 {string} string "服务内部错误(code = 500)"
 // @router /api/chat/stream [POST]
 func StreamChat(ctx context.Context, c *app.RequestContext) {
 	var err error

@@ -7,6 +7,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/agent/single/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/agent/single/repository"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/conv"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 )
@@ -65,6 +66,11 @@ func (s *serviceImpl) ListPublishHistory(ctx context.Context, agentID, userID in
 }
 
 func (s *serviceImpl) PublishDraft(ctx context.Context, params PublishVersionParams, userID int64) (string, error) {
+	for i := range params.Connectors {
+		if valid := entity.PublishedConnector(params.Connectors[i]).Valid(); !valid {
+			return "", errorx.New(errno.ErrAgentInvalidParamCode, errorx.KV("msg", "invalid connector"))
+		}
+	}
 	draftDO, err := s.getOwnedAgentDraft(ctx, params.AgentID, userID)
 	if err != nil {
 		return "", err
@@ -78,7 +84,11 @@ func (s *serviceImpl) PublishDraft(ctx context.Context, params PublishVersionPar
 		CreatorID:   userID,
 		PublishedAt: time.Now().UnixMilli(),
 	}
-	err = s.AgentPublishRepo.Publish(ctx, publishDO)
+	version, err := s.IDGen.GenID(ctx)
+	if err != nil {
+		return "", err
+	}
+	err = s.AgentPublishRepo.Publish(ctx, publishDO, conv.Int64ToStr(version))
 	if err != nil {
 		return "", err
 	}

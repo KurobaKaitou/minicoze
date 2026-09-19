@@ -59,13 +59,12 @@ func (dao *AgentPublishDAO) ListHistory(ctx context.Context, agentID int64) ([]*
 	return slices.Transform(publishPOs, publishPo2Do), nil
 }
 
-func (dao *AgentPublishDAO) Publish(ctx context.Context, agentPublishDO *entity.AgentPublish) error {
+func (dao *AgentPublishDAO) Publish(ctx context.Context, agentPublishDO *entity.AgentPublish, version string) error {
 	draftDO, err := dao.query.SingleAgentDraft.WithContext(ctx).Where(dao.query.SingleAgentDraft.AgentID.Eq(agentPublishDO.AgentID)).First()
 	if err != nil {
 		return fmt.Errorf("get agent draft: %w", err)
 	}
 	return dao.query.Transaction(func(tx *query.Query) error {
-		version, err := nextVersion(tx, ctx, agentPublishDO.AgentID)
 		if err != nil {
 			return err
 		}
@@ -96,16 +95,6 @@ func (dao *AgentPublishDAO) Publish(ctx context.Context, agentPublishDO *entity.
 		}
 		return nil
 	})
-}
-
-func nextVersion(tx *query.Query, ctx context.Context, agentID int64) (string, error) {
-	count, err := tx.SingleAgentVersion.WithContext(ctx).
-		Where(tx.SingleAgentVersion.AgentID.Eq(agentID)).
-		Count()
-	if err != nil {
-		return "", fmt.Errorf("count agent versions: %w", err)
-	}
-	return fmt.Sprintf("v%d", count+1), nil
 }
 
 func publishDo2Po(publishDO *entity.AgentPublish) *model.SingleAgentPublish {

@@ -162,7 +162,7 @@ export function BasicLayout() {
             }}
             options={spaces.map((sp) => ({
               value: sp.space_id,
-              label: `${sp.type === 'personal' ? '🏠' : '👥'} ${sp.name}`,
+              label: `${sp.space_type === 'personal' ? '🏠' : '👥'} ${sp.name}`,
             }))}
           />
         </div>

@@ -6,11 +6,11 @@
 
 /**
  * 用户(与后端 passport.User 对齐,2026-09 实测字段)。
- * user_id 为字符串雪花 ID;avatar_emoji 是前端本地扩展(后端无此字段,
+ * id 为字符串雪花 ID（后端 json tag 是 `id,string`，不是 user_id）；avatar_emoji 是前端本地扩展（后端无此字段，
  * 持久化在 localStorage,仅用于本地头像展示)。
  */
 export interface User {
-  user_id: string;
+  id: string;
   name: string;
   unique_name: string;
   email: string;
@@ -25,7 +25,7 @@ export interface Space {
   space_id: number;
   name: string;
   description: string;
-  type: 'personal' | 'team';
+  space_type: 'personal' | 'team';
   owner_user_id: number;
 }
 

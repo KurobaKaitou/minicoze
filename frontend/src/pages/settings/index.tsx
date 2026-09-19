@@ -18,8 +18,8 @@ export function SettingsPage() {
 
   // user 变化时同步到本地 UI 状态(渲染期重置模式)
   const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
-  if (user && user.user_id !== syncedUserId) {
-    setSyncedUserId(user.user_id);
+  if (user && user.id !== syncedUserId) {
+    setSyncedUserId(user.id);
     profileForm.setFieldsValue({ name: user.name });
     // emoji 头像是前端本地扩展,持久化在 localStorage
     setEmoji(localStorage.getItem('minicoze_avatar_emoji') ?? '🙂');

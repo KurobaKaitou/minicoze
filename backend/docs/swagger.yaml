@@ -1,5 +1,529 @@
 basePath: /
 definitions:
+  agent.AgentDraftInfo:
+    properties:
+      agent_id:
+        description: 稳定寻址 ID(IDGen 生成,不随草稿行 id 变化)
+        example: "0"
+        type: string
+      bot_mode:
+        description: 0-single agent 2-chatflow
+        type: integer
+      created_at:
+        description: unix milliseconds
+        type: integer
+      database_config:
+        description: jsonb 原样透传(阶段 7)
+        type: string
+      description:
+        type: string
+      icon_uri:
+        description: 当前用 emoji 承载,后续可换对象存储 URL
+        type: string
+      knowledge:
+        description: jsonb 原样透传(阶段 6)
+        type: string
+      model_info:
+        $ref: '#/definitions/agent.ModelInfo'
+      name:
+        type: string
+      onboarding_info:
+        $ref: '#/definitions/agent.OnboardingInfo'
+      plugin:
+        description: jsonb 原样透传(阶段 5)
+        type: string
+      prompt:
+        description: 人设与回复逻辑(纯文本;变量系统阶段 10 引入时再迁移为模板)
+        type: string
+      space_id:
+        example: "0"
+        type: string
+      updated_at:
+        description: unix milliseconds
+        type: integer
+      workflow:
+        description: jsonb 原样透传(阶段 8)
+        type: string
+    type: object
+  agent.AgentPublishInfo:
+    properties:
+      connectors:
+        description: 该次发布的渠道
+        items:
+          type: string
+        type: array
+      published_at:
+        description: unix milliseconds
+        type: integer
+      version:
+        description: 版本号
+        type: string
+      version_desc:
+        type: string
+    type: object
+  agent.AgentVersionInfo:
+    properties:
+      agent_id:
+        example: "0"
+        type: string
+      created_at:
+        description: unix milliseconds
+        type: integer
+      version:
+        description: 版本号(时间戳序列,发布时生成)
+        type: string
+    type: object
+  agent.CreateAgentDraftRequest:
+    properties:
+      description:
+        type: string
+      icon_uri:
+        type: string
+      model_info:
+        $ref: '#/definitions/agent.ModelInfo'
+      name:
+        type: string
+      prompt:
+        type: string
+      space_id:
+        example: "0"
+        type: string
+    type: object
+  agent.CreateAgentDraftResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/agent.AgentDraftInfo'
+      msg:
+        type: string
+    type: object
+  agent.DeleteAgentDraftRequest:
+    properties:
+      agent_id:
+        example: "0"
+        type: string
+    type: object
+  agent.DeleteAgentDraftResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/agent.EmptyData'
+      msg:
+        type: string
+    type: object
+  agent.EmptyData:
+    type: object
+  agent.GetAgentDraftResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/agent.AgentDraftInfo'
+      msg:
+        type: string
+    type: object
+  agent.ListAgentDraftsResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/agent.AgentDraftInfo'
+        type: array
+      msg:
+        type: string
+    type: object
+  agent.ListAgentPublishHistoryResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/agent.AgentPublishInfo'
+        type: array
+      msg:
+        type: string
+    type: object
+  agent.ModelInfo:
+    properties:
+      context_rounds:
+        description: 携带的历史消息轮数
+        type: integer
+      max_tokens:
+        description: 最大回复长度
+        type: integer
+      model_id:
+        description: 关联模型 ID(字符串化;指向 model_instance)
+        type: string
+      temperature:
+        type: number
+      top_p:
+        type: number
+    type: object
+  agent.OnboardingInfo:
+    properties:
+      opening_statement:
+        description: 开场白
+        type: string
+      suggested_questions:
+        description: 建议问题
+        items:
+          type: string
+        type: array
+    type: object
+  agent.PublishAgentRequest:
+    properties:
+      agent_id:
+        example: "0"
+        type: string
+      connectors:
+        description: 发布渠道;不传默认 ["api"]
+        items:
+          type: string
+        type: array
+      version_desc:
+        description: 版本说明
+        type: string
+    type: object
+  agent.PublishAgentResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        allOf:
+        - $ref: '#/definitions/agent.AgentVersionInfo'
+        description: 本次生成的版本
+      msg:
+        type: string
+    type: object
+  agent.UpdateAgentDraftRequest:
+    properties:
+      agent_id:
+        example: "0"
+        type: string
+      database_config:
+        type: string
+      description:
+        type: string
+      icon_uri:
+        type: string
+      knowledge:
+        type: string
+      model_info:
+        $ref: '#/definitions/agent.ModelInfo'
+      name:
+        type: string
+      onboarding_info:
+        $ref: '#/definitions/agent.OnboardingInfo'
+      plugin:
+        type: string
+      prompt:
+        type: string
+      workflow:
+        type: string
+    type: object
+  agent.UpdateAgentDraftResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/agent.AgentDraftInfo'
+      msg:
+        type: string
+    type: object
+  chat.StreamChatRequest:
+    properties:
+      agent_id:
+        example: "0"
+        type: string
+      content:
+        type: string
+      conversation_id:
+        example: "0"
+        type: string
+      draft_mode:
+        description: true = 调试读草稿(默认) false = 线上读已发布版本
+        type: boolean
+    type: object
+  conversation.AppendMessageRequest:
+    properties:
+      content:
+        type: string
+      conversation_id:
+        example: "0"
+        type: string
+      role:
+        description: 仅允许 user / assistant;system 由内部链路写入
+        type: string
+    type: object
+  conversation.AppendMessageResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/conversation.MessageInfo'
+      msg:
+        type: string
+    type: object
+  conversation.ClearHistoryRequest:
+    properties:
+      conversation_id:
+        example: "0"
+        type: string
+    type: object
+  conversation.ClearHistoryResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/conversation.EmptyData'
+      msg:
+        type: string
+    type: object
+  conversation.ConversationInfo:
+    properties:
+      conversation_id:
+        example: "0"
+        type: string
+      created_at:
+        description: unix milliseconds
+        type: integer
+      model_id:
+        description: 阶段 3 绑定裸模型;阶段 4 增加 agent_id
+        example: "0"
+        type: string
+      name:
+        description: 对齐 domain/原版词汇;不传默认「新对话」
+        type: string
+      updated_at:
+        description: unix milliseconds
+        type: integer
+    type: object
+  conversation.CreateConversationRequest:
+    properties:
+      model_id:
+        example: "0"
+        type: string
+      name:
+        description: 可空,默认「新对话」;前端通常取首条消息前 20 字
+        type: string
+    type: object
+  conversation.CreateConversationResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/conversation.ConversationInfo'
+      msg:
+        type: string
+    type: object
+  conversation.DebugMessage:
+    properties:
+      content:
+        type: string
+      created_at:
+        description: unix milliseconds
+        type: integer
+      message_id:
+        example: "0"
+        type: string
+      reasoning_content:
+        type: string
+      role:
+        description: user / assistant
+        type: string
+    type: object
+  conversation.DebugSessionData:
+    properties:
+      conversation_id:
+        description: 无会话时为 "0"
+        example: "0"
+        type: string
+      messages:
+        description: 按时间正序,默认最多 100 条
+        items:
+          $ref: '#/definitions/conversation.DebugMessage'
+        type: array
+    type: object
+  conversation.DebugSessionResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/conversation.DebugSessionData'
+      msg:
+        type: string
+    type: object
+  conversation.DeleteConversationRequest:
+    properties:
+      conversation_id:
+        example: "0"
+        type: string
+    type: object
+  conversation.DeleteConversationResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/conversation.EmptyData'
+      msg:
+        type: string
+    type: object
+  conversation.EmptyData:
+    type: object
+  conversation.ListConversationsResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/conversation.ConversationInfo'
+        type: array
+      msg:
+        type: string
+    type: object
+  conversation.ListMessagesResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/conversation.MessageInfo'
+        type: array
+      msg:
+        type: string
+    type: object
+  conversation.ListTrajectoryResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/conversation.TrajectoryRun'
+        type: array
+      msg:
+        type: string
+    type: object
+  conversation.MessageInfo:
+    properties:
+      content:
+        type: string
+      content_type:
+        description: text
+        type: string
+      conversation_id:
+        example: "0"
+        type: string
+      created_at:
+        description: unix milliseconds
+        type: integer
+      message_id:
+        example: "0"
+        type: string
+      reasoning_content:
+        description: 思考过程(assistant 可选)
+        type: string
+      role:
+        description: user / assistant / system
+        type: string
+      run_id:
+        description: 手动追加的消息为 0(不属于任何 run)
+        example: "0"
+        type: string
+      status:
+        description: 1-available 5-failed 6-streaming 7-pending
+        type: integer
+    type: object
+  conversation.TrajectoryMessage:
+    properties:
+      content:
+        type: string
+      created_at:
+        description: unix milliseconds
+        type: integer
+      message_id:
+        example: "0"
+        type: string
+      reasoning_content:
+        description: 思考过程(assistant 可选)
+        type: string
+      role:
+        description: user / assistant
+        type: string
+    type: object
+  conversation.TrajectoryRun:
+    properties:
+      completed_at:
+        description: 完成时刻(ms);0=未完成
+        type: integer
+      context_window:
+        type: integer
+      created_at:
+        description: 请求发起时刻(ms):run_record 落库时间
+        type: integer
+      failed_at:
+        description: 失败时刻(ms);0=未失败
+        type: integer
+      first_token_at:
+        description: 首 token 时刻(ms);0=未收到(失败/未上报)
+        type: integer
+      history_count:
+        type: integer
+      history_rounds:
+        type: integer
+      input_tokens:
+        description: 0 或未上报时前端显示「未报告」
+        type: integer
+      last_error:
+        description: 失败原因
+        type: string
+      max_output_tokens:
+        type: integer
+      messages:
+        description: 本轮消息,时间正序
+        items:
+          $ref: '#/definitions/conversation.TrajectoryMessage'
+        type: array
+      model_id:
+        example: "0"
+        type: string
+      model_name:
+        description: run 时使用的模型名(join model_info)
+        type: string
+      model_name_snapshot:
+        type: string
+      output_tokens:
+        type: integer
+      provider_name:
+        description: 供应商显示名
+        type: string
+      run_id:
+        example: "0"
+        type: string
+      status:
+        description: created / in_progress / completed / failed
+        type: string
+    type: object
+  conversation.UpdateConversationModelRequest:
+    properties:
+      conversation_id:
+        example: "0"
+        type: string
+      model_id:
+        example: "0"
+        type: string
+    type: object
+  conversation.UpdateConversationModelResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/conversation.ConversationInfo'
+      msg:
+        type: string
+    type: object
   model.CreateModelProviderRequest:
     properties:
       api_key:
@@ -353,6 +877,17 @@ definitions:
       msg:
         type: string
     type: object
+  passport.GetSpaceListResponse:
+    properties:
+      code:
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/passport.SpaceInfo'
+        type: array
+      msg:
+        type: string
+    type: object
   passport.LoginRequest:
     properties:
       email:
@@ -408,6 +943,22 @@ definitions:
       data:
         $ref: '#/definitions/passport.EmptyData'
       msg:
+        type: string
+    type: object
+  passport.SpaceInfo:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      owner_user_id:
+        example: "0"
+        type: string
+      space_id:
+        example: "0"
+        type: string
+      space_type:
+        description: personal / team
         type: string
     type: object
   passport.UpdateAvatarResponse:
@@ -592,6 +1143,227 @@ paths:
       summary: 修改密码
       tags:
       - 账号
+  /api/agent/create:
+    post:
+      consumes:
+      - application/json
+      description: 在指定空间下创建一份智能体草稿,调用者必须是该空间成员;agent_id 由服务端 IDGen 生成
+      parameters:
+      - description: 创建请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/agent.CreateAgentDraftRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 创建后的草稿(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/agent.CreateAgentDraftResponse'
+        "400":
+          description: '参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}'
+          schema:
+            type: string
+        "500":
+          description: '服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}'
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 创建智能体草稿
+      tags:
+      - 智能体
+  /api/agent/delete:
+    post:
+      consumes:
+      - application/json
+      description: 软删除草稿(写 deleted_at 毫秒),不物理删除;仅创建者本人可删
+      parameters:
+      - description: 删除请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/agent.DeleteAgentDraftRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 删除成功(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/agent.DeleteAgentDraftResponse'
+        "400":
+          description: '参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}'
+          schema:
+            type: string
+        "500":
+          description: '服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}'
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 删除智能体草稿
+      tags:
+      - 智能体
+  /api/agent/detail:
+    get:
+      description: 按 agent_id 返回草稿详情;仅创建者本人可读,非本人或不存在统一返回 not found
+      parameters:
+      - description: 智能体 ID
+        in: query
+        name: agent_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 草稿详情(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/agent.GetAgentDraftResponse'
+        "400":
+          description: '参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}'
+          schema:
+            type: string
+        "500":
+          description: '服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}'
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 查询智能体草稿
+      tags:
+      - 智能体
+  /api/agent/list:
+    get:
+      description: 返回指定空间下的全部草稿,调用者必须是该空间成员
+      parameters:
+      - description: 空间 ID
+        in: query
+        name: space_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 草稿列表(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/agent.ListAgentDraftsResponse'
+        "400":
+          description: '参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}'
+          schema:
+            type: string
+        "500":
+          description: '服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}'
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 智能体草稿列表
+      tags:
+      - 智能体
+  /api/agent/publish:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        把当前草稿全量冻结为不可变版本快照(single_agent_version),并写入一条发布记录(single_agent_publish)。
+        版本号由服务端 IDGen 生成(雪花 ID 字符串),调用方可指定发布渠道与版本说明。
+        connectors 不传时按 IDL 约定兜底为 ["api"];非法渠道直接拒绝。
+        发布后线上对话读该版本快照,草稿的后续改动不影响已发布内容。
+      parameters:
+      - description: 发布请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/agent.PublishAgentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 本次生成的版本(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/agent.PublishAgentResponse'
+        "400":
+          description: 参数校验失败或渠道非法(code != 0)
+          schema:
+            type: string
+        "500":
+          description: 服务内部错误(code = 500)
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 发布智能体
+      tags:
+      - 智能体
+  /api/agent/publish_history:
+    get:
+      description: |-
+        返回该智能体的全部发布记录,按发布时间倒序;仅创建者本人可查。
+        每条记录包含版本号、该次发布的渠道列表、版本说明与发布时间。
+      parameters:
+      - description: 智能体 ID
+        in: query
+        name: agent_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 发布历史(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/agent.ListAgentPublishHistoryResponse'
+        "400":
+          description: 参数校验失败(code != 0)
+          schema:
+            type: string
+        "500":
+          description: 服务内部错误(code = 500)
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 智能体发布历史
+      tags:
+      - 智能体
+  /api/agent/update:
+    post:
+      consumes:
+      - application/json
+      description: 增量更新:字段均可选,未传的字段保持原值;仅创建者本人可改
+      parameters:
+      - description: 更新请求(字段均可选)
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/agent.UpdateAgentDraftRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 更新后的草稿(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/agent.UpdateAgentDraftResponse'
+        "400":
+          description: '参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}'
+          schema:
+            type: string
+        "500":
+          description: '服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}'
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 更新智能体草稿
+      tags:
+      - 智能体
   /api/auth/login:
     post:
       consumes:
@@ -739,6 +1511,341 @@ paths:
       summary: 用户注册
       tags:
       - 认证
+  /api/chat/stream:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        以 SSE(Server-Sent Events)返回流式对话结果,响应不走 { code, msg, data } JSON 壳。
+        首次请求传 agent_id 即可:后端据智能体配置建立或复用会话,并在 conversation.chat.created 事件中回传 conversation_id;
+        后续轮次传该 conversation_id 以延续上下文。content 必填。
+        draft_mode 仅在 agent_id 场景下有意义:true 读草稿(Agent IDE 调试,改动立即生效),缺省/false 读最新已发布版本。
+        事件序列:conversation.chat.created → conversation.message.reasoning_delta* → conversation.message.delta*
+        → conversation.message.completed → conversation.chat.completed → conversation.stream.done;
+        任一步失败则发 conversation.chat.failed 后以 conversation.stream.done 收尾。
+      parameters:
+      - description: 对话请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/chat.StreamChatRequest'
+      produces:
+      - text/event-stream
+      responses:
+        "400":
+          description: 参数校验失败(conversation_id 与 agent_id 至少一个,且 content 非空)
+          schema:
+            type: string
+        "500":
+          description: 服务内部错误(code = 500)
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 流式对话
+      tags:
+      - 对话
+  /api/conversation/clear_history:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        不删除消息,而是为会话滚出一个新的 section_id:历史消息留在旧 section 中自然隔离,
+        后续组装上下文只读取当前 section 的消息。
+      parameters:
+      - description: 清空请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/conversation.ClearHistoryRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 清空成功(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/conversation.ClearHistoryResponse'
+        "400":
+          description: 参数校验失败(code != 0)
+          schema:
+            type: string
+        "500":
+          description: 服务内部错误(code = 500)
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 清空历史
+      tags:
+      - 对话
+  /api/conversation/create:
+    post:
+      consumes:
+      - application/json
+      description: 在指定模型下新建一个会话;不传 name 时由后端兜底为「新对话」。
+      parameters:
+      - description: 创建请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/conversation.CreateConversationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 创建后的会话(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/conversation.CreateConversationResponse'
+        "400":
+          description: 参数校验失败(code != 0)
+          schema:
+            type: string
+        "500":
+          description: 服务内部错误(code = 500)
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 创建会话
+      tags:
+      - 对话
+  /api/conversation/debug_session:
+    get:
+      description: |-
+        返回该智能体调试链路的会话与最近消息(供 Agent IDE 调试面板复用历史);仅创建者本人可查。
+        从未调试过时不创建会话,返回 conversation_id = 0 与空消息列表(会话留给首轮对话建立)。
+      parameters:
+      - description: 智能体 ID
+        in: query
+        name: agent_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 调试会话(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/conversation.DebugSessionResponse'
+        "400":
+          description: 参数校验失败(code != 0)
+          schema:
+            type: string
+        "500":
+          description: 服务内部错误(code = 500)
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 调试会话
+      tags:
+      - 对话
+  /api/conversation/delete:
+    post:
+      consumes:
+      - application/json
+      description: 软删除会话(写 deleted_at 毫秒),不物理删除;仅创建者本人可删。
+      parameters:
+      - description: 删除请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/conversation.DeleteConversationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 删除成功(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/conversation.DeleteConversationResponse'
+        "400":
+          description: 参数校验失败(code != 0)
+          schema:
+            type: string
+        "500":
+          description: 服务内部错误(code = 500)
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 删除会话
+      tags:
+      - 对话
+  /api/conversation/list:
+    get:
+      description: |-
+        返回当前登录用户创建的会话,按更新时间倒序;仅返回裸模型会话(agent_id = 0),
+        智能体调试会话由 /api/conversation/debug_session 单独获取。
+      parameters:
+      - description: 按绑定的模型过滤;不传返回全部会话(跨模型)
+        in: query
+        name: model_id
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 会话列表(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/conversation.ListConversationsResponse'
+        "400":
+          description: 参数校验失败(code != 0)
+          schema:
+            type: string
+        "500":
+          description: 服务内部错误(code = 500)
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 会话列表
+      tags:
+      - 对话
+  /api/conversation/message/append:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        向会话追加一条消息,用于非流式场景(如导入或回填);SSE 流式对话链路不经过此接口。
+        role 仅允许 user / assistant,system 消息由内部链路写入。
+      parameters:
+      - description: 追加请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/conversation.AppendMessageRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 追加后的消息(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/conversation.AppendMessageResponse'
+        "400":
+          description: 参数校验失败或 role 非法(code != 0)
+          schema:
+            type: string
+        "500":
+          description: 服务内部错误(code = 500)
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 追加消息
+      tags:
+      - 对话
+  /api/conversation/messages:
+    get:
+      description: 返回指定会话的历史消息,按创建时间升序;不传 limit 时后端兜底为 100 条。
+      parameters:
+      - description: 会话 ID
+        in: query
+        name: conversation_id
+        required: true
+        type: integer
+      - description: 返回条数上限,默认 100
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 消息列表(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/conversation.ListMessagesResponse'
+        "400":
+          description: 参数校验失败(code != 0)
+          schema:
+            type: string
+        "500":
+          description: 服务内部错误(code = 500)
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 消息列表
+      tags:
+      - 对话
+  /api/conversation/trajectory:
+    get:
+      description: |-
+        以 run(一次执行)为单位返回会话的执行记录,含状态、模型信息、首 token / 完成 / 失败时刻、
+        token 用量与每轮消息;不传 limit 时后端兜底为 50 条。
+        current_section_only 用于在「清空历史」后只查看当前 section(默认 false,返回全部历史)。
+      parameters:
+      - description: 会话 ID
+        in: query
+        name: conversation_id
+        required: true
+        type: integer
+      - description: 返回条数上限,默认 50
+        in: query
+        name: limit
+        type: integer
+      - description: true=仅当前 section;默认 false=全部历史
+        in: query
+        name: current_section_only
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 执行轨迹(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/conversation.ListTrajectoryResponse'
+        "400":
+          description: 参数校验失败(code != 0)
+          schema:
+            type: string
+        "500":
+          description: 服务内部错误(code = 500)
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 执行轨迹
+      tags:
+      - 对话
+  /api/conversation/update_model:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        把会话改绑到另一个模型;目标模型必须存在且处于启用状态,否则拒绝。
+        该操作只影响后续对话,历史消息中记录的模型名保持不变。
+      parameters:
+      - description: 更新请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/conversation.UpdateConversationModelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 更新后的会话(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/conversation.UpdateConversationModelResponse'
+        "400":
+          description: 参数校验失败或模型不可用(code != 0)
+          schema:
+            type: string
+        "500":
+          description: 服务内部错误(code = 500)
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 更新会话模型
+      tags:
+      - 对话
   /api/model/create:
     post:
       consumes:
@@ -963,6 +2070,44 @@ paths:
       summary: 编辑供应商
       tags:
       - 模型服务
+  /api/space/list:
+    get:
+      description: |-
+        返回当前登录用户已加入的空间(个人空间与团队空间);支持按名称模糊搜索与分页。
+        page 与 size 均不传时返回全部空间(不分页)。
+      parameters:
+      - description: 空间名称搜索词
+        in: query
+        name: search_word
+        type: string
+      - description: 页码(与 size 同时传才生效)
+        in: query
+        name: page
+        type: integer
+      - description: 每页条数(与 page 同时传才生效)
+        in: query
+        name: size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 空间列表(业务错误时 code != 0)
+          schema:
+            $ref: '#/definitions/passport.GetSpaceListResponse'
+        "400":
+          description: 参数校验失败(code != 0)
+          schema:
+            type: string
+        "500":
+          description: 服务内部错误(code = 500)
+          schema:
+            type: string
+      security:
+      - SessionAuth: []
+      summary: 空间列表
+      tags:
+      - 账号
 schemes:
 - http
 securityDefinitions:

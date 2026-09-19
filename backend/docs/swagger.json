@@ -201,6 +201,348 @@
                 }
             }
         },
+        "/api/agent/create": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "在指定空间下创建一份智能体草稿,调用者必须是该空间成员;agent_id 由服务端 IDGen 生成",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体"
+                ],
+                "summary": "创建智能体草稿",
+                "parameters": [
+                    {
+                        "description": "创建请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agent.CreateAgentDraftRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "创建后的草稿(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/agent.CreateAgentDraftResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败,响应体: {\\\"code\\\":400,\\\"msg\\\":\\\"\u003c错误信息\u003e\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/agent/delete": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "软删除草稿(写 deleted_at 毫秒),不物理删除;仅创建者本人可删",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体"
+                ],
+                "summary": "删除智能体草稿",
+                "parameters": [
+                    {
+                        "description": "删除请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agent.DeleteAgentDraftRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "删除成功(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/agent.DeleteAgentDraftResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败,响应体: {\\\"code\\\":400,\\\"msg\\\":\\\"\u003c错误信息\u003e\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/agent/detail": {
+            "get": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "按 agent_id 返回草稿详情;仅创建者本人可读,非本人或不存在统一返回 not found",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体"
+                ],
+                "summary": "查询智能体草稿",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "智能体 ID",
+                        "name": "agent_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "草稿详情(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/agent.GetAgentDraftResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败,响应体: {\\\"code\\\":400,\\\"msg\\\":\\\"\u003c错误信息\u003e\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/agent/list": {
+            "get": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "返回指定空间下的全部草稿,调用者必须是该空间成员",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体"
+                ],
+                "summary": "智能体草稿列表",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "空间 ID",
+                        "name": "space_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "草稿列表(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/agent.ListAgentDraftsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败,响应体: {\\\"code\\\":400,\\\"msg\\\":\\\"\u003c错误信息\u003e\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/agent/publish": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "把当前草稿全量冻结为不可变版本快照(single_agent_version),并写入一条发布记录(single_agent_publish)。\n版本号由服务端 IDGen 生成(雪花 ID 字符串),调用方可指定发布渠道与版本说明。\nconnectors 不传时按 IDL 约定兜底为 [\"api\"];非法渠道直接拒绝。\n发布后线上对话读该版本快照,草稿的后续改动不影响已发布内容。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体"
+                ],
+                "summary": "发布智能体",
+                "parameters": [
+                    {
+                        "description": "发布请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agent.PublishAgentRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "本次生成的版本(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/agent.PublishAgentResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败或渠道非法(code != 0)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误(code = 500)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/agent/publish_history": {
+            "get": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "返回该智能体的全部发布记录,按发布时间倒序;仅创建者本人可查。\n每条记录包含版本号、该次发布的渠道列表、版本说明与发布时间。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体"
+                ],
+                "summary": "智能体发布历史",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "智能体 ID",
+                        "name": "agent_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "发布历史(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/agent.ListAgentPublishHistoryResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败(code != 0)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误(code = 500)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/agent/update": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "增量更新:字段均可选,未传的字段保持原值;仅创建者本人可改",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体"
+                ],
+                "summary": "更新智能体草稿",
+                "parameters": [
+                    {
+                        "description": "更新请求(字段均可选)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agent.UpdateAgentDraftRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "更新后的草稿(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/agent.UpdateAgentDraftResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败,响应体: {\\\"code\\\":400,\\\"msg\\\":\\\"\u003c错误信息\u003e\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/api/auth/login": {
             "post": {
                 "description": "邮箱 + 密码登录,成功后通过 Set-Cookie 下发 session_key 会话 Cookie",
@@ -423,6 +765,507 @@
                     },
                     "500": {
                         "description": "服务内部错误,响应体: {\\\"code\\\":500,\\\"msg\\\":\\\"internal server error\\\"}",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/chat/stream": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "以 SSE(Server-Sent Events)返回流式对话结果,响应不走 { code, msg, data } JSON 壳。\n首次请求传 agent_id 即可:后端据智能体配置建立或复用会话,并在 conversation.chat.created 事件中回传 conversation_id;\n后续轮次传该 conversation_id 以延续上下文。content 必填。\ndraft_mode 仅在 agent_id 场景下有意义:true 读草稿(Agent IDE 调试,改动立即生效),缺省/false 读最新已发布版本。\n事件序列:conversation.chat.created → conversation.message.reasoning_delta* → conversation.message.delta*\n→ conversation.message.completed → conversation.chat.completed → conversation.stream.done;\n任一步失败则发 conversation.chat.failed 后以 conversation.stream.done 收尾。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "对话"
+                ],
+                "summary": "流式对话",
+                "parameters": [
+                    {
+                        "description": "对话请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/chat.StreamChatRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "400": {
+                        "description": "参数校验失败(conversation_id 与 agent_id 至少一个,且 content 非空)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误(code = 500)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/conversation/clear_history": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "不删除消息,而是为会话滚出一个新的 section_id:历史消息留在旧 section 中自然隔离,\n后续组装上下文只读取当前 section 的消息。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "对话"
+                ],
+                "summary": "清空历史",
+                "parameters": [
+                    {
+                        "description": "清空请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/conversation.ClearHistoryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "清空成功(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/conversation.ClearHistoryResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败(code != 0)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误(code = 500)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/conversation/create": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "在指定模型下新建一个会话;不传 name 时由后端兜底为「新对话」。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "对话"
+                ],
+                "summary": "创建会话",
+                "parameters": [
+                    {
+                        "description": "创建请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/conversation.CreateConversationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "创建后的会话(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/conversation.CreateConversationResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败(code != 0)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误(code = 500)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/conversation/debug_session": {
+            "get": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "返回该智能体调试链路的会话与最近消息(供 Agent IDE 调试面板复用历史);仅创建者本人可查。\n从未调试过时不创建会话,返回 conversation_id = 0 与空消息列表(会话留给首轮对话建立)。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "对话"
+                ],
+                "summary": "调试会话",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "智能体 ID",
+                        "name": "agent_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "调试会话(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/conversation.DebugSessionResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败(code != 0)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误(code = 500)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/conversation/delete": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "软删除会话(写 deleted_at 毫秒),不物理删除;仅创建者本人可删。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "对话"
+                ],
+                "summary": "删除会话",
+                "parameters": [
+                    {
+                        "description": "删除请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/conversation.DeleteConversationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "删除成功(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/conversation.DeleteConversationResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败(code != 0)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误(code = 500)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/conversation/list": {
+            "get": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "返回当前登录用户创建的会话,按更新时间倒序;仅返回裸模型会话(agent_id = 0),\n智能体调试会话由 /api/conversation/debug_session 单独获取。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "对话"
+                ],
+                "summary": "会话列表",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "按绑定的模型过滤;不传返回全部会话(跨模型)",
+                        "name": "model_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "会话列表(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/conversation.ListConversationsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败(code != 0)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误(code = 500)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/conversation/message/append": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "向会话追加一条消息,用于非流式场景(如导入或回填);SSE 流式对话链路不经过此接口。\nrole 仅允许 user / assistant,system 消息由内部链路写入。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "对话"
+                ],
+                "summary": "追加消息",
+                "parameters": [
+                    {
+                        "description": "追加请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/conversation.AppendMessageRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "追加后的消息(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/conversation.AppendMessageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败或 role 非法(code != 0)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误(code = 500)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/conversation/messages": {
+            "get": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "返回指定会话的历史消息,按创建时间升序;不传 limit 时后端兜底为 100 条。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "对话"
+                ],
+                "summary": "消息列表",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "会话 ID",
+                        "name": "conversation_id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "返回条数上限,默认 100",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "消息列表(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/conversation.ListMessagesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败(code != 0)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误(code = 500)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/conversation/trajectory": {
+            "get": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "以 run(一次执行)为单位返回会话的执行记录,含状态、模型信息、首 token / 完成 / 失败时刻、\ntoken 用量与每轮消息;不传 limit 时后端兜底为 50 条。\ncurrent_section_only 用于在「清空历史」后只查看当前 section(默认 false,返回全部历史)。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "对话"
+                ],
+                "summary": "执行轨迹",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "会话 ID",
+                        "name": "conversation_id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "返回条数上限,默认 50",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true=仅当前 section;默认 false=全部历史",
+                        "name": "current_section_only",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "执行轨迹(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/conversation.ListTrajectoryResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败(code != 0)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误(code = 500)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/conversation/update_model": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "把会话改绑到另一个模型;目标模型必须存在且处于启用状态,否则拒绝。\n该操作只影响后续对话,历史消息中记录的模型名保持不变。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "对话"
+                ],
+                "summary": "更新会话模型",
+                "parameters": [
+                    {
+                        "description": "更新请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/conversation.UpdateConversationModelRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "更新后的会话(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/conversation.UpdateConversationModelResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败或模型不可用(code != 0)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误(code = 500)",
                         "schema": {
                             "type": "string"
                         }
@@ -775,9 +1618,834 @@
                     }
                 }
             }
+        },
+        "/api/space/list": {
+            "get": {
+                "security": [
+                    {
+                        "SessionAuth": []
+                    }
+                ],
+                "description": "返回当前登录用户已加入的空间(个人空间与团队空间);支持按名称模糊搜索与分页。\npage 与 size 均不传时返回全部空间(不分页)。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "账号"
+                ],
+                "summary": "空间列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "空间名称搜索词",
+                        "name": "search_word",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码(与 size 同时传才生效)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页条数(与 page 同时传才生效)",
+                        "name": "size",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "空间列表(业务错误时 code != 0)",
+                        "schema": {
+                            "$ref": "#/definitions/passport.GetSpaceListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "参数校验失败(code != 0)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "服务内部错误(code = 500)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
+        "agent.AgentDraftInfo": {
+            "type": "object",
+            "properties": {
+                "agent_id": {
+                    "description": "稳定寻址 ID(IDGen 生成,不随草稿行 id 变化)",
+                    "type": "string",
+                    "example": "0"
+                },
+                "bot_mode": {
+                    "description": "0-single agent 2-chatflow",
+                    "type": "integer"
+                },
+                "created_at": {
+                    "description": "unix milliseconds",
+                    "type": "integer"
+                },
+                "database_config": {
+                    "description": "jsonb 原样透传(阶段 7)",
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "icon_uri": {
+                    "description": "当前用 emoji 承载,后续可换对象存储 URL",
+                    "type": "string"
+                },
+                "knowledge": {
+                    "description": "jsonb 原样透传(阶段 6)",
+                    "type": "string"
+                },
+                "model_info": {
+                    "$ref": "#/definitions/agent.ModelInfo"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "onboarding_info": {
+                    "$ref": "#/definitions/agent.OnboardingInfo"
+                },
+                "plugin": {
+                    "description": "jsonb 原样透传(阶段 5)",
+                    "type": "string"
+                },
+                "prompt": {
+                    "description": "人设与回复逻辑(纯文本;变量系统阶段 10 引入时再迁移为模板)",
+                    "type": "string"
+                },
+                "space_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "updated_at": {
+                    "description": "unix milliseconds",
+                    "type": "integer"
+                },
+                "workflow": {
+                    "description": "jsonb 原样透传(阶段 8)",
+                    "type": "string"
+                }
+            }
+        },
+        "agent.AgentPublishInfo": {
+            "type": "object",
+            "properties": {
+                "connectors": {
+                    "description": "该次发布的渠道",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "published_at": {
+                    "description": "unix milliseconds",
+                    "type": "integer"
+                },
+                "version": {
+                    "description": "版本号",
+                    "type": "string"
+                },
+                "version_desc": {
+                    "type": "string"
+                }
+            }
+        },
+        "agent.AgentVersionInfo": {
+            "type": "object",
+            "properties": {
+                "agent_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "created_at": {
+                    "description": "unix milliseconds",
+                    "type": "integer"
+                },
+                "version": {
+                    "description": "版本号(时间戳序列,发布时生成)",
+                    "type": "string"
+                }
+            }
+        },
+        "agent.CreateAgentDraftRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "icon_uri": {
+                    "type": "string"
+                },
+                "model_info": {
+                    "$ref": "#/definitions/agent.ModelInfo"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "prompt": {
+                    "type": "string"
+                },
+                "space_id": {
+                    "type": "string",
+                    "example": "0"
+                }
+            }
+        },
+        "agent.CreateAgentDraftResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/agent.AgentDraftInfo"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "agent.DeleteAgentDraftRequest": {
+            "type": "object",
+            "properties": {
+                "agent_id": {
+                    "type": "string",
+                    "example": "0"
+                }
+            }
+        },
+        "agent.DeleteAgentDraftResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/agent.EmptyData"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "agent.EmptyData": {
+            "type": "object"
+        },
+        "agent.GetAgentDraftResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/agent.AgentDraftInfo"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "agent.ListAgentDraftsResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/agent.AgentDraftInfo"
+                    }
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "agent.ListAgentPublishHistoryResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/agent.AgentPublishInfo"
+                    }
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "agent.ModelInfo": {
+            "type": "object",
+            "properties": {
+                "context_rounds": {
+                    "description": "携带的历史消息轮数",
+                    "type": "integer"
+                },
+                "max_tokens": {
+                    "description": "最大回复长度",
+                    "type": "integer"
+                },
+                "model_id": {
+                    "description": "关联模型 ID(字符串化;指向 model_instance)",
+                    "type": "string"
+                },
+                "temperature": {
+                    "type": "number"
+                },
+                "top_p": {
+                    "type": "number"
+                }
+            }
+        },
+        "agent.OnboardingInfo": {
+            "type": "object",
+            "properties": {
+                "opening_statement": {
+                    "description": "开场白",
+                    "type": "string"
+                },
+                "suggested_questions": {
+                    "description": "建议问题",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "agent.PublishAgentRequest": {
+            "type": "object",
+            "properties": {
+                "agent_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "connectors": {
+                    "description": "发布渠道;不传默认 [\"api\"]",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "version_desc": {
+                    "description": "版本说明",
+                    "type": "string"
+                }
+            }
+        },
+        "agent.PublishAgentResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "description": "本次生成的版本",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/agent.AgentVersionInfo"
+                        }
+                    ]
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "agent.UpdateAgentDraftRequest": {
+            "type": "object",
+            "properties": {
+                "agent_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "database_config": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "icon_uri": {
+                    "type": "string"
+                },
+                "knowledge": {
+                    "type": "string"
+                },
+                "model_info": {
+                    "$ref": "#/definitions/agent.ModelInfo"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "onboarding_info": {
+                    "$ref": "#/definitions/agent.OnboardingInfo"
+                },
+                "plugin": {
+                    "type": "string"
+                },
+                "prompt": {
+                    "type": "string"
+                },
+                "workflow": {
+                    "type": "string"
+                }
+            }
+        },
+        "agent.UpdateAgentDraftResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/agent.AgentDraftInfo"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "chat.StreamChatRequest": {
+            "type": "object",
+            "properties": {
+                "agent_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "content": {
+                    "type": "string"
+                },
+                "conversation_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "draft_mode": {
+                    "description": "true = 调试读草稿(默认) false = 线上读已发布版本",
+                    "type": "boolean"
+                }
+            }
+        },
+        "conversation.AppendMessageRequest": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "conversation_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "role": {
+                    "description": "仅允许 user / assistant;system 由内部链路写入",
+                    "type": "string"
+                }
+            }
+        },
+        "conversation.AppendMessageResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/conversation.MessageInfo"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "conversation.ClearHistoryRequest": {
+            "type": "object",
+            "properties": {
+                "conversation_id": {
+                    "type": "string",
+                    "example": "0"
+                }
+            }
+        },
+        "conversation.ClearHistoryResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/conversation.EmptyData"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "conversation.ConversationInfo": {
+            "type": "object",
+            "properties": {
+                "conversation_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "created_at": {
+                    "description": "unix milliseconds",
+                    "type": "integer"
+                },
+                "model_id": {
+                    "description": "阶段 3 绑定裸模型;阶段 4 增加 agent_id",
+                    "type": "string",
+                    "example": "0"
+                },
+                "name": {
+                    "description": "对齐 domain/原版词汇;不传默认「新对话」",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "unix milliseconds",
+                    "type": "integer"
+                }
+            }
+        },
+        "conversation.CreateConversationRequest": {
+            "type": "object",
+            "properties": {
+                "model_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "name": {
+                    "description": "可空,默认「新对话」;前端通常取首条消息前 20 字",
+                    "type": "string"
+                }
+            }
+        },
+        "conversation.CreateConversationResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/conversation.ConversationInfo"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "conversation.DebugMessage": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "description": "unix milliseconds",
+                    "type": "integer"
+                },
+                "message_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "reasoning_content": {
+                    "type": "string"
+                },
+                "role": {
+                    "description": "user / assistant",
+                    "type": "string"
+                }
+            }
+        },
+        "conversation.DebugSessionData": {
+            "type": "object",
+            "properties": {
+                "conversation_id": {
+                    "description": "无会话时为 \"0\"",
+                    "type": "string",
+                    "example": "0"
+                },
+                "messages": {
+                    "description": "按时间正序,默认最多 100 条",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/conversation.DebugMessage"
+                    }
+                }
+            }
+        },
+        "conversation.DebugSessionResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/conversation.DebugSessionData"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "conversation.DeleteConversationRequest": {
+            "type": "object",
+            "properties": {
+                "conversation_id": {
+                    "type": "string",
+                    "example": "0"
+                }
+            }
+        },
+        "conversation.DeleteConversationResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/conversation.EmptyData"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "conversation.EmptyData": {
+            "type": "object"
+        },
+        "conversation.ListConversationsResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/conversation.ConversationInfo"
+                    }
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "conversation.ListMessagesResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/conversation.MessageInfo"
+                    }
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "conversation.ListTrajectoryResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/conversation.TrajectoryRun"
+                    }
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "conversation.MessageInfo": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "content_type": {
+                    "description": "text",
+                    "type": "string"
+                },
+                "conversation_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "created_at": {
+                    "description": "unix milliseconds",
+                    "type": "integer"
+                },
+                "message_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "reasoning_content": {
+                    "description": "思考过程(assistant 可选)",
+                    "type": "string"
+                },
+                "role": {
+                    "description": "user / assistant / system",
+                    "type": "string"
+                },
+                "run_id": {
+                    "description": "手动追加的消息为 0(不属于任何 run)",
+                    "type": "string",
+                    "example": "0"
+                },
+                "status": {
+                    "description": "1-available 5-failed 6-streaming 7-pending",
+                    "type": "integer"
+                }
+            }
+        },
+        "conversation.TrajectoryMessage": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "description": "unix milliseconds",
+                    "type": "integer"
+                },
+                "message_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "reasoning_content": {
+                    "description": "思考过程(assistant 可选)",
+                    "type": "string"
+                },
+                "role": {
+                    "description": "user / assistant",
+                    "type": "string"
+                }
+            }
+        },
+        "conversation.TrajectoryRun": {
+            "type": "object",
+            "properties": {
+                "completed_at": {
+                    "description": "完成时刻(ms);0=未完成",
+                    "type": "integer"
+                },
+                "context_window": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "description": "请求发起时刻(ms):run_record 落库时间",
+                    "type": "integer"
+                },
+                "failed_at": {
+                    "description": "失败时刻(ms);0=未失败",
+                    "type": "integer"
+                },
+                "first_token_at": {
+                    "description": "首 token 时刻(ms);0=未收到(失败/未上报)",
+                    "type": "integer"
+                },
+                "history_count": {
+                    "type": "integer"
+                },
+                "history_rounds": {
+                    "type": "integer"
+                },
+                "input_tokens": {
+                    "description": "0 或未上报时前端显示「未报告」",
+                    "type": "integer"
+                },
+                "last_error": {
+                    "description": "失败原因",
+                    "type": "string"
+                },
+                "max_output_tokens": {
+                    "type": "integer"
+                },
+                "messages": {
+                    "description": "本轮消息,时间正序",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/conversation.TrajectoryMessage"
+                    }
+                },
+                "model_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "model_name": {
+                    "description": "run 时使用的模型名(join model_info)",
+                    "type": "string"
+                },
+                "model_name_snapshot": {
+                    "type": "string"
+                },
+                "output_tokens": {
+                    "type": "integer"
+                },
+                "provider_name": {
+                    "description": "供应商显示名",
+                    "type": "string"
+                },
+                "run_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "status": {
+                    "description": "created / in_progress / completed / failed",
+                    "type": "string"
+                }
+            }
+        },
+        "conversation.UpdateConversationModelRequest": {
+            "type": "object",
+            "properties": {
+                "conversation_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "model_id": {
+                    "type": "string",
+                    "example": "0"
+                }
+            }
+        },
+        "conversation.UpdateConversationModelResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "$ref": "#/definitions/conversation.ConversationInfo"
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
         "model.CreateModelProviderRequest": {
             "type": "object",
             "properties": {
@@ -1309,6 +2977,23 @@
                 }
             }
         },
+        "passport.GetSpaceListResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/passport.SpaceInfo"
+                    }
+                },
+                "msg": {
+                    "type": "string"
+                }
+            }
+        },
         "passport.LoginRequest": {
             "type": "object",
             "properties": {
@@ -1394,6 +3079,29 @@
                     "$ref": "#/definitions/passport.EmptyData"
                 },
                 "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "passport.SpaceInfo": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "owner_user_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "space_id": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "space_type": {
+                    "description": "personal / team",
                     "type": "string"
                 }
             }

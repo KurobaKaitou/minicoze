@@ -163,7 +163,20 @@ func DeleteDraft(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// Publish .
+// Publish 发布智能体草稿
+// @Summary 发布智能体
+// @Description 把当前草稿全量冻结为不可变版本快照(single_agent_version),并写入一条发布记录(single_agent_publish)。
+// @Description 版本号由服务端 IDGen 生成(雪花 ID 字符串),调用方可指定发布渠道与版本说明。
+// @Description connectors 不传时按 IDL 约定兜底为 ["api"];非法渠道直接拒绝。
+// @Description 发布后线上对话读该版本快照,草稿的后续改动不影响已发布内容。
+// @Tags 智能体
+// @Accept json
+// @Produce json
+// @Security SessionAuth
+// @Param request body agent.PublishAgentRequest true "发布请求"
+// @Success 200 {object} agent.PublishAgentResponse "本次生成的版本(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败或渠道非法(code != 0)"
+// @Failure 500 {string} string "服务内部错误(code = 500)"
 // @router /api/agent/publish [POST]
 func Publish(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -184,7 +197,17 @@ func Publish(ctx context.Context, c *app.RequestContext) {
 	c.JSON(consts.StatusOK, resp)
 }
 
-// ListPublishHistory .
+// ListPublishHistory 查询智能体的发布历史
+// @Summary 智能体发布历史
+// @Description 返回该智能体的全部发布记录,按发布时间倒序;仅创建者本人可查。
+// @Description 每条记录包含版本号、该次发布的渠道列表、版本说明与发布时间。
+// @Tags 智能体
+// @Produce json
+// @Security SessionAuth
+// @Param agent_id query integer true "智能体 ID"
+// @Success 200 {object} agent.ListAgentPublishHistoryResponse "发布历史(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败(code != 0)"
+// @Failure 500 {string} string "服务内部错误(code = 500)"
 // @router /api/agent/publish_history [GET]
 func ListPublishHistory(ctx context.Context, c *app.RequestContext) {
 	var err error

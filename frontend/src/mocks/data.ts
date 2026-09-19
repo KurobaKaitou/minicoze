@@ -129,7 +129,8 @@ export const db = {
 // ---------- 种子数据 ----------
 
 db.users.push({
-  user_id: '7682372215437787136',
+  // 与后端 passport.User 契约一致：json tag 是 id（不是 user_id）
+  id: '7682372215437787136',
   name: '小雨',
   unique_name: 'xiaoyu',
   email: 'test@minicoze.dev',
@@ -143,7 +144,7 @@ db.spaces.push({
   space_id: 1,
   name: '个人空间',
   description: '默认个人空间',
-  type: 'personal',
+  space_type: 'personal',
   owner_user_id: 1,
 });
 
