@@ -9,11 +9,11 @@ import (
 	"gorm.io/gorm"
 )
 
-func NewPluginRepo(db *gorm.DB, encryptor secret.Encryptor) PluginDraftRepository {
+func NewPluginRepo(db *gorm.DB, encryptor secret.Encryptor) PluginRepository {
 	return dal.NewPluginDAO(db, encryptor)
 }
 
-type PluginDraftRepository interface {
+type PluginRepository interface {
 	// Create 插件与工具同事务写入（工具要么全成要么全败）
 	Create(ctx context.Context, pluginDO *entity.Plugin) error
 

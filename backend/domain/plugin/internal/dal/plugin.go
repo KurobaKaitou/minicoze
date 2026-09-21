@@ -39,21 +39,23 @@ func (dao *PluginDAO) Create(ctx context.Context, pluginDO *entity.Plugin) error
 		if err = tx.PluginDraft.WithContext(ctx).Create(pluginPO); err != nil {
 			return fmt.Errorf("create plugin: %w", err)
 		}
-		toolPOs := slices.Transform(pluginDO.Tool, toolDo2Po)
-		if err = tx.PluginTool.WithContext(ctx).Create(toolPOs...); err != nil {
-			return fmt.Errorf("create plugin tools: %w", err)
-		}
 		pluginDO.ID = pluginPO.ID
-		for i := range toolPOs {
-			pluginDO.Tool[i].ID = toolPOs[i].ID
-			pluginDO.Tool[i].PluginID = toolPOs[i].PluginID
+		toolPOs := slices.Transform(pluginDO.Tool, toolDo2Po)
+		if len(toolPOs) > 0 {
+			if err = tx.PluginTool.WithContext(ctx).Create(toolPOs...); err != nil {
+				return fmt.Errorf("create plugin tools: %w", err)
+			}
+			for i := range toolPOs {
+				pluginDO.Tool[i].ID = toolPOs[i].ID
+				pluginDO.Tool[i].PluginID = toolPOs[i].PluginID
+			}
 		}
 		return nil
 	})
 }
 
 func (dao *PluginDAO) GetByID(ctx context.Context, pluginID int64) (*entity.Plugin, error) {
-	pluginPO, err := dao.query.PluginDraft.Where(dao.query.PluginDraft.ID.Eq(pluginID)).First()
+	pluginPO, err := dao.query.PluginDraft.WithContext(ctx).Where(dao.query.PluginDraft.ID.Eq(pluginID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, errorx.New(errno.ErrPluginNotFoundCode)
 	}
@@ -161,13 +163,20 @@ func (dao *PluginDAO) UpdateSpec(ctx context.Context, pluginID int64, baseURL, s
 		keptIDs := make([]int64, 0, len(tools))
 		for _, toolDO := range tools {
 			if toolPO, ok := existToolMaps[toolKey(toolDO.SubURL, toolDO.Method)]; ok {
-				schema := toolPO.Schema
+				schema := toolDO.Schema
 				if _, err := tx.PluginTool.WithContext(ctx).
 					Where(tx.PluginTool.ID.Eq(toolPO.ID)).
-					Select(tx.PluginTool.Schema, tx.PluginTool.UpdatedAt).
+					Select(
+						tx.PluginTool.Name,
+						tx.PluginTool.Description,
+						tx.PluginTool.Schema,
+						tx.PluginTool.UpdatedAt,
+					).
 					Updates(&model.PluginTool{
-						Schema:    schema,
-						UpdatedAt: time.Now().UnixMilli(),
+						Name:        toolDO.Name,
+						Description: toolDO.Description,
+						Schema:      &schema,
+						UpdatedAt:   time.Now().UnixMilli(),
 					}); err != nil {
 					return fmt.Errorf("update plugin tool %s: %w", toolDO.Name, err)
 				}
@@ -200,12 +209,12 @@ func (dao *PluginDAO) Delete(ctx context.Context, pluginID int64) error {
 		if _, err := tx.PluginTool.WithContext(ctx).Where(tx.PluginTool.PluginID.Eq(pluginID)).Updates(map[string]interface{}{
 			"deleted_at": time.Now().UnixMilli(),
 		}); err != nil {
-			return fmt.Errorf("delete plugin %d: %w", pluginID, err)
+			return fmt.Errorf("delete plugin tool %d: %w", pluginID, err)
 		}
 		if _, err := tx.PluginDraft.WithContext(ctx).Where(tx.PluginDraft.ID.Eq(pluginID)).Updates(map[string]interface{}{
 			"deleted_at": time.Now().UnixMilli(),
 		}); err != nil {
-			return fmt.Errorf("delete plugin tool %d: %w", pluginID, err)
+			return fmt.Errorf("delete plugin %d: %w", pluginID, err)
 		}
 		return nil
 	})
@@ -239,7 +248,7 @@ func (dao *PluginDAO) decryptAuth(authPO *entity.PluginAuth) (entity.PluginAuth,
 		authDO.APIKey = ""
 		return authDO, nil
 	}
-	authPO.APIKey = plain
+	authDO.APIKey = plain
 	return authDO, nil
 }
 
