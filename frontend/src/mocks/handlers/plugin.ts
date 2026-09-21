@@ -16,6 +16,24 @@ function makeTools(
     name,
     description,
     params,
+    method: name.startsWith('get') || name.includes('search') ? 'get' : 'post',
+    sub_url: `/v1/${name}`,
+    // mock 的参数结构：把摘要里的 name:type 拆成结构化参数，
+    // 让试运行表单在没有真实后端时也能渲染出来
+    schema: params
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => {
+        const [rawName, rawType] = s.split(':');
+        return {
+          name: rawName.replace(/\?$/, ''),
+          in: 'query' as const,
+          type: rawType || 'string',
+          required: !rawName.endsWith('?'),
+          description: '',
+        };
+      }),
   }));
 }
 
@@ -26,6 +44,7 @@ db.plugins.push(
     name: '必应搜索',
     description: '联网搜索实时信息，返回摘要与链接',
     source: 'openapi',
+    base_url: 'https://api.bing.example.com',
     tools: makeTools(1, [
       ['web_search', '搜索网页', 'query:string, count?:integer'],
     ]),
@@ -40,6 +59,7 @@ db.plugins.push(
     name: '墨迹天气',
     description: '查询城市实时与预报天气',
     source: 'openapi',
+    base_url: 'https://api.moji.example.com',
     tools: makeTools(2, [
       ['get_weather', '查询实时天气', 'city:string'],
       ['get_forecast', '查询未来三天预报', 'city:string'],
@@ -55,6 +75,7 @@ db.plugins.push(
     name: '图片生成',
     description: '根据描述生成图片',
     source: 'manual',
+    base_url: 'https://api.image.example.com',
     tools: makeTools(3, [
       ['text2image', '文生图', 'prompt:string, size?:string'],
     ]),
@@ -70,6 +91,7 @@ db.plugins.push(
     source: 'curl',
     tools: makeTools(4, [['read_url', '读取网页', 'url:string']]),
     auth: { type: 'none' },
+    base_url: 'https://r.jina.ai',
     created_at: now - 3 * DAY,
     updated_at: now - 1 * DAY,
   },
@@ -226,11 +248,33 @@ export const pluginHandlers = [
       }
     }
     if (!plugin) return fail(40431, '工具不存在');
+    // mock 按新契约回显「请求 + 响应」：前端形状与真实后端一致，
+    // 切到真后端时页面无需改动
+    const tool = plugin.tools.find((t) => t.tool_id === Number(body.tool_id));
+    const query = String(body.input ?? '')
+      .replace(/[{}"]/g, '')
+      .replace(/,/g, '&')
+      .replace(/:/g, '=');
+    const url = `${plugin.base_url ?? ''}${tool?.sub_url ?? ''}${
+      query ? `?${query}` : ''
+    }`;
     return ok({
-      ok: true,
-      tool_id: body.tool_id,
-      mock_response: `（Mock 调试）工具执行成功，输入：${String(body.input ?? '').slice(0, 60)}`,
+      status: 200,
       cost_ms: 120,
+      request: {
+        method: (tool?.method ?? 'get').toUpperCase(),
+        url,
+        headers: { 'Content-Type': 'application/json' },
+      },
+      response: JSON.stringify(
+        {
+          mock: true,
+          tool: tool?.name,
+          echo: body.input ?? '',
+        },
+        null,
+        2,
+      ),
     });
   }),
 ];

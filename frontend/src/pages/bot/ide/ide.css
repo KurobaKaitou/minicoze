@@ -63,7 +63,17 @@
   color: var(--mc-text-tertiary);
 }
 
-/* ---------- 主体（三段 Splitter 容器） ---------- */
+/* ---------- 主体：主编辑区 + 图标栏 + 观测区 ---------- */
+/*
+ * 版式意图（左→右）：
+ *   人设（主，flex 吃掉剩余宽度）
+ *   │ 配置中枢图标栏（48px 常驻，点击浮出面板，不挤压别人）
+ *   │ 对话（固定宽，紧挨轨迹）
+ *   └ 轨迹（固定宽，最右侧）
+ *
+ * 为什么不再用等权三栏：三栏平均瓜分宽度时每栏都不够读。
+ */
+/* 主体容器：横向排布「主编辑区 | 图标栏 | 对话 | 轨迹」 */
 .ide-body {
   flex: 1;
   min-height: 0;
@@ -71,70 +81,300 @@
   position: relative;
 }
 
-.ide-splitter {
-  height: 100%;
-  width: 100%;
-}
-
-/* 每个面板：标题条 + 可滚动内容 */
-.ide-panel {
-  height: 100%;
+/* 主编辑区：人设与回复逻辑。相对定位，作为配置浮层的定位上下文 */
+.ide-main {
+  flex: 1 1 340px;
+  min-width: 220px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  position: relative;
   background: var(--mc-bg-container);
 }
 
-.ide-panel-title {
+/* ---------- 每个区域唯一的一条头部 ---------- */
+/*
+ * 一个区域只允许一条 chrome bar（标题 + 该区域的主操作）。
+ * 曾经的「面板标题条 + 内容里的重复标题」白吃 36px 并制造噪音。
+ */
+.ide-region-head {
   flex-shrink: 0;
   height: 36px;
   display: flex;
   align-items: center;
-  padding: 0 14px;
-  font-size: 13px;
+  gap: 8px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--mc-border);
+  white-space: nowrap;
+}
+
+.ide-region-title {
+  font-size: 12px;
   font-weight: 600;
   color: var(--mc-text-secondary);
-  border-bottom: 1px solid var(--mc-border);
+}
+
+.ide-region-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* ---------- 配置中枢：图标栏（常驻 48px） ---------- */
+.config-rail {
+  flex-shrink: 0;
+  width: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 0;
+  /* 底色降到 layout 层：读作「chrome」而不是「内容」 */
+  background: var(--mc-bg-layout);
+  border-left: 1px solid var(--mc-border);
+  border-right: 1px solid var(--mc-border);
+}
+
+.config-rail-item {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--mc-text-secondary);
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.config-rail-item:hover {
+  background: var(--mc-fill-tertiary);
+  color: var(--mc-text);
+}
+
+.config-rail-item.active {
+  background: var(--mc-primary-bg);
+  color: var(--mc-primary);
+}
+
+/* 选中态：左侧 3px 竖条。比整块着色更精确，也不与图标颜色打架 */
+.config-rail-item.active::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--mc-primary);
+}
+
+.config-rail-item:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 1px;
+}
+
+/* 计数：不开面板就能读出这个智能体挂了什么 */
+.config-rail-count {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--mc-fill-secondary);
+  color: var(--mc-text-tertiary);
+  font-size: 10px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.config-rail-item.active .config-rail-count {
+  background: var(--mc-primary);
+  color: #fff;
+}
+
+/* ---------- 配置中枢：浮出面板 ---------- */
+/*
+ * 浮在人设区之上，而不是占一列 —— 这样它「折叠」时不改变其他区域的宽度。
+ * 它是浮层，所以允许轻阴影（本项目唯一使用阴影的地方）。
+ */
+.config-overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 340px;
+  max-width: 82%;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--mc-bg-container);
+  border-left: 1px solid var(--mc-border);
+  box-shadow: -8px 0 24px rgb(0 0 0 / 8%);
+  animation: config-overlay-in 140ms ease-out;
+}
+
+@keyframes config-overlay-in {
+  from {
+    transform: translateX(12px);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .config-overlay {
+    animation: none;
+  }
+}
+
+/* 浮层遮罩：点空白关闭。透明，仅承担关闭职责 */
+.config-overlay-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: default;
+}
+
+/* ---------- 观测区：对话 / 轨迹（并排，各自固定宽） ---------- */
+/*
+ * 两者是兄弟而非「tab 的两个视图」：改人设时要同时看到
+ * 「聊得怎样」和「执行了什么」。轨迹略宽，因为台账有表格列。
+ */
+.ide-dock {
+  flex-shrink: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   background: var(--mc-bg-container);
 }
 
-.ide-panel-scroll {
+.ide-dock-chat {
+  flex-basis: 600px;
+  min-width: 260px;
+  border-left: 1px solid var(--mc-border);
+}
+
+.ide-dock-traj {
+  flex-basis: 500px;
+  min-width: 300px;
+  border-left: 1px solid var(--mc-border);
+}
+
+/* 窗口不够宽时收窄观测区，优先保住人设区的可读宽度 */
+@media (max-width: 1680px) {
+  .ide-dock-chat {
+    flex-basis: 320px;
+  }
+
+  .ide-dock-traj {
+    flex-basis: 360px;
+  }
+}
+
+/* 更窄：压缩对话，并让轨迹栏改为「按需浮出」，不再固定占一列 */
+@media (max-width: 1360px) {
+  .ide-dock-chat {
+    flex-basis: 280px;
+    min-width: 220px;
+  }
+}
+
+/*
+ * 窄窗口（含笔记本 1366 带侧栏的场景）：四个横列总宽会超过可视区。
+ * 此时轨迹栏改为覆盖式浮层 —— 它本来就是「观测」性质，
+ * 要看时压上来、看完收走，而不是长期霸占宽度把人设挤没。
+ */
+@media (max-width: 1280px) {
+  .ide-dock-traj {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(420px, 86%);
+    z-index: 15;
+    flex-basis: auto;
+    box-shadow: -8px 0 24px rgb(0 0 0 / 8%);
+    animation: config-overlay-in 140ms ease-out;
+  }
+
+  /*
+   * 轨迹脱离文档流后，剩下「人设 | 图标栏 | 对话」三列必须严格不超宽。
+   * 图标栏是固定 48px 且 flex-shrink: 0；另两列用 flex-basis: 0 + grow
+   * 让它俩按比例吃满剩余，避免把内容宽度算进总宽而溢出。
+   */
+  .ide-main {
+    flex: 1 1 0;
+    min-width: 140px;
+  }
+
+  .ide-dock-chat {
+    flex: 1 1 0;
+    min-width: 140px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ide-dock-traj {
+    animation: none;
+  }
+}
+
+/* 滚动容器（人设 / 配置内容共用） */
+.ide-region-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding: 16px 18px 40px;
 }
 
-/* ---------- 板块一：配置中枢 ---------- */
-.config-hub {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.config-hub-nav {
-  flex-shrink: 0;
-  padding: 10px 12px 8px;
-  border-bottom: 1px solid var(--mc-border);
-}
-
-.config-hub-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-/* 配置面板内部通用段落 */
+/* ---------- 内容段落（人设 / 配置 / 记忆共用） ---------- */
+/* 段落之间用 1px 分隔，靠留白与字重分主次，不用卡片 */
 .ide-panel-section {
   padding: 14px 16px 18px;
   border-bottom: 1px solid var(--mc-border);
+}
+
+.ide-panel-section:last-child {
+  border-bottom: none;
 }
 
 .ide-panel-section h3 {
   margin: 0 0 4px;
   font-size: 14px;
   font-weight: 600;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.section-head h3 {
+  margin: 0;
+}
+
+.section-head > :last-child {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .section-desc {
@@ -144,7 +384,36 @@
   margin: 2px 0 10px;
 }
 
-/* ========== 板块三：预览与调试（antd X） ========== */
+/* 参数网格：窄容器自动降为单列 */
+.param-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px 18px;
+  margin-top: 14px;
+}
+
+/* ---------- 配置中枢内容 ---------- */
+.config-hub {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.config-hub-nav {
+  flex-shrink: 0;
+  padding: 10px 12px 10px;
+  border-bottom: 1px solid var(--mc-border);
+}
+
+.config-hub-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* ========== 观测区：对话（antd X） ========== */
+/* ========== 观测区：对话（antd X） ========== */
 .debug-chat {
   height: 100%;
   display: flex;
@@ -152,22 +421,6 @@
   min-height: 0;
 }
 
-.debug-chat-header {
-  flex-shrink: 0;
-  display: flex;
-  height: 36px;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  font-weight: 600;
-  border-bottom: 1px solid var(--mc-border);
-}
-
-.debug-chat-header-name {
-  font-weight: 400;
-  font-size: 13px;
-  color: var(--mc-text-tertiary);
-}
 
 .debug-chat-body {
   flex: 1;
@@ -467,4 +720,53 @@
   background: var(--mc-bg-container);
   border: 1px solid var(--mc-border);
   border-radius: 6px;
+}
+
+/* ---------- 本次重排新增的零散样式 ---------- */
+
+/* 屏幕阅读器专用文案（图标按钮的可访问名） */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 对话开场的大号头像 */
+.mc-avatar-lg {
+  font-size: 30px;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+}
+
+/* 对话恢复中的占位 */
+.debug-chat-loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+}
+
+/* 区域头里的状态标签：不抢视线 */
+.ide-region-tag {
+  margin: 0;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+/* 输入区底部的「清空上下文」：次要操作，弱化到提示行 */
+.chat-clear-btn {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+.chat-clear-btn:not(:disabled):hover {
+  color: var(--mc-text);
 }

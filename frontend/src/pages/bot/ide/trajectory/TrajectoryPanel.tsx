@@ -4,6 +4,8 @@ import { TrajectoryTimeline } from './TrajectoryTimeline';
 import { TrajectoryInspector } from './TrajectoryInspector';
 import { TrajectoryToolbar } from './TrajectoryToolbar';
 import type { TrajectoryRecord, TrajectoryTurn } from './types';
+// 轨迹样式随组件从 chat.css 迁入：不再依赖任何页面级样式表
+import './trajectory.css';
 
 /**
  * 调用轨迹视图（对齐 deepseek-harness 的 Trajectory 标签页）：
@@ -20,13 +22,21 @@ export function TrajectoryPanel({
   onClose,
   loading = false,
   error = null,
+  embedded = false,
 }: {
   turns: TrajectoryTurn[];
-  onClose: () => void;
+  /** 非嵌入模式下的「返回对话」；嵌入时由外层提供关闭入口 */
+  onClose?: () => void;
   /** 服务端轨迹加载中 */
   loading?: boolean;
   /** 服务端轨迹加载失败原因 */
   error?: string | null;
+  /**
+   * 嵌入模式：作为独立的一栏存在（IDE 里与对话并排）。
+   * 此时不渲染自己的标题条 —— 外层已经有区域头，
+   * 一个区域只留一条 chrome bar。
+   */
+  embedded?: boolean;
 }) {
   const [keyword, setKeyword] = useState('');
   const [collapsedTurns, setCollapsedTurns] = useState<Set<number>>(new Set());
@@ -108,19 +118,23 @@ export function TrajectoryPanel({
   const selectedVisible = selected !== null;
 
   return (
-    <div className="traj-panel">
-      <div className="traj-panel-head">
-        <span className="traj-panel-title">调用轨迹</span>
-        <button
-          type="button"
-          className="traj-panel-back"
-          onClick={onClose}
-          aria-label="返回对话"
-        >
-          返回对话
-        </button>
-      </div>
-
+    <div className={`traj-panel${embedded ? ' traj-panel-embedded' : ''}`}>
+      {/* 嵌入模式下标题条由外层区域头承担，避免一个区域两条 chrome bar */}
+      {!embedded && (
+        <div className="traj-panel-head">
+          <span className="traj-panel-title">调用轨迹</span>
+          {onClose && (
+            <button
+              type="button"
+              className="traj-panel-back"
+              onClick={onClose}
+              aria-label="返回对话"
+            >
+              返回对话
+            </button>
+          )}
+        </div>
+      )}
       <TrajectoryToolbar
         turnCount={turns.length}
         callCount={callCount}
@@ -128,6 +142,7 @@ export function TrajectoryPanel({
         onToggleTurns={toggleAllTurns}
         keyword={keyword}
         onKeywordChange={setKeyword}
+        showTitle={embedded}
       />
 
       <TrajectoryTimeline

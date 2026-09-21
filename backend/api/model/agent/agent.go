@@ -20,7 +20,7 @@ import (
 //   - 本文件覆盖「草稿态 CRUD + 发布/版本流」,阶段编号见仓库根 ROADMAP.md
 //   - 发布/版本流(阶段 4 收尾):draft 是唯一可编辑态,发布时全量快照为 version,
 //     publish 记录「某版本在某渠道上的发布」。运行时只认 version,调试才碰 draft
-//   - plugin / knowledge / workflow / database_config 目前尚无内部结构约定
+//   - plugin.go / knowledge / workflow / database_config 目前尚无内部结构约定
 //     (阶段 5/6/7/8 落地),故以 JSON 字符串原样透传,后端不解析、不校验其内部结构
 //
 // 空响应数据,保持统一的 { code, msg, data } 响应结构
@@ -737,7 +737,7 @@ type AgentDraftInfo struct {
 	Prompt         string          `thrift:"prompt,7,required" form:"prompt,required" json:"prompt,required" query:"prompt,required"`
 	OnboardingInfo *OnboardingInfo `thrift:"onboarding_info,8,required" form:"onboarding_info,required" json:"onboarding_info,required" query:"onboarding_info,required"`
 	// jsonb 原样透传(阶段 5)
-	Plugin string `thrift:"plugin,9,required" form:"plugin,required" json:"plugin,required" query:"plugin,required"`
+	Plugin string `thrift:"plugin.go,9,required" form:"plugin.go,required" json:"plugin.go,required" query:"plugin.go,required"`
 	// jsonb 原样透传(阶段 6)
 	Knowledge string `thrift:"knowledge,10,required" form:"knowledge,required" json:"knowledge,required" query:"knowledge,required"`
 	// jsonb 原样透传(阶段 8)
@@ -838,7 +838,7 @@ var fieldIDToName_AgentDraftInfo = map[int16]string{
 	6:  "model_info",
 	7:  "prompt",
 	8:  "onboarding_info",
-	9:  "plugin",
+	9:  "plugin.go",
 	10: "knowledge",
 	11: "workflow",
 	12: "database_config",
@@ -1510,7 +1510,7 @@ WriteFieldEndError:
 }
 
 func (p *AgentDraftInfo) writeField9(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("plugin", thrift.STRING, 9); err != nil {
+	if err = oprot.WriteFieldBegin("plugin.go", thrift.STRING, 9); err != nil {
 		goto WriteFieldBeginError
 	}
 	if err := oprot.WriteString(p.Plugin); err != nil {
@@ -3166,7 +3166,7 @@ type UpdateAgentDraftRequest struct {
 	ModelInfo      *ModelInfo      `thrift:"model_info,5,optional" form:"model_info" json:"model_info,omitempty" query:"model_info"`
 	Prompt         *string         `thrift:"prompt,6,optional" form:"prompt" json:"prompt,omitempty" query:"prompt"`
 	OnboardingInfo *OnboardingInfo `thrift:"onboarding_info,7,optional" form:"onboarding_info" json:"onboarding_info,omitempty" query:"onboarding_info"`
-	Plugin         *string         `thrift:"plugin,8,optional" form:"plugin" json:"plugin,omitempty" query:"plugin"`
+	Plugin         *string         `thrift:"plugin.go,8,optional" form:"plugin.go" json:"plugin.go,omitempty" query:"plugin.go"`
 	Knowledge      *string         `thrift:"knowledge,9,optional" form:"knowledge" json:"knowledge,omitempty" query:"knowledge"`
 	Workflow       *string         `thrift:"workflow,10,optional" form:"workflow" json:"workflow,omitempty" query:"workflow"`
 	DatabaseConfig *string         `thrift:"database_config,11,optional" form:"database_config" json:"database_config,omitempty" query:"database_config"`
@@ -3281,7 +3281,7 @@ var fieldIDToName_UpdateAgentDraftRequest = map[int16]string{
 	5:  "model_info",
 	6:  "prompt",
 	7:  "onboarding_info",
-	8:  "plugin",
+	8:  "plugin.go",
 	9:  "knowledge",
 	10: "workflow",
 	11: "database_config",
@@ -3788,7 +3788,7 @@ WriteFieldEndError:
 
 func (p *UpdateAgentDraftRequest) writeField8(oprot thrift.TProtocol) (err error) {
 	if p.IsSetPlugin() {
-		if err = oprot.WriteFieldBegin("plugin", thrift.STRING, 8); err != nil {
+		if err = oprot.WriteFieldBegin("plugin.go", thrift.STRING, 8); err != nil {
 			goto WriteFieldBeginError
 		}
 		if err := oprot.WriteString(*p.Plugin); err != nil {

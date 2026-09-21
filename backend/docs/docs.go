@@ -1721,7 +1721,7 @@ const docTemplate = `{
                 "onboarding_info": {
                     "$ref": "#/definitions/agent.OnboardingInfo"
                 },
-                "plugin": {
+                "plugin.go": {
                     "description": "jsonb 原样透传(阶段 5)",
                     "type": "string"
                 },
@@ -2001,7 +2001,7 @@ const docTemplate = `{
                 "onboarding_info": {
                     "$ref": "#/definitions/agent.OnboardingInfo"
                 },
-                "plugin": {
+                "plugin.go": {
                     "type": "string"
                 },
                 "prompt": {

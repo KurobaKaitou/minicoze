@@ -50,8 +50,11 @@ export function PersonaPanel({ config, onChange }: Props) {
   return (
     <div className="ide-panel-scroll">
       <section className="ide-panel-section">
+        {/*
+          标题由外层的区域头承担（一个区域一条 chrome bar）。
+          这里只留该段落的操作，右对齐贴着 Prompt 输入框。
+        */}
         <div className="section-head">
-          <h3>人设与回复逻辑</h3>
           <Space size={4}>
             <Dropdown
               trigger={['click']}

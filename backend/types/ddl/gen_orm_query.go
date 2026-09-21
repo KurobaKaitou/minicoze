@@ -28,6 +28,7 @@ import (
 	agentEntity "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/entity"
 	conversationEntity "github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
 	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
+	pluginEntity "github.com/KurobaKaitou/minicoze/backend/domain/plugin/entity"
 	"github.com/joho/godotenv"
 	"gorm.io/driver/postgres"
 	"gorm.io/gen"
@@ -66,6 +67,14 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 		},
 		"single_agent_publish": {
 			"connectors": &[]string{},
+		},
+	},
+	"domain/plugin.go/internal/dal/query": {
+		"plugin_draft": {
+			"auth": &pluginEntity.PluginAuth{},
+		},
+		"plugin_tool": {
+			"schema": &pluginEntity.ToolSchema{},
 		},
 	},
 }

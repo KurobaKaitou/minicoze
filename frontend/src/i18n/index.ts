@@ -10,7 +10,6 @@ export type Locale = 'zh-CN' | 'en-US';
 const messages: Record<Locale, Record<string, string>> = {
   'zh-CN': {
     'nav.workspace': '工作空间',
-    'nav.chat': '对话',
     'nav.apps': '应用',
     'nav.library': '资源库',
     'nav.templates': '模板商店',
@@ -26,7 +25,6 @@ const messages: Record<Locale, Record<string, string>> = {
   },
   'en-US': {
     'nav.workspace': 'Workspace',
-    'nav.chat': 'Chat',
     'nav.apps': 'Apps',
     'nav.library': 'Library',
     'nav.templates': 'Templates',

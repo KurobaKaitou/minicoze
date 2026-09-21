@@ -14,9 +14,9 @@ const BotListPage = lazy(() => import('@/pages/bot/list'));
 const AgentIdePage = lazy(() => import('@/pages/bot/ide'));
 const ModelPage = lazy(() => import('@/pages/model'));
 const LibraryPage = lazy(() => import('@/pages/library'));
-import { ChatPage } from '@/pages/chat';
 const WorkflowEditorPage = lazy(() => import('@/pages/workflow/editor'));
 const KnowledgeDetailPage = lazy(() => import('@/pages/knowledge/detail'));
+const PluginDetailPage = lazy(() => import('@/pages/library/plugin/detail'));
 const DatabaseDetailPage = lazy(() => import('@/pages/database/detail'));
 const DevelopPage = lazy(() => import('@/pages/develop'));
 const SpacePage = lazy(() => import('@/pages/space'));
@@ -86,7 +86,6 @@ export default function App() {
                   <Route path="/" element={<Navigate to="/bot" replace />} />
                   <Route path="/bot" element={<BotListPage />} />
                   <Route path="/bot/:botId" element={<AgentIdePage />} />
-                  <Route path="/chat" element={<ChatPage />} />
                   <Route path="/models" element={<ModelPage />} />
                   <Route path="/library" element={<LibraryPage />} />
                   <Route
@@ -96,6 +95,10 @@ export default function App() {
                   <Route
                     path="/knowledge/:knowledgeId"
                     element={<KnowledgeDetailPage />}
+                  />
+                  <Route
+                    path="/plugin/:pluginId"
+                    element={<PluginDetailPage />}
                   />
                   <Route
                     path="/database/:databaseId"

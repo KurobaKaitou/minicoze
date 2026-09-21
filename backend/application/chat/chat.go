@@ -35,7 +35,6 @@ type ApplicationService struct {
 type SendFunc func(event string, data any) error
 
 const (
-	historyRounds = 10
 	streamTimeout = 10 * time.Minute
 	systemPrompt  = "You are a helpful assistant!"
 )
@@ -373,12 +372,8 @@ func (s *ApplicationService) resolveConversationTarget(ctx context.Context, conv
 	if conversationDO.AgentID > 0 {
 		return s.resolveAgentTarget(ctx, conversationDO.AgentID, userID, draftMode)
 	}
-	return &chatTarget{
-		conversationDO: conversationDO,
-		modelID:        conversationDO.ModelID,
-		systemPrompt:   systemPrompt,
-		historyRounds:  historyRounds,
-	}, nil
+	// 裸模型会话(不绑定智能体)的对话页已下线,会话必须归属于某个智能体
+	return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "conversation is not bound to any agent"))
 
 }
 func checkParams(_ context.Context, req *chat.StreamChatRequest) error {

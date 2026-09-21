@@ -5,7 +5,6 @@ import type { MenuProps } from 'antd';
 import {
   ApiOutlined,
   AppstoreOutlined,
-  CommentOutlined,
   CodeOutlined,
   FolderOutlined,
   LogoutOutlined,
@@ -27,7 +26,6 @@ import type { SearchItem } from '@/service/develop';
 import { SettingOutlined, UserOutlined } from '@ant-design/icons';
 
 const NAV_ITEMS = [
-  { to: '/chat', label: t('nav.chat'), icon: CommentOutlined },
   { to: '/bot', label: t('nav.workspace'), icon: AppstoreOutlined },
   { to: '/apps', label: t('nav.apps'), icon: RocketOutlined },
   { to: '/library', label: t('nav.library'), icon: FolderOutlined },
@@ -64,7 +62,6 @@ export function BasicLayout() {
   }, [spaces]);
 
   const navText = [
-    { to: '/chat', label: t('nav.chat') },
     { to: '/bot', label: t('nav.workspace') },
     { to: '/apps', label: t('nav.apps') },
     { to: '/library', label: t('nav.library') },

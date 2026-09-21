@@ -1,0 +1,252 @@
+/**
+ * 插件页样式。
+ *
+ * 这一页要同时呈现两类信息，靠排版区分而不是靠颜色：
+ *   - 模型看到什么：名称、描述、参数 —— 正文排版，可读优先
+ *   - 线上发生什么：method / path / 请求 / 响应 —— 等宽排版，对照优先
+ *
+ * 全部沿用 --mc-* token，不引入新颜色；圆角与主色跟全局一致。
+ */
+
+/* ---------- 详情页：返回箭头与标题 ---------- */
+
+.plugin-back {
+  margin-right: 10px;
+  color: var(--mc-text-secondary);
+}
+
+.plugin-back:hover {
+  color: var(--mc-primary);
+}
+
+/* 标题右侧的服务基址：等宽，因为它是可复制粘贴的地址 */
+.plugin-base-url {
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+  margin-left: 8px;
+}
+
+/* ---------- 工具列表 ---------- */
+
+.plugin-tool-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.plugin-tool {
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  background: var(--mc-bg-container);
+  padding: 16px 18px;
+}
+
+/* 选中的工具：只换描边色，不加底色（与 .bot-card:hover 同一手法） */
+.plugin-tool-active {
+  border-color: var(--mc-primary);
+}
+
+.plugin-tool-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* 工具名是模型选择工具的依据，给足字号与字重 */
+.plugin-tool-name {
+  font-size: 15px;
+  font-weight: 600;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+}
+
+.plugin-tool-desc {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--mc-text-secondary);
+  max-width: 76ch;
+}
+
+/* 方法 + 路径：方法本身有色彩语义，用 tag 承载 */
+.plugin-tool-endpoint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+.plugin-tool-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------- 参数表 ---------- */
+
+.plugin-params {
+  margin-top: 12px;
+  border-top: 1px solid var(--mc-border);
+  padding-top: 12px;
+}
+
+.plugin-param-row {
+  display: grid;
+  gap: 4px 12px;
+  align-items: baseline;
+  font-size: 12px;
+  grid-template-columns: minmax(110px, 0.8fr) 56px 64px minmax(180px, 2fr);
+}
+
+
+/* 窄屏下参数表改两行：名称+类型+位置一行，说明占满下一行 */
+@media (max-width: 720px) {
+  .plugin-param-row {
+    grid-template-columns: minmax(0, 2fr) 56px 64px;
+  }
+
+  .plugin-param-desc {
+    grid-column: 1 / -1;
+    padding-bottom: 4px;
+  }
+
+  .plugin-arg-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* 参数表头：说明列含义，比给每行加标签更省空间 */
+.plugin-param-head {
+  color: var(--mc-text-tertiary);
+  font-size: 11px;
+}
+
+.plugin-param-name {
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  color: var(--mc-text);
+  word-break: break-all;
+}
+
+.plugin-param-name-required::after {
+  content: ' *';
+  color: var(--mc-error);
+}
+
+.plugin-param-type,
+.plugin-param-in {
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  color: var(--mc-text-tertiary);
+}
+
+.plugin-param-desc {
+  color: var(--mc-text-secondary);
+  line-height: 1.5;
+}
+
+/* ---------- 试运行面板 ---------- */
+
+.plugin-run-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+/* 窄窗口下左右分栏改上下，避免等宽文本被挤到频繁换行 */
+@media (max-width: 900px) {
+  .plugin-run-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.plugin-run-block {
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.plugin-run-block-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--mc-fill-quaternary);
+  border-bottom: 1px solid var(--mc-border);
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+}
+
+.plugin-run-block-body {
+  padding: 12px;
+}
+
+/* 请求与响应的原始文本：等宽、可滚、限高，超长内容不撑破布局 */
+.plugin-run-code {
+  margin: 0;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--mc-text-secondary);
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.plugin-run-empty {
+  color: var(--mc-text-tertiary);
+  font-size: 12px;
+  padding: 4px 0;
+}
+
+/* 状态徽标：成功/失败一眼可辨 */
+.plugin-run-status {
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.plugin-run-status-ok {
+  color: var(--mc-primary);
+}
+
+.plugin-run-status-bad {
+  color: var(--mc-error);
+}
+
+/* 参数填写区：每个参数一行，标签在左、输入在右 */
+.plugin-arg-row {
+  display: grid;
+  grid-template-columns: minmax(100px, 140px) minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.plugin-arg-label {
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+  word-break: break-all;
+}
+
+.plugin-arg-label-required::after {
+  content: ' *';
+  color: var(--mc-error);
+}
+
+/* 未声明的参数（模型可能多给）走这里，弱化处理 */
+.plugin-arg-extra {
+  margin-top: 4px;
+}
+
+/* ---------- 联调用的等宽输入框 ---------- */
+
+/* 独立定义而非复用 editor.css 的 .mc-code-input：那个文件只在工作流页加载时生效 */
+.plugin-code-input textarea {
+  font-family: 'SF Mono', Menlo, Consolas, monospace !important;
+  font-size: 12px;
+}

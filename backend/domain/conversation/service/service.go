@@ -25,8 +25,6 @@ type ConversationService interface {
 	// conversation
 	CreateConversation(ctx context.Context, params CreateConversationParams) (*entity.Conversation, error)
 	GetConversation(ctx context.Context, conversationID, userID int64) (*entity.Conversation, error)
-	ListConversations(ctx context.Context, modelID, creatorID int64) ([]*entity.Conversation, error)
-	DeleteConversation(ctx context.Context, conversationID, userID int64) error
 	// ClearHistory 清空历史 = 用 IDGen 滚出新 section（O(1)，不删消息）
 	ClearHistory(ctx context.Context, conversationID, userID int64) error
 
@@ -40,7 +38,6 @@ type ConversationService interface {
 	StepRunRecordInProgress(ctx context.Context, runID int64) error
 	StepRunRecordCompleted(ctx context.Context, runID, firstTokenAt int64, usage *entity.Usage) error
 	StepRunRecordFailed(ctx context.Context, runID int64, lastErr string) error
-	UpdateConversationModel(ctx context.Context, conversationID int64, modelID int64, userID int64) (*entity.Conversation, error)
 	ListRuns(ctx context.Context, conversationID int64, userID int64, sectionOnly bool, limit int) ([]*entity.Run, error)
 	ListMessagesByRunIDs(ctx context.Context, conversationID int64, userID int64, runIDs []int64) ([]*entity.Message, error)
 	GetConversationByAgent(ctx context.Context, agentID int64, userID int64) (*entity.Conversation, bool, error)

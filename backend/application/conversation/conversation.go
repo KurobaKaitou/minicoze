@@ -8,12 +8,8 @@ import (
 	singleagent "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/service"
 	"github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
 	conv "github.com/KurobaKaitou/minicoze/backend/domain/conversation/service"
-	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	modelmgr "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/service"
-	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
-	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/ternary"
-	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 	"github.com/cloudwego/hertz/pkg/common/json"
 )
 
@@ -39,76 +35,6 @@ type runSnapshot struct {
 	HistoryRounds *int32 `json:"history_rounds"`
 }
 
-func (s *ApplicationService) ListConversations(ctx context.Context, req *conversation.ListConversationsRequest) (resp *conversation.ListConversationsResponse, err error) {
-	uid := ctxutil.MustGetUIDFromCtx(ctx)
-	conversationDOs, err := s.DomainSVC.ListConversations(ctx, req.GetModelID(), uid)
-	if err != nil {
-		return nil, err
-	}
-	return &conversation.ListConversationsResponse{
-		Data: slices.Transform(conversationDOs, conversationDo2To),
-		Code: 0,
-	}, nil
-}
-
-func (s *ApplicationService) CreateConversation(ctx context.Context, req *conversation.CreateConversationRequest) (resp *conversation.CreateConversationResponse, err error) {
-	uid := ctxutil.MustGetUIDFromCtx(ctx)
-	conversationDO, err := s.DomainSVC.CreateConversation(ctx, conv.CreateConversationParams{
-		ModelID:   req.GetModelID(),
-		Name:      req.GetName(),
-		CreatorID: uid,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return &conversation.CreateConversationResponse{
-		Data: conversationDo2To(conversationDO),
-		Code: 0,
-	}, nil
-}
-
-func (s *ApplicationService) DeleteConversation(ctx context.Context, req *conversation.DeleteConversationRequest) (resp *conversation.DeleteConversationResponse, err error) {
-	uid := ctxutil.MustGetUIDFromCtx(ctx)
-	err = s.DomainSVC.DeleteConversation(ctx, req.GetConversationID(), uid)
-	if err != nil {
-		return nil, err
-	}
-	return &conversation.DeleteConversationResponse{
-		Code: 0,
-	}, nil
-}
-
-func (s *ApplicationService) ListMessages(ctx context.Context, req *conversation.ListMessagesRequest) (resp *conversation.ListMessagesResponse, err error) {
-	uid := ctxutil.MustGetUIDFromCtx(ctx)
-	limit := ternary.IFElse(req.GetLimit() <= 0, 100, req.GetLimit())
-	messageDOs, err := s.DomainSVC.ListMessages(ctx, req.GetConversationID(), uid, int(limit))
-	if err != nil {
-		return nil, err
-	}
-	return &conversation.ListMessagesResponse{
-		Data: slices.Transform(messageDOs, messageDo2To),
-		Code: 0,
-	}, nil
-
-}
-
-func (s *ApplicationService) AppendMessage(ctx context.Context, req *conversation.AppendMessageRequest) (resp *conversation.AppendMessageResponse, err error) {
-	uid := ctxutil.MustGetUIDFromCtx(ctx)
-	messageDO, err := s.DomainSVC.CreateMessage(ctx, conv.CreateMessageParams{
-		ConversationID: req.GetConversationID(),
-		Role:           entity.MessageRole(req.GetRole()),
-		Content:        req.GetContent(),
-		UserID:         uid,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return &conversation.AppendMessageResponse{
-		Data: messageDo2To(messageDO),
-		Code: 0,
-	}, nil
-}
-
 func (s *ApplicationService) ClearHistory(ctx context.Context, req *conversation.ClearHistoryRequest) (resp *conversation.ClearHistoryResponse, err error) {
 	uid := ctxutil.MustGetUIDFromCtx(ctx)
 	err = s.DomainSVC.ClearHistory(ctx, req.GetConversationID(), uid)
@@ -117,26 +43,6 @@ func (s *ApplicationService) ClearHistory(ctx context.Context, req *conversation
 	}
 	return &conversation.ClearHistoryResponse{
 		Code: 0,
-	}, nil
-}
-
-func (s *ApplicationService) UpdateConversationModel(ctx context.Context, req *conversation.UpdateConversationModelRequest) (
-	resp *conversation.UpdateConversationModelResponse, err error) {
-	uid := ctxutil.MustGetUIDFromCtx(ctx)
-	modelDO, err := s.ModelSVC.GetModel(ctx, req.GetModelID())
-	if err != nil {
-		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "model not found"))
-	}
-	if modelDO.Status != modelEntity.ModelStatusEnabled {
-		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "model is disabled"))
-	}
-	conversationDO, err := s.DomainSVC.UpdateConversationModel(ctx, req.GetConversationID(), req.GetModelID(), uid)
-	if err != nil {
-		return nil, err
-	}
-	return &conversation.UpdateConversationModelResponse{
-		Code: 0,
-		Data: conversationDo2To(conversationDO),
 	}, nil
 }
 
@@ -316,28 +222,4 @@ func runDo2Trajectory(runDO *entity.Run, model trajectoryModel, snapshot *runSna
 		run.Messages = append(run.Messages, msg)
 	}
 	return run
-}
-
-func conversationDo2To(conversationDO *entity.Conversation) *conversation.ConversationInfo {
-	return &conversation.ConversationInfo{
-		ConversationID: conversationDO.ID,
-		ModelID:        conversationDO.ModelID,
-		Name:           conversationDO.Name,
-		CreatedAt:      conversationDO.CreatedAt,
-		UpdatedAt:      conversationDO.UpdatedAt,
-	}
-}
-
-func messageDo2To(messageDO *entity.Message) *conversation.MessageInfo {
-	return &conversation.MessageInfo{
-		MessageID:        messageDO.ID,
-		ConversationID:   messageDO.ConversationID,
-		RunID:            messageDO.RunID,
-		Role:             string(messageDO.Role),
-		ContentType:      messageDO.ContentType,
-		Content:          messageDO.Content,
-		ReasoningContent: &messageDO.ReasoningContent,
-		Status:           int16(messageDO.Status),
-		CreatedAt:        messageDO.CreatedAt,
-	}
 }

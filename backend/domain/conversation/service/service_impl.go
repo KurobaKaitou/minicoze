@@ -70,22 +70,6 @@ func (s *serviceImpl) ListRuns(ctx context.Context, conversationID int64, userID
 	}
 	return s.RunRepo.ListByConversation(ctx, conversationDO.ID, sectionID, limit)
 }
-
-func (s *serviceImpl) UpdateConversationModel(ctx context.Context, conversationID int64, newModelID int64, userID int64) (*entity.Conversation, error) {
-	if conversationID <= 0 || newModelID <= 0 {
-		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "either conversation id or new model id is required"))
-	}
-	conversationDO, err := s.getOwnedConversation(ctx, conversationID, userID)
-	if err != nil {
-		return nil, err
-	}
-	conversationDO, err = s.ConversationRepo.UpdateModel(ctx, conversationDO.ID, newModelID)
-	if err != nil {
-		return nil, err
-	}
-	return conversationDO, nil
-}
-
 func (s *serviceImpl) getOwnedConversation(ctx context.Context, conversationID, userID int64) (*entity.Conversation, error) {
 	conversationDO, err := s.ConversationRepo.GetByID(ctx, conversationID)
 	if err != nil {
@@ -96,19 +80,6 @@ func (s *serviceImpl) getOwnedConversation(ctx context.Context, conversationID, 
 	}
 	return conversationDO, nil
 }
-
-func (s *serviceImpl) ListConversations(ctx context.Context, modelID, creatorID int64) ([]*entity.Conversation, error) {
-	if creatorID <= 0 {
-		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "creator id is required"))
-	}
-	// modelID <= 0 表示不过滤:会话列表需要跨模型展示全部会话
-	conversations, err := s.ConversationRepo.ListByCreator(ctx, modelID, creatorID)
-	if err != nil {
-		return nil, err
-	}
-	return conversations, nil
-}
-
 func (s *serviceImpl) CreateConversation(ctx context.Context, p CreateConversationParams) (*entity.Conversation, error) {
 	if p.ModelID <= 0 {
 		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "model id is required"))
@@ -146,18 +117,6 @@ func (s *serviceImpl) GetConversation(ctx context.Context, conversationID, userI
 	}
 	return s.getOwnedConversation(ctx, conversationID, userID)
 }
-
-func (s *serviceImpl) DeleteConversation(ctx context.Context, conversationID, userID int64) error {
-	if conversationID <= 0 {
-		return errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "conversationID id is required"))
-	}
-	_, err := s.getOwnedConversation(ctx, conversationID, userID)
-	if err != nil {
-		return err
-	}
-	return s.ConversationRepo.Delete(ctx, conversationID)
-}
-
 func (s *serviceImpl) ClearHistory(ctx context.Context, conversationID, userID int64) error {
 	if conversationID <= 0 {
 		return errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "conversationID id is required"))

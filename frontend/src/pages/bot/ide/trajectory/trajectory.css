@@ -1,549 +1,9 @@
-/* ========== 对话页（composer 中心布局） ==========
-   设计语言：扁平化、圆角 4px（输入卡片 12px）、层次靠 1px 边框与底色区分，
-   颜色一律走 --mc-* token（暗色由 html[data-theme] 切换）。 */
+/*
+ * 调用轨迹视图样式（原在 pages/chat/chat.css，随组件一起迁入 IDE）。
+ * 结构：视图切换 → 工具栏 → 时间概览 → 事件台账 → 检查器。
+ * 配色沿用 --mc-* token；类型标签用低饱和底色 + 同色文字区分。
+ */
 
-.chat-page {
-  display: flex;
-  height: 100%;
-  min-height: 0;
-  background: var(--mc-bg-layout);
-}
-
-/* ---------- 左侧：会话列表 ---------- */
-.chat-sider {
-  width: 248px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  border-right: 1px solid var(--mc-border);
-  background: var(--mc-bg-container);
-  overflow: hidden;
-}
-
-.chat-sider-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 44px;
-  flex-shrink: 0;
-  padding: 0 8px 0 14px;
-  border-bottom: 1px solid var(--mc-border);
-}
-
-.chat-sider-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--mc-text-secondary);
-}
-
-.chat-sider-search {
-  padding: 8px 10px;
-  flex-shrink: 0;
-}
-
-.chat-conv-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 8px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.chat-conv-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 8px 7px 10px;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.chat-conv-item:hover {
-  background: var(--mc-fill-quaternary);
-}
-
-.chat-conv-item.active {
-  background: var(--mc-primary-bg);
-}
-
-.chat-conv-item.active .chat-conv-item-title {
-  color: var(--mc-primary);
-}
-
-.chat-conv-icon {
-  font-size: 13px;
-  color: var(--mc-text-tertiary);
-  flex-shrink: 0;
-}
-
-.chat-conv-item.active .chat-conv-icon {
-  color: var(--mc-primary);
-}
-
-.chat-conv-item-main {
-  flex: 1;
-  min-width: 0;
-}
-
-.chat-conv-item-title {
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chat-conv-item-time {
-  font-size: 11px;
-  color: var(--mc-text-tertiary);
-}
-
-/* 删除按钮：hover 会话项时才显形，避免列表噪音 */
-.chat-conv-delete {
-  opacity: 0;
-  flex-shrink: 0;
-}
-
-.chat-conv-item:hover .chat-conv-delete,
-.chat-conv-item.active .chat-conv-delete {
-  opacity: 1;
-}
-
-/* ---------- 右侧：聊天区 ---------- */
-.chat-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--mc-bg-container);
-}
-
-.chat-main-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 44px;
-  flex-shrink: 0;
-  padding: 0 12px 0 18px;
-  border-bottom: 1px solid var(--mc-border);
-}
-
-.chat-main-title {
-  font-size: 14px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chat-main-subtitle {
-  font-size: 12px;
-  color: var(--mc-text-tertiary);
-  flex-shrink: 0;
-}
-
-.chat-main-spacer {
-  flex: 1;
-}
-
-.chat-header-btn {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--mc-text-secondary);
-  cursor: pointer;
-}
-
-.chat-header-btn:hover {
-  background: var(--mc-fill-quaternary);
-}
-
-.chat-header-btn.active {
-  background: var(--mc-primary-bg);
-  color: var(--mc-primary);
-}
-
-.chat-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-  padding: 16px 24px 8px;
-}
-
-.chat-bubble-list {
-  flex: 1;
-  min-height: 0;
-}
-
-.chat-assistant-content {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 100%;
-}
-
-/* Welcome 区 */
-.chat-welcome {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  padding: 24px;
-}
-
-.chat-welcome .ant-welcome {
-  background: transparent;
-  border: none;
-  padding: 0;
-  width: 100%;
-}
-
-.chat-welcome .ant-welcome-title {
-  font-size: 17px;
-  font-weight: 700;
-  justify-content: center;
-}
-
-.chat-welcome .ant-welcome-description {
-  justify-content: center;
-  color: var(--mc-text-secondary);
-}
-
-/* Think / verbose（与 IDE 同款） */
-.chat-assistant-content .ant-think-content {
-  font-size: 12px;
-  color: var(--mc-text-secondary);
-  background: var(--mc-fill-quaternary);
-  border-radius: 6px;
-  padding: 8px 10px;
-  margin-top: 6px;
-}
-
-.verbose-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 4px 0;
-}
-
-.verbose-steps .verbose-step {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--mc-text-secondary);
-}
-
-.verbose-steps .verbose-step-dot {
-  width: 10px;
-  height: 10px;
-  border: 2px solid var(--mc-primary);
-  border-radius: 50%;
-  border-top-color: transparent;
-  animation: mc-spin 0.9s linear infinite;
-  flex-shrink: 0;
-}
-
-/* ========== 输入卡片（对齐 deepseek-harness composer） ========== */
-.chat-composer {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 8px 24px 16px;
-  background: var(--mc-bg-container);
-}
-
-/* Sender 根节点：抬升为输入卡片本体（圆角 + 边框 + 轻阴影） */
-.chat-composer .chat-composer-sender.ant-sender {
-  width: 100%;
-  max-width: 860px;
-  border: 1px solid var(--mc-border);
-  border-radius: 12px;
-  background: var(--mc-bg-container);
-  box-shadow: var(--mc-shadow);
-  transition: border-color 0.15s;
-}
-
-.chat-composer .chat-composer-sender.ant-sender:focus-within {
-  border-color: var(--mc-primary);
-}
-
-/* 输入区：贴顶对齐，左右留白与工具行一致 */
-.chat-composer .ant-sender-content {
-  align-items: flex-start;
-  padding: 12px 14px 4px;
-}
-
-.chat-composer .ant-sender-input {
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-/* 隐藏 Sender 自带的发送键：统一由工具行的自绘发送键承担 */
-.chat-composer .ant-sender-actions-list {
-  display: none;
-}
-
-/* footer 槽位即底部工具行 */
-.chat-composer .ant-sender-footer {
-  padding: 4px 8px 8px;
-}
-
-.chat-composer-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  container-type: inline-size;
-}
-
-.chat-composer-tools {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.chat-composer-trailing {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-.chat-tool-btn.ant-btn {
-  color: var(--mc-text-secondary);
-}
-
-.chat-tool-btn.ant-btn:not(:disabled):hover {
-  background: var(--mc-fill-quaternary);
-}
-
-/* 模型位：轻量文本触发器 + 下拉箭头 */
-.chat-select {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 220px;
-  height: 28px;
-  padding: 0 6px 0 8px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--mc-text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 20px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.chat-select:hover:not(:disabled) {
-  background: var(--mc-fill-quaternary);
-}
-
-.chat-select:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.chat-select-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.chat-select-caret {
-  font-size: 10px;
-  color: var(--mc-text-tertiary);
-  flex-shrink: 0;
-}
-
-.chat-model-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-width: 0;
-}
-
-.chat-model-item-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.chat-model-item-check {
-  font-size: 11px;
-  color: var(--mc-primary);
-  flex-shrink: 0;
-}
-
-/* 发送键：圆形主色按钮（对齐 DSH 的 composer primary） */
-.chat-send-btn {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 999px;
-  background: var(--mc-primary);
-  color: #fff;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background-color 0.1s;
-}
-
-.chat-send-btn:hover:not(:disabled) {
-  background: #695df0;
-}
-
-.chat-send-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* ---------- 上下文占用环（对齐 DSH ContextMeter） ---------- */
-.chat-meter {
-  display: inline-flex;
-  position: relative;
-}
-
-.chat-meter-trigger {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--mc-text-secondary);
-  cursor: pointer;
-}
-
-.chat-meter-trigger:hover {
-  background: var(--mc-fill-quaternary);
-}
-
-.chat-meter-track {
-  fill: none;
-  stroke: var(--mc-border);
-  stroke-width: 2px;
-}
-
-.chat-meter-fill {
-  fill: none;
-  stroke: var(--mc-text-tertiary);
-  stroke-width: 2px;
-  stroke-linecap: round;
-}
-
-.chat-meter-panel {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  right: 0;
-  z-index: 100;
-  width: 264px;
-  padding: 12px;
-  border: 1px solid var(--mc-border);
-  border-radius: 8px;
-  background: var(--mc-bg-container);
-  box-shadow: 0 4px 16px rgb(20 20 40 / 12%);
-  color: var(--mc-text-secondary);
-  font-size: 12px;
-  line-height: 20px;
-  cursor: default;
-}
-
-.chat-meter-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.chat-meter-headline {
-  color: var(--mc-text-tertiary);
-}
-
-.chat-meter-percent {
-  color: var(--mc-text);
-  font-weight: 500;
-}
-
-.chat-meter-figures {
-  margin-left: auto;
-  color: var(--mc-text);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-.chat-meter-bar {
-  display: flex;
-  gap: 1px;
-  height: 4px;
-  margin: 10px 0 12px;
-  border-radius: 999px;
-  background: var(--mc-fill-quaternary);
-  overflow: hidden;
-}
-
-.chat-meter-segment {
-  height: 100%;
-  min-width: 2px;
-  border-radius: 1px;
-  background: var(--mc-primary);
-}
-
-.chat-meter-rows {
-  margin: 6px 0 0;
-}
-
-.chat-meter-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 2px 0;
-}
-
-.chat-meter-row dt {
-  color: var(--mc-text-secondary);
-}
-
-.chat-meter-row dd {
-  margin: 0;
-  color: var(--mc-text);
-  font-variant-numeric: tabular-nums;
-}
-
-.chat-meter-note {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--mc-border);
-  font-size: 11px;
-  color: var(--mc-text-tertiary);
-}
-
-.chat-meter-note-muted {
-  margin-top: 4px;
-  padding-top: 0;
-  border-top: none;
-}
-
-/* ========== 调用轨迹视图（对齐 deepseek-harness 的 Trajectory） ==========
-   结构：工具栏 → 时间概览 → 事件台账（+ 检查器）
-   配色沿用 --mc-* token；类型标签用低饱和底色 + 同色文字区分。 */
 
 /* ---------- 视图切换（对话 / 轨迹） ---------- */
 .chat-view-tabs {
@@ -598,6 +58,43 @@
   background: var(--mc-bg-container);
 }
 
+/*
+ * 嵌入模式：轨迹作为 IDE 里独立的一栏（与对话并排），宽度固定在 400px 上下。
+ *
+ * 检查器原本是 340px 的固定侧栏 —— 在窄栏里会把台账挤到只剩几十像素。
+ * 所以嵌入时改成「整栏覆盖」：点开某条记录才占满，关掉就回到台账。
+ */
+.traj-panel-embedded .traj-body {
+  position: relative;
+}
+
+.traj-panel-embedded .traj-inspector {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  z-index: 5;
+  border-left: none;
+  animation: traj-inspector-in 120ms ease-out;
+}
+
+@keyframes traj-inspector-in {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .traj-panel-embedded .traj-inspector {
+    animation: none;
+  }
+}
+
 .traj-panel-head {
   display: flex;
   align-items: center;
@@ -632,14 +129,26 @@
 }
 
 /* ---------- 工具栏 ---------- */
+/*
+ * 嵌入 IDE 时这条工具栏兼任区域的标题条（showTitle），
+ * 所以高度与 .ide-region-head 对齐，与其他区域头齐平。
+ */
 .traj-toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
+  height: 36px;
   flex-shrink: 0;
-  padding: 0 6px;
+  padding: 0 8px 0 14px;
   border-bottom: 1px solid var(--mc-border);
+}
+
+/* 与 .ide-region-title 同样式，保证「调用轨迹」和其他区域标题一致 */
+.traj-toolbar-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mc-text-secondary);
+  margin-right: 2px;
 }
 
 .traj-toggle {

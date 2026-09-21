@@ -125,6 +125,23 @@ export interface TrajectoryContext {
   truncated?: boolean;
 }
 
+/**
+ * 轨迹组件对「本轮上下文用量」的最小输入要求。
+ *
+ * 原本这里直接 import chat 页的 ContextUsage，导致轨迹组件无法脱离
+ * 裸模型对话页存在。改为在轨迹侧声明所需的字段子集：任何满足这些字段的
+ * 用量对象（IDE 调试面板自己算的、将来别的调用方算的）都能直接传入。
+ */
+export interface TrajectoryUsageInput {
+  /** 上下文内消息条数 */
+  messageCount: number;
+  /** 参与本轮请求的 token 估算总量 */
+  usedTokens: number;
+  /** 已启用的对话轮数上限 */
+  roundsLimit: number;
+  /** 是否已被轮数上限截断 */
+  truncatedByRounds: boolean;
+}
 /** 一轮对话 */
 export interface TrajectoryTurn {
   /** 轮次序号，从 1 开始（展示序号，由合并时统一重排） */

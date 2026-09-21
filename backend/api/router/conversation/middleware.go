@@ -21,42 +21,7 @@ func _conversationMw() []app.HandlerFunc {
 	return nil
 }
 
-func _createconversationMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _deleteconversationMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _listconversationsMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _listmessagesMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _messageMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _appendmessageMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
 func _clearhistoryMw() []app.HandlerFunc {
-	// your code...
-	return nil
-}
-
-func _updateconversationmodelMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }

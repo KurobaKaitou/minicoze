@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { conversationApi } from '@/service/conversation';
-import type { ContextUsage } from '../components/useChatComposer';
 import { formatTokens, toSummary } from './format';
 import { runsToTurns } from './fromServer';
 import type {
@@ -12,6 +11,7 @@ import type {
   TrajectoryTab,
   TrajectoryTurn,
   TrajectoryUsage,
+  TrajectoryUsageInput,
 } from './types';
 
 /**
@@ -38,7 +38,7 @@ const CURRENT_SECTION_ONLY = true;
  */
 
 /** 组装一次请求携带的上下文快照（口径与 composer 的用量估算一致） */
-function contextSnapshot(usage: ContextUsage): TrajectoryContext {
+function contextSnapshot(usage: TrajectoryUsageInput): TrajectoryContext {
   return {
     messageCount: usage.messageCount,
     tokens: usage.usedTokens,
@@ -50,7 +50,7 @@ function contextSnapshot(usage: ContextUsage): TrajectoryContext {
 interface BeginTurnParams {
   content: string;
   model?: { name: string; provider_name?: string; context_window: number };
-  usage: ContextUsage;
+  usage: TrajectoryUsageInput;
   /** 历史消息（本轮请求的上下文来源） */
   historyCount: number;
 }

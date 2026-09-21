@@ -1,9 +1,9 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   App,
   Button,
-  Drawer,
   Form,
   Input,
   Modal,
@@ -18,7 +18,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { pluginApi } from '@/service/plugin';
 import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
-import type { Plugin, PluginSource } from '@/service/types';
+import type { PluginSource } from '@/service/types';
 
 const SOURCE_LABEL: Record<PluginSource, string> = {
   openapi: 'OpenAPI 导入',
@@ -33,9 +33,9 @@ export function PluginTab() {
   const spaceId = space?.space_id ?? 1;
   const [view, setView] = useState<'mine' | 'store'>('mine');
 
+  const navigate = useNavigate();
   const [createVisible, setCreateVisible] = useState(false);
   const [aiVisible, setAiVisible] = useState(false);
-  const [detail, setDetail] = useState<Plugin | null>(null);
   const { data: plugins = [], isLoading } = useQuery({
     queryKey: ['plugins', spaceId],
     queryFn: () => pluginApi.list(spaceId),
@@ -145,7 +145,7 @@ export function PluginTab() {
             <div
               key={p.plugin_id}
               className="bot-card"
-              onClick={() => setDetail(p)}
+              onClick={() => navigate(`/plugin/${p.plugin_id}`)}
             >
               <div className="bot-card-top">
                 <div
@@ -248,8 +248,6 @@ export function PluginTab() {
           </Button>
         </Form>
       </Modal>
-
-      <PluginDetailDrawer plugin={detail} onClose={() => setDetail(null)} />
     </>
   );
 }
@@ -357,166 +355,4 @@ function CreatePluginModal({
     </Modal>
   );
 }
-
-function PluginDetailDrawer({
-  plugin,
-  onClose,
-}: {
-  plugin: Plugin | null;
-  onClose: () => void;
-}) {
-  const { message } = App.useApp();
-  const queryClient = useQueryClient();
-  const [apiKey, setApiKey] = useState('');
-  const authMutation = useMutation({
-    mutationFn: pluginApi.updateAuth,
-    onSuccess: (p) => {
-      queryClient.invalidateQueries({ queryKey: ['plugins'] });
-      setApiKey('');
-      message.success(
-        `鉴权已更新（${p.auth.type === 'api_key' ? 'API Key' : '免鉴权'}）`,
-      );
-    },
-    onError: (e) => message.error(e.message),
-  });
-  const [debugTool, setDebugTool] = useState<{
-    id: number;
-    name: string;
-  } | null>(null);
-  const [debugInput, setDebugInput] = useState('{}');
-  const [debugResult, setDebugResult] = useState<string | null>(null);
-  const [debugging, setDebugging] = useState(false);
-
-  const runDebug = async () => {
-    if (!debugTool) return;
-    setDebugging(true);
-    setDebugResult(null);
-    try {
-      const result = await pluginApi.debugTool({
-        plugin_id: plugin?.plugin_id ?? 0,
-        tool_id: debugTool.id,
-        input: debugInput,
-      });
-      setDebugResult(JSON.stringify(result, null, 2));
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : '调试失败');
-    } finally {
-      setDebugging(false);
-    }
-  };
-
-  return (
-    <Drawer
-      title={plugin ? `${plugin.name} · 工具列表` : ''}
-      placement="right"
-      width={480}
-      open={!!plugin}
-      onClose={onClose}
-      destroyOnHidden
-    >
-      <div
-        style={{
-          border: '1px solid var(--mc-border)',
-          borderRadius: 4,
-          padding: 12,
-          marginBottom: 16,
-        }}
-      >
-        <div style={{ fontWeight: 600, marginBottom: 8 }}>
-          鉴权配置
-          <Tag style={{ marginLeft: 8 }}>
-            {plugin?.auth.type === 'api_key'
-              ? `API Key ${plugin.auth.key_masked ?? ''}`
-              : '免鉴权'}
-          </Tag>
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <Input.Password
-            size="small"
-            placeholder="输入 API Key"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-          />
-          <Button
-            size="small"
-            disabled={!apiKey.trim()}
-            loading={authMutation.isPending}
-            onClick={() =>
-              plugin &&
-              authMutation.mutate({
-                plugin_id: plugin.plugin_id,
-                type: 'api_key',
-                api_key: apiKey,
-              })
-            }
-          >
-            保存
-          </Button>
-          {plugin?.auth.type === 'api_key' && (
-            <Button
-              size="small"
-              disabled={authMutation.isPending}
-              onClick={() =>
-                plugin &&
-                authMutation.mutate({
-                  plugin_id: plugin.plugin_id,
-                  type: 'none',
-                })
-              }
-            >
-              清除
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {plugin?.tools.map((tool) => (
-        <div key={tool.tool_id} className="tool-card">
-          <div className="tool-card-head">
-            <b>{tool.name}</b>
-            <Button
-              size="small"
-              onClick={() => {
-                setDebugTool({ id: tool.tool_id, name: tool.name });
-                setDebugResult(null);
-              }}
-            >
-              调试
-            </Button>
-          </div>
-          <div className="tool-card-desc">{tool.description}</div>
-          <Tag style={{ marginTop: 6 }}>{tool.params}</Tag>
-        </div>
-      ))}
-
-      <Modal
-        title={`调试 · ${debugTool?.name ?? ''}`}
-        open={!!debugTool}
-        onCancel={() => setDebugTool(null)}
-        footer={null}
-        destroyOnHidden
-      >
-        <Form layout="vertical">
-          <Form.Item label="入参（JSON）">
-            <Input.TextArea
-              rows={4}
-              className="mc-code-input"
-              value={debugInput}
-              onChange={(e) => setDebugInput(e.target.value)}
-            />
-          </Form.Item>
-          <Button type="primary" block loading={debugging} onClick={runDebug}>
-            运行
-          </Button>
-        </Form>
-        {debugResult && (
-          <pre className="testrun-final" style={{ marginTop: 12 }}>
-            {debugResult}
-          </pre>
-        )}
-      </Modal>
-    </Drawer>
-  );
-}
-
 export default PluginTab;

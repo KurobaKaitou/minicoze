@@ -12,7 +12,7 @@ namespace go agent
 //   * 本文件覆盖「草稿态 CRUD + 发布/版本流」,阶段编号见仓库根 ROADMAP.md
 //   * 发布/版本流(阶段 4 收尾):draft 是唯一可编辑态,发布时全量快照为 version,
 //     publish 记录「某版本在某渠道上的发布」。运行时只认 version,调试才碰 draft
-//   * plugin / knowledge / workflow / database_config 目前尚无内部结构约定
+//   * plugin.go / knowledge / workflow / database_config 目前尚无内部结构约定
 //     (阶段 5/6/7/8 落地),故以 JSON 字符串原样透传,后端不解析、不校验其内部结构
 
 // 空响应数据,保持统一的 { code, msg, data } 响应结构

@@ -141,15 +141,13 @@ IDL 中的关键约定（写在 thrift 注释里）：
 
 **Conversation（`idl/conversation/conversation.thrift`）**
 
+裸模型对话页下线后只保留 Agent 调试链路所需的三个接口：
+
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/conversation/list` | 按 `model_id` 过滤 |
-| POST | `/api/conversation/create` | 不传 name 默认「新对话」 |
-| POST | `/api/conversation/delete` | |
-| GET | `/api/conversation/messages` | 默认 limit 100，按时间升序 |
-| POST | `/api/conversation/message/append` | 手动追加（SSE 链路不走这里） |
-| POST | `/api/conversation/clear_history` | 滚新 section |
-
+| POST | `/api/conversation/clear_history` | 滚新 section，旧消息归档不删除 |
+| GET | `/api/conversation/trajectory` | 执行轨迹（run_record 台账），默认 50 条 |
+| GET | `/api/conversation/debug_session` | Agent IDE 打开时恢复调试上下文 |
 **Chat（WIP）**：`POST /api/chat/stream` —— SSE，不走 JSON 壳。
 
 另有 `GET /swagger/*any` 提供 Swagger UI。
@@ -220,8 +218,9 @@ type AppDependencies struct {
 
 四个应用服务：`user`、`modelmgr`、`conversation`、`chat`。
 `chat` 是唯一**跨领域组合**的例子 —— 它同时持有 conversation 领域服务和 modelmgr 应用服务，
-用于把「读历史消息 → 调模型 → 落库」串起来。目前 `application/chat/chat.go` 仅有字段，
-流式逻辑尚未落地（见 §6）。
+用于把「读历史消息 → 调模型 → 落库」串起来。流式入口 `StreamChat` 已实现：
+按 `agent_id`（首轮，内部建会话）或 `conversation_id`（后续轮次）解析目标，
+组装历史 → eino 流式输出 → 落库 message / run_record（见 §6）。
 
 ### 3.7 基础设施抽象
 
@@ -272,8 +271,7 @@ type AppDependencies struct {
 <AuthGuard><BasicLayout /></AuthGuard>   ← 除登录外全部需要鉴权
   /                         → Navigate to /bot
   /bot                      → 智能体列表
-  /bot/:botId               → Agent IDE（三栏编排）
-  /chat                     → 对话页
+  /bot/:botId               → Agent IDE（四栏：人设 / 配置栏 / 对话 / 轨迹）
   /models                   → 模型服务
   /library                  → 资源库
   /workflow/:workflowId     → 工作流编辑器（FlowGram）
@@ -305,7 +303,7 @@ type AppDependencies struct {
 | --- | --- |
 | 登录/注册 | 邮箱+密码，路由守卫，401 自动跳转 |
 | 工作空间 | 智能体列表（创建/发布/删除/搜索） |
-| **Agent IDE** | 三栏编排：人设 Prompt（变量高亮/插入变量/引用提示词库/兜底回复）、模型参数、技能挂载、对话体验、记忆（长期记忆/变量/快捷指令）、SSE 流式调试聊天 |
+| **Agent IDE** | 四栏编排：人设 Prompt（变量高亮/插入变量/引用提示词库/兜底回复）｜配置图标栏（模型参数/技能/对话体验/记忆浮层面板）｜SSE 流式调试聊天｜执行轨迹 |
 | **工作流** | FlowGram 自由布局画布，8 类节点（开始/结束/LLM/插件/条件/代码/知识库/数据库），自动保存，试运行逐节点状态 |
 | 资源库 | 知识库（文档上传/分段/检索测试）、插件（OpenAPI/cURL 导入）、数据库（建表/字段/记录 CRUD）、提示词库 |
 | 应用 / 模板商店 | 以工作流为业务逻辑的应用；按分类浏览模板一键创建 |
@@ -361,23 +359,20 @@ type AppDependencies struct {
 1. **前端先行**：工作流编辑器、Agent IDE、资源库、空间管理、i18n、视觉规范（多个 P 阶段提交）
 2. **passport 域**：注册/登录/登出/资料/头像/改密/重置密码/空间列表 —— 前后端已打通
 3. **modelmgr 域**：供应商与模型的完整 CRUD + 远端同步 —— 前端已对接
-4. **conversation 域**：entity / repository / service / handler 全部完成（最近 3 个提交）
+4. **chat 域（SSE 流式）**：`POST /api/chat/stream` 打通首轮（agent_id 建会话）与
+   后续轮次（conversation_id 复用）两条路径；message / run_record 落库、执行轨迹查询可用
+5. **Agent IDE 重排**：四栏（人设 / 配置图标栏 / 对话 / 轨迹），配置改为图标栏 + 浮层面板
+6. **conversation 域瘦身**：裸模型对话页下线，只保留 clear_history / trajectory /
+   debug_session 三个接口；前端 service、mock、Swagger 同步清理
 
-### 进行中（**未提交的工作区改动**）
+### 未完事项
 
-`git status` 显示 chat（流式对话）领域正在开发：
-
-```
-新增：backend/api/handler/minicoze/chat_service.go
-      backend/api/model/chat/           backend/api/router/chat/
-      backend/application/chat/         backend/infra/llm/        idl/chat/
-修改：conversation 的 handler/model/router/middleware、application.go、
-      application/conversation/、idl/conversation/conversation.thrift
-```
-
-现状：`idl/chat/chat.thrift` 已定义 `POST /api/chat/stream`；`infra/llm/llm.go` 已能
-按协议构建 eino ChatModel；`application/chat/chat.go` 目前**仅有依赖字段，尚无流式实现**。
-—— 即「SSE 流式对话」链路是当前正在攻的主线。
+| 位置 | 事项 |
+| --- | --- |
+| `spaceApi.members` / `invite` | 前端仍在调用但后端尚未提供，需补接口或前端降级 |
+| SSE `workflow.node.*` | 后端未下发，轨迹里的插件/RAG 等中间步骤尚不可见 |
+| `AssembleHistory` | 无 token 预算裁剪，长会话可能超上下文 |
+| `docs/docs.go` | Swagger 为生成物，改动 IDL/handler 后需重跑 `swag init` |
 
 ### 建议关注的问题
 
@@ -385,7 +380,7 @@ type AppDependencies struct {
 | --- | --- | --- |
 | 安全 | `domain/user/service/user_impl.go:391` | `hmacSecret` 源码中硬编码，应移入环境变量 |
 | 一致性 | `SessionAuthMW` | session 校验失败返回 `InternalError` 而非 401，前端无法触发重新登录 |
-| 健壮性 | `application/chat/chat.go` | 流式链路未实现，`AssembleHistory` 无 token 预算裁剪 |
+| 健壮性 | `application/chat/chat.go` | `AssembleHistory` 无 token 预算裁剪 |
 | 待办 | `user_impl.go:62,84` | 两处 `// TODO fetch Icon url`，头像/空间图标 URL 未接 |
 | 一致性 | `ctxutil.MustGetUIDFromCtx` | 直接 panic，非白名单路由若无 session 会 500 |
 | 工程 | `docs/docs.go` | Swagger 为生成物（1512 行），需与 IDL 保持同步 |

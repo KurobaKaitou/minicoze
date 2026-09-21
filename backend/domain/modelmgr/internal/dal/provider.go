@@ -15,10 +15,10 @@ import (
 	"gorm.io/gorm"
 )
 
-func NewProviderDAO(db *gorm.DB, enc secret.Encryptor) *ProviderDAO {
+func NewProviderDAO(db *gorm.DB, encryptor secret.Encryptor) *ProviderDAO {
 	return &ProviderDAO{
 		query:     query.Use(db),
-		encryptor: enc,
+		encryptor: encryptor,
 	}
 }
 

@@ -85,7 +85,7 @@ export interface BotConfig {
 
 /**
  * 后端 AgentDraftInfo 的前端镜像（字段名与后端 json 一一对应）。
- * 约定：i64 在 JSON 边界统一字符串化；plugin / knowledge / workflow /
+ * 约定：i64 在 JSON 边界统一字符串化；plugin.go / knowledge / workflow /
  * database_config 是 jsonb 原样透传的 JSON 字符串，后端不解析其内部结构。
  */
 export interface AgentDraftInfo {
@@ -267,30 +267,6 @@ export interface ChatMessage {
   reasoning?: string;
 }
 
-// ---------- 会话 ----------
-
-export interface ConversationInfo {
-  conversation_id: string; // 后端 int64 ID，API 边界统一字符串化
-  name: string;
-  model_id: string;
-  agent_id?: string; // 阶段 4 智能体接入后启用
-  created_at: number;
-  updated_at: number;
-}
-
-export interface ConversationMessageInfo {
-  message_id: string;
-  conversation_id: string;
-  run_id: string;
-  role: 'user' | 'assistant' | 'system';
-  content_type: string;
-  content: string;
-  reasoning_content?: string;
-  status: number;
-  created_at: number;
-}
-
-
 /** 调试会话中的单条消息（/api/conversation/debug_session 返回，按时间正序） */
 export interface DebugMessage {
   message_id: string;
@@ -425,13 +401,27 @@ export interface SearchHit {
 
 export type PluginSource = 'openapi' | 'curl' | 'manual';
 
+/** 工具的一个参数：in 决定执行时落在 path / query / header / body 哪一侧 */
+export interface ToolParameter {
+  name: string;
+  in: 'path' | 'query' | 'header' | 'body';
+  type: string;
+  required: boolean;
+  description?: string;
+}
+
 export interface PluginTool {
   tool_id: number;
   plugin_id: number;
   name: string;
+  /** 给模型看的用途说明 —— 决定它会不会被正确选用 */
   description: string;
-  /** 参数摘要，如 city:string, date?:string */
+  /** 参数摘要（列表展示用），如 city:string, count?:integer */
   params: string;
+  method?: string;
+  sub_url?: string;
+  /** 完整参数结构（详情/试运行用；列表接口可不返回） */
+  schema?: ToolParameter[];
 }
 
 /** 插件鉴权配置 */
@@ -447,6 +437,8 @@ export interface Plugin {
   name: string;
   description: string;
   source: PluginSource;
+  /** 服务基址，从 OpenAPI 文档的 servers[0].url 解析得到 */
+  base_url?: string;
   tools: PluginTool[];
   auth: PluginAuth;
   /** 官方商店插件标记 */
@@ -459,6 +451,26 @@ export interface Plugin {
 
 export type FieldType = 'string' | 'integer' | 'number' | 'boolean' | 'time';
 
+
+/**
+ * 工具试运行结果：请求与响应都要回显。
+ * 只看响应无法判断「参数拼错」还是「服务端出错」，所以请求也要给出来。
+ */
+export interface ToolDebugResult {
+  /** HTTP 状态码；网络层失败时为 0 */
+  status: number;
+  cost_ms: number;
+  request: {
+    method: string;
+    url: string;
+    headers?: Record<string, string>;
+    body?: string;
+  };
+  /** 工具返回体（原样文本，可能不是 JSON） */
+  response: string;
+  /** 失败原因（网络错误 / 超时 / 4xx 等） */
+  error?: string;
+}
 export interface DatabaseField {
   name: string;
   type: FieldType;
@@ -523,27 +535,6 @@ export interface BotTemplate {
   category: string;
   /** 模板预设的智能体配置 */
   config: Partial<BotConfig>;
-}
-
-// ---------- 对话（conversation 域，阶段三） ----------
-
-export interface Conversation {
-  conversation_id: string;
-  /** 阶段三绑定裸模型；阶段四引入 bot 后增加 agent_id */
-  model_id: string;
-  name: string;
-  created_at: number;
-  updated_at: number;
-}
-
-export interface ConversationMessage {
-  message_id: string;
-  conversation_id: string;
-  role: 'user' | 'assistant';
-  type: 'answer';
-  content: string;
-  reasoning_content?: string; // 思考过程(assistant 可选,对齐 IDL MessageInfo)
-  created_at: number;
 }
 
 // ---------- 调用轨迹（trajectory） ----------

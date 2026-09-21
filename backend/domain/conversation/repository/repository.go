@@ -23,10 +23,7 @@ func NewRunRepo(db *gorm.DB) RunRepository {
 type ConversationRepository interface {
 	Create(ctx context.Context, conversationDO *entity.Conversation) error
 	GetByID(ctx context.Context, conversationID int64) (*entity.Conversation, error)
-	ListByCreator(ctx context.Context, modelID, creatorID int64) ([]*entity.Conversation, error)
-	Delete(ctx context.Context, conversationID int64) error
 	UpdateSection(ctx context.Context, conversationID, newSectionID int64) error
-	UpdateModel(ctx context.Context, conversationID int64, modelID int64) (*entity.Conversation, error)
 	GetByAgentAndCreator(ctx context.Context, agentID, creatorID int64) (*entity.Conversation, bool, error)
 }
 

@@ -12,7 +12,7 @@ import type {
  * 智能体（agent 域，阶段四）接口层 + 双向字段映射。
  *
  * 草稿 CRUD 的字段是分组 jsonb：
- * model_info / onboarding_info 是复合结构，plugin / knowledge / workflow /
+ * model_info / onboarding_info 是复合结构，plugin.go / knowledge / workflow /
  * database_config 是后端不解析的 JSON 字符串。上层组件继续用扁平的 BotConfig，
  * 分组与拆包全部收在这里。
  *
@@ -157,9 +157,9 @@ function writeLocalConfig(agentId: string, patch: Partial<BotConfig>): void {
 }
 
 /**
- * 解析后端透传的 JSON 字符串字段（plugin / workflow / knowledge /
+ * 解析后端透传的 JSON 字符串字段（plugin.go / workflow / knowledge /
  * database_config）。后端不校验内部结构，历史默认值也不统一
- * （plugin/workflow/database_config 是 "[]"，knowledge 是 "{}"），
+ * （plugin.go/workflow/database_config 是 "[]"，knowledge 是 "{}"），
  * 所以「非法 JSON」「不是数组」一律兜底成空数组。
  */
 function parseIdList(raw: string | undefined): number[] {
