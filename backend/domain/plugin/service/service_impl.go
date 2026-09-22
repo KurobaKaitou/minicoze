@@ -17,6 +17,7 @@ type Components struct {
 	IDGen      idgen.IDGenerator
 	PluginRepo repository.PluginRepository
 	Parser     oparser.Parser
+	Executor   oparser.Executor
 }
 
 func NewPluginDomain(ctx context.Context, c *Components) PluginService {
@@ -27,6 +28,41 @@ func NewPluginDomain(ctx context.Context, c *Components) PluginService {
 
 type serviceImpl struct {
 	*Components
+}
+
+func (s *serviceImpl) DebugTool(ctx context.Context, params DebugToolParams, userID int64) (*DebugToolResult, error) {
+	if params.PluginID <= 0 || params.ToolID <= 0 {
+		return nil, errorx.New(errno.ErrPluginInvalidParamCode, errorx.KV("msg", "plugin id and tool id are required"))
+	}
+	pluginDO, err := s.getOwnedPlugin(ctx, params.PluginID, userID)
+	if err != nil {
+		return nil, err
+	}
+	var toolDO *entity.Tool
+	for _, tool := range pluginDO.Tool {
+		if tool.ID == params.ToolID {
+			toolDO = tool
+			break
+		}
+	}
+	if toolDO == nil {
+		return nil, errorx.New(errno.ErrPluginNotFoundCode, errorx.KV("msg", "tool not found in plugin"))
+	}
+	res, err := s.Executor.Do(ctx, pluginDO, toolDO, params.Input)
+	if err != nil {
+		return nil, errorx.WrapByCode(err, errno.ErrPluginInvalidParamCode, errorx.KV("msg", err.Error()))
+	}
+	return &DebugToolResult{
+		Status:   res.Status,
+		CostMS:   res.CostMS,
+		Method:   res.ReqMethod,
+		URL:      res.ReqURL,
+		Headers:  res.ReqHeader,
+		Body:     res.ReqBody,
+		Response: res.RespBody,
+		Error:    res.ErrMsg,
+	}, nil
+
 }
 
 func (s *serviceImpl) CreatePlugin(ctx context.Context, params CreatePluginParams, userID int64) (*entity.Plugin, error) {

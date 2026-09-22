@@ -57,4 +57,6 @@ type PluginService interface {
 	UpdatePluginAuth(ctx context.Context, params UpdatePluginAuthParams, userID int64) (*entity.Plugin, error)
 	ReimportPlugin(ctx context.Context, params ReimportPluginParams, userID int64) (*entity.Plugin, error)
 	DeletePlugin(ctx context.Context, pluginID, userID int64) error
+
+	DebugTool(ctx context.Context, params DebugToolParams, userID int64) (*DebugToolResult, error)
 }
