@@ -60,7 +60,6 @@ func (e *executor) Do(ctx context.Context, pluginDO *pluginEntity.Plugin, toolDO
 	}
 	start := time.Now()
 	resp, err := e.client.Do(req)
-	res.CostMS = time.Since(start).Milliseconds()
 	if err != nil {
 		res.ErrMsg = err.Error()
 		return res, nil
@@ -69,6 +68,7 @@ func (e *executor) Do(ctx context.Context, pluginDO *pluginEntity.Plugin, toolDO
 
 	res.Status = resp.StatusCode
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	res.CostMS = time.Since(start).Milliseconds()
 	if err != nil {
 		res.ErrMsg = "read response: " + err.Error()
 		return res, nil

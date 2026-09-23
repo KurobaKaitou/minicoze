@@ -151,7 +151,7 @@ func (s *serviceImpl) UpdatePluginAuth(ctx context.Context, params UpdatePluginA
 	if err != nil {
 		return nil, err
 	}
-	if params.Type != entity.AuthTypeNone && pluginDO.Auth.Type != entity.AuthTypeAPIKey {
+	if params.Type != entity.AuthTypeNone && params.Type != entity.AuthTypeAPIKey {
 		return nil, errorx.New(errno.ErrPluginInvalidParamCode, errorx.KV("msg", "unsupported auth type: "+params.Type))
 	}
 	pluginAuthDO := entity.PluginAuth{Type: params.Type}

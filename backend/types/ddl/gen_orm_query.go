@@ -69,7 +69,7 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 			"connectors": &[]string{},
 		},
 	},
-	"domain/plugin.go/internal/dal/query": {
+	"domain/plugin/internal/dal/query": {
 		"plugin_draft": {
 			"auth": &pluginEntity.PluginAuth{},
 		},
