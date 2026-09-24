@@ -9,6 +9,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/application/chat"
 	"github.com/KurobaKaitou/minicoze/backend/application/conversation"
 	"github.com/KurobaKaitou/minicoze/backend/application/modelmgr"
+	"github.com/KurobaKaitou/minicoze/backend/application/plugin"
 	"github.com/KurobaKaitou/minicoze/backend/application/user"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/ctxcache"
 )
@@ -20,6 +21,7 @@ type basicServices struct {
 	conversationSVC *conversation.ApplicationService
 	chatSVC         *chat.ApplicationService
 	agentSVC        *agent.ApplicationService
+	pluginSVC       *plugin.ApplicationService
 }
 
 func Init(ctx context.Context) (err error) {
@@ -46,6 +48,8 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 	conversationSVC, conversationDomain := conversation.InitService(ctx, infra.DB, infra.IDGenSVC, modelDomain, agentDomain)
 	// chat
 	chatSVC := chat.InitService(ctx, conversationDomain, modelDomain, agentDomain)
+	// plugin
+	pluginSVC := plugin.InitService(ctx, infra.DB, userDomain, modelDomain, infra.IDGenSVC, infra.Enc, infra.Parser, infra.Executor)
 	return &basicServices{
 		infra:           infra,
 		userSVC:         userSVC,
@@ -53,5 +57,6 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 		conversationSVC: conversationSVC,
 		chatSVC:         chatSVC,
 		agentSVC:        agentSVC,
+		pluginSVC:       pluginSVC,
 	}, nil
 }
