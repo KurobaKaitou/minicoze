@@ -50,7 +50,16 @@ func GetPlugin(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// ListPlugins .
+// ListPlugins 查询空间下的插件列表
+// @Summary 查询插件列表
+// @Description 按 space_id 返回该空间下全部插件(空间成员共享可见),updated_at 倒序;creator_id 由应用层从 session 注入,请求体不带
+// @Tags 插件
+// @Produce json
+// @Security SessionAuth
+// @Param space_id query string true "空间 ID"
+// @Success 200 {object} plugin.ListPluginsResponse "插件列表(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}"
+// @Failure 500 {string} string "服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}"
 // @router /api/plugin/list [GET]
 func ListPlugins(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -60,8 +69,11 @@ func ListPlugins(ctx context.Context, c *app.RequestContext) {
 		invalidParamRequestResponse(c, err.Error())
 		return
 	}
-
-	resp := new(plugin.ListPluginsResponse)
+	resp, err := application.ApplicationSVC.ListPlugins(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
 	c.JSON(http.StatusOK, resp)
 }
@@ -147,7 +159,17 @@ func DeletePlugin(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// AIGeneratePlugin .
+// AIGeneratePlugin AI 生成插件
+// @Summary AI 生成插件
+// @Description 按自然语言描述让模型生成 OpenAPI 文档并落库;需模型管理里至少有一个已启用模型,模型调用超时 60s
+// @Tags 插件
+// @Accept json
+// @Produce json
+// @Security SessionAuth
+// @Param request body plugin.AIGeneratePluginRequest true "生成请求"
+// @Success 200 {object} plugin.AIGeneratePluginResponse "生成后的插件(业务错误时 code != 0)"
+// @Failure 400 {string} string "参数校验失败,响应体: {\"code\":400,\"msg\":\"<错误信息>\"}"
+// @Failure 500 {string} string "服务内部错误,响应体: {\"code\":500,\"msg\":\"internal server error\"}"
 // @router /api/plugin/ai-generate [POST]
 func AIGeneratePlugin(ctx context.Context, c *app.RequestContext) {
 	var err error
@@ -157,10 +179,11 @@ func AIGeneratePlugin(ctx context.Context, c *app.RequestContext) {
 		invalidParamRequestResponse(c, err.Error())
 		return
 	}
-
-	application.ApplicationSVC.AIGeneratePlugin(ctx, &req)
-
-	resp := new(plugin.AIGeneratePluginResponse)
+	resp, err := application.ApplicationSVC.AIGeneratePlugin(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
 	c.JSON(http.StatusOK, resp)
 }

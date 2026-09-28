@@ -15,12 +15,17 @@ import (
 	conversationService "github.com/KurobaKaitou/minicoze/backend/domain/conversation/service"
 	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	modelmgr "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/service"
+	pluginService "github.com/KurobaKaitou/minicoze/backend/domain/plugin/service"
 	"github.com/KurobaKaitou/minicoze/backend/infra/llm"
+	"github.com/KurobaKaitou/minicoze/backend/infra/oparser"
+	"github.com/KurobaKaitou/minicoze/backend/infra/toolcall"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/conv"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/ternary"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
+	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
 	"github.com/cloudwego/hertz/pkg/common/json"
 )
@@ -31,12 +36,16 @@ type ApplicationService struct {
 	ConversationSVC conversationService.ConversationService
 	ModelSVC        modelmgr.ModelService
 	SingleAgentSVC  singleagent.SingleAgentService
+	PluginSVC       pluginService.PluginService
+	Executor        oparser.Executor
 }
 type SendFunc func(event string, data any) error
 
 const (
-	streamTimeout = 10 * time.Minute
-	systemPrompt  = "You are a helpful assistant!"
+	streamTimeout        = 10 * time.Minute
+	systemPrompt         = "You are a helpful assistant!"
+	defaultMaxToolRounds = 6
+	toolRoundLimitTip    = "\n\n(已达到工具调用轮次上限,先给你目前结果)"
 )
 
 type chatTarget struct {
@@ -48,6 +57,28 @@ type chatTarget struct {
 	temperature         *float64
 	topP                *float64
 	maxCompletionTokens *int64
+
+	bindings []*toolcall.Binding
+}
+
+type loopOutcome struct {
+	Content      strings.Builder
+	Reasoning    strings.Builder
+	Usage        *conversationEntity.Usage
+	FirstTokenAt int64
+
+	// 新增：本 run 产生的工具消息（function_call + tool_response，按时间顺序）
+	ToolMessages []*conversationEntity.Message
+}
+
+type toolCallOutcome struct {
+	Text       string
+	CallName   string
+	ToolName   string
+	PluginName string
+	Status     int
+	CostMS     int64
+	ErrMsg     string
 }
 
 func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamChatRequest, send SendFunc) (resp *chat.StreamChatResponse, err error) {
@@ -98,6 +129,11 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 		return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("step run in progress: %w", err))
 	}
 
+	userModelContent, err := serialize2ModelContent(schema.User, content)
+	if err != nil {
+		return resp, s.streamFailed(ctx, send, runID, err)
+	}
+
 	userMessage, err := s.ConversationSVC.CreateMessage(ctx, conversationService.CreateMessageParams{
 		ConversationID: conversationDO.ID,
 		AgentID:        conversationDO.AgentID,
@@ -105,6 +141,8 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 		Role:           conversationEntity.MessageRoleUser,
 		Content:        content,
 		UserID:         uid,
+		MessageType:    conversationEntity.MessageTypeQuestion,
+		ModelContent:   userModelContent,
 	})
 	if err != nil {
 		return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("create user message: %w", err))
@@ -123,57 +161,53 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 		return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("build chat model: %w", err))
 	}
 
+	messages := toSchemaMessage(target.systemPrompt, history, userMessage.Content)
+
+	if len(target.bindings) > 0 {
+		toolCallingModel, bindErr := chatModel.WithTools(toolcall.ToolInfos(target.bindings))
+		if bindErr != nil {
+			logs.CtxWarnf(ctx, "[chat] WithTools failed, fallback to plain chat: %v", bindErr)
+			target.bindings = nil
+		} else {
+			chatModel = toolCallingModel
+		}
+	}
+
 	streamCtx, cancel := context.WithTimeout(ctx, streamTimeout)
 	defer cancel()
 
-	respReader, err := chatModel.Stream(streamCtx, toSchemaMessage(target.systemPrompt, history, userMessage.Content))
+	outcome, loopErr := s.runReActLoop(streamCtx, send, runID, chatModel, messages, target.bindings)
+	if loopErr != nil {
+		return resp, s.streamFailed(ctx, send, runID, loopErr)
+	}
+
+	for _, toolMessage := range outcome.ToolMessages {
+		toolMessage.ConversationID = conversationDO.ID
+		toolMessage.AgentID = conversationDO.AgentID
+		toolMessage.UserID = uid
+		if _, err = s.ConversationSVC.CreateMessage(ctx, conversationService.CreateMessageParams{
+			ConversationID: conversationDO.ID,
+			AgentID:        conversationDO.AgentID,
+			RunID:          runID,
+			UserID:         uid,
+			Role:           toolMessage.Role,
+			Content:        toolMessage.Content,
+			MessageType:    toolMessage.MessageType,
+			ModelContent:   toolMessage.ModelContent,
+			Ext:            toolMessage.Ext,
+		}); err != nil {
+			return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("create tool message: %w", err))
+		}
+	}
+
+	full, reasoning := outcome.Content, outcome.Reasoning
+	usage, firstTokenAt := outcome.Usage, outcome.FirstTokenAt
+
+	assistantModelContent, err := serialize2ModelContent(schema.Assistant, full.String())
 	if err != nil {
-		return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("stream chat model: %w", err))
+		return resp, s.streamFailed(ctx, send, runID, err)
 	}
-	defer respReader.Close()
 
-	var firstTokenAt int64
-	var full, reasoning strings.Builder
-	var usage *conversationEntity.Usage
-
-recv:
-	for {
-		chunk, recvErr := respReader.Recv()
-		if errors.Is(recvErr, io.EOF) {
-			break recv
-		}
-		if recvErr != nil {
-			return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("read chunk: %w", recvErr))
-		}
-		if firstTokenAt == 0 && (chunk.ReasoningContent != "" || chunk.Content != "") {
-			firstTokenAt = time.Now().UnixMilli()
-		}
-		if chunk.ReasoningContent != "" {
-			reasoning.WriteString(chunk.ReasoningContent)
-			if sendErr := send(EventReasoningDelta, map[string]any{
-				"id":      fmt.Sprintf("%d", runID),
-				"content": chunk.ReasoningContent,
-			}); sendErr != nil {
-				return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("write reasoning delta: %w", sendErr))
-			}
-		}
-		if chunk.Content != "" {
-			full.WriteString(chunk.Content)
-			if sendErr := send(EventMessageDelta, map[string]any{
-				"id":      fmt.Sprintf("%d", runID),
-				"content": chunk.Content,
-			}); sendErr != nil {
-				return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("write content delta: %w", sendErr))
-			}
-		}
-		if chunk.ResponseMeta != nil && chunk.ResponseMeta.Usage != nil {
-			u := chunk.ResponseMeta.Usage
-			usage = &conversationEntity.Usage{
-				InputTokens:  int64(u.PromptTokens),
-				OutputTokens: int64(u.CompletionTokens),
-			}
-		}
-	}
 	assistantMessage, err := s.ConversationSVC.CreateMessage(ctx, conversationService.CreateMessageParams{
 		ConversationID: conversationDO.ID,
 		AgentID:        conversationDO.AgentID,
@@ -182,6 +216,8 @@ recv:
 		Content:        full.String(),
 		UserID:         uid,
 		Reasoning:      reasoning.String(),
+		MessageType:    conversationEntity.MessageTypeAnswer,
+		ModelContent:   assistantModelContent,
 	})
 	if err != nil {
 		return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("create assistant message: %w", err))
@@ -229,6 +265,12 @@ func (s *ApplicationService) resolveTarget(ctx context.Context, userID, conversa
 	return s.resolveConversationTarget(ctx, conversationID, userID, draftMode)
 }
 
+func serialize2ModelContent(roleType schema.RoleType, content string) (string, error) {
+	messageRaw := &schema.Message{Role: roleType, Content: content}
+	serializedModelContent, err := json.Marshal(messageRaw)
+	return string(serializedModelContent), err
+}
+
 func resolveAgentPrompt(prompt string) string {
 	if strings.TrimSpace(prompt) == "" {
 		return systemPrompt
@@ -245,22 +287,93 @@ func resolveHistoryRounds(rounds int64) int {
 }
 
 func toSchemaMessage(systemPrompt string, history []*conversationEntity.Message, content string) []*schema.Message {
-	messages := make([]*schema.Message, 0, len(history))
-	messages = append(messages, &schema.Message{
-		Role:    schema.System,
-		Content: systemPrompt,
-	})
-	for _, message := range history {
+	messages := make([]*schema.Message, 0, len(history)+2)
+	messages = append(messages, &schema.Message{Role: schema.System, Content: systemPrompt})
+
+	for _, message := range historyPairs(history) {
+		if message.ModelContent != "" {
+			var restored schema.Message
+			if err := json.Unmarshal([]byte(message.ModelContent), &restored); err == nil {
+				restored.ReasoningContent = "" // 历史不带思考过程，省 token
+				messages = append(messages, &restored)
+				continue
+			}
+			// 解析失败不 skip —— 落到下面的纯文本兜底，别把上下文整条丢了
+		}
+		if message.Content == "" {
+			continue
+		}
 		messages = append(messages, &schema.Message{
 			Role:    schema.RoleType(message.Role),
 			Content: message.Content,
 		})
 	}
-	messages = append(messages, &schema.Message{
-		Role:    schema.User,
-		Content: content,
-	})
+
+	messages = append(messages, &schema.Message{Role: schema.User, Content: content})
 	return messages
+}
+
+func historyPairs(history []*conversationEntity.Message) []*conversationEntity.Message {
+	need := make(map[string]struct{}, len(history)) // fc 声明要调的
+	have := make(map[string]struct{}, len(history)) // tr 实际回了的
+	for _, m := range history {
+		switch m.MessageType {
+		case conversationEntity.MessageTypeFunctionCall:
+			for _, id := range callIDsOf(m) {
+				need[id] = struct{}{}
+			}
+		case conversationEntity.MessageTypeToolResponse:
+			if id := callIDOf(m); id != "" {
+				have[id] = struct{}{}
+			}
+		}
+	}
+
+	out := make([]*conversationEntity.Message, 0, len(history))
+	for _, m := range history {
+		switch m.MessageType {
+		case conversationEntity.MessageTypeFunctionCall:
+			ids := callIDsOf(m)
+			if len(ids) == 0 {
+				continue // 连自己声明了啥都读不出来，不敢用
+			}
+			complete := true
+			for _, id := range ids {
+				if _, hit := have[id]; !hit {
+					complete = false
+					break
+				}
+			}
+			if !complete {
+				continue // 有 call 没回 → 整条丢弃
+			}
+			out = append(out, m)
+		case conversationEntity.MessageTypeToolResponse:
+			if _, hit := need[callIDOf(m)]; !hit {
+				continue // 没有对应的 function_call → 丢弃
+			}
+			out = append(out, m)
+		default:
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func callIDsOf(m *conversationEntity.Message) []string {
+	var ext struct {
+		CallIDs []string `json:"call_ids"`
+	}
+	_ = json.Unmarshal([]byte(m.Ext), &ext)
+	return ext.CallIDs
+}
+
+func callIDOf(m *conversationEntity.Message) string {
+	var ext struct {
+		CallID string `json:"call_id"`
+	}
+	_ = json.Unmarshal([]byte(m.Ext), &ext)
+	return ext.CallID
 }
 
 func (s *ApplicationService) streamFailed(ctx context.Context, send SendFunc, runID int64, cause error) error {
@@ -353,6 +466,10 @@ func (s *ApplicationService) resolveAgentTarget(ctx context.Context, agentID int
 			conversationDO = retryDO
 		}
 	}
+	bindings, bindErr := s.loadBindings(ctx, draftDO.Plugin)
+	if err != nil {
+		logs.CtxErrorf(ctx, "[chat] agent %d load bindings failed: %v", agentID, bindErr)
+	}
 	return &chatTarget{
 		conversationDO:      conversationDO,
 		modelID:             modelID,
@@ -361,6 +478,7 @@ func (s *ApplicationService) resolveAgentTarget(ctx context.Context, agentID int
 		temperature:         ternary.IFElse(draftDO.ModelInfo.Temperature == 0, nil, &draftDO.ModelInfo.Temperature),
 		topP:                ternary.IFElse(draftDO.ModelInfo.TopP == 0, nil, &draftDO.ModelInfo.TopP),
 		maxCompletionTokens: ternary.IFElse(draftDO.ModelInfo.MaxTokens == 0, nil, &draftDO.ModelInfo.MaxTokens),
+		bindings:            bindings,
 	}, nil
 }
 
@@ -376,6 +494,211 @@ func (s *ApplicationService) resolveConversationTarget(ctx context.Context, conv
 	return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "conversation is not bound to any agent"))
 
 }
+
+func (s *ApplicationService) loadBindings(ctx context.Context, agentPluginJson string) ([]*toolcall.Binding, error) {
+	raw := strings.TrimSpace(agentPluginJson)
+	if raw == "" || raw == "null" || raw == "[]" {
+		return nil, nil
+	}
+	var ids []int64
+	if err := json.Unmarshal([]byte(raw), &ids); err != nil {
+		return nil, fmt.Errorf("parse agent plugin field %q: %w", raw, err)
+	}
+	pluginDOs, err := s.PluginSVC.GetPlugins(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	var bindings []*toolcall.Binding
+	for _, pluginDO := range pluginDOs {
+		bindings = append(bindings, toolcall.BuildBindings(pluginDO, s.Executor)...)
+	}
+	return bindings, nil
+}
+
+func (s *ApplicationService) runReActLoop(ctx context.Context, send SendFunc, runID int64, chatModel model.ToolCallingChatModel, messages []*schema.Message, bindings []*toolcall.Binding) (*loopOutcome, error) {
+	outcome := &loopOutcome{}
+	toolNameMaps := toolcall.IndexByName(bindings)
+	for round := 0; round < defaultMaxToolRounds; round++ {
+		respReader, err := chatModel.Stream(ctx, messages)
+		if err != nil {
+			return nil, fmt.Errorf("stream chat model: %w", err)
+		}
+		var chunks []*schema.Message
+		for {
+			chunk, recvErr := respReader.Recv()
+			if errors.Is(recvErr, io.EOF) {
+				break
+			}
+			if recvErr != nil {
+				respReader.Close()
+				return nil, fmt.Errorf("read chunk: %w", recvErr)
+			}
+			chunks = append(chunks, chunk)
+
+			if outcome.FirstTokenAt == 0 && (chunk.ReasoningContent != "" || chunk.Content != "") {
+				outcome.FirstTokenAt = time.Now().UnixMilli()
+			}
+			if chunk.ReasoningContent != "" {
+				outcome.Reasoning.WriteString(chunk.ReasoningContent)
+				if sendErr := send(EventReasoningDelta, map[string]any{
+					"id":      fmt.Sprintf("%d", runID),
+					"content": chunk.ReasoningContent,
+				}); sendErr != nil {
+					respReader.Close()
+					return nil, fmt.Errorf("write reasoning delta: %w", sendErr)
+				}
+			}
+			if chunk.Content != "" {
+				outcome.Content.WriteString(chunk.Content)
+				if sendErr := send(EventMessageDelta, map[string]any{
+					"id":      fmt.Sprintf("%d", runID),
+					"content": chunk.Content,
+				}); sendErr != nil {
+					respReader.Close()
+					return nil, fmt.Errorf("write content delta: %w", sendErr)
+				}
+			}
+			if chunk.ResponseMeta != nil && chunk.ResponseMeta.Usage != nil {
+				u := chunk.ResponseMeta.Usage
+				outcome.Usage = &conversationEntity.Usage{
+					InputTokens:  int64(u.PromptTokens),
+					OutputTokens: int64(u.CompletionTokens),
+				}
+			}
+		}
+		respReader.Close()
+		full, concatErr := schema.ConcatMessages(chunks)
+		if concatErr != nil {
+			return nil, fmt.Errorf("concat stream chunks: %w", concatErr)
+		}
+
+		if len(full.ToolCalls) == 0 || len(bindings) == 0 {
+			return outcome, nil
+		}
+
+		messages = append(messages, full)
+
+		functionCallModelContent, err := json.Marshal(full)
+		if err != nil {
+			return nil, fmt.Errorf("marshal function_call model_content: %w", err)
+		}
+
+		callIDs := slices.Transform(full.ToolCalls, func(toolCall schema.ToolCall) string {
+			return toolCall.ID
+		})
+
+		functionCallView, _ := json.Marshal(full.ToolCalls)
+		functionCallExt, _ := json.Marshal(map[string]any{
+			"call_ids": callIDs,
+			"round":    round,
+		})
+
+		outcome.ToolMessages = append(outcome.ToolMessages, &conversationEntity.Message{
+			RunID:        runID,
+			Role:         conversationEntity.MessageRoleAssistant,
+			MessageType:  conversationEntity.MessageTypeFunctionCall,
+			Content:      string(functionCallView),
+			ModelContent: string(functionCallModelContent),
+			Ext:          string(functionCallExt),
+		})
+
+		for _, toolCall := range full.ToolCalls {
+			callOut := s.invokeTool(ctx, send, toolCall, toolNameMaps, toolcall.Names(bindings))
+			toolMsg := &schema.Message{
+				Role:       schema.Tool,
+				ToolCallID: toolCall.ID,
+				Content:    callOut.Text,
+			}
+			messages = append(messages, toolMsg)
+			toolCallResponseModelContent, mcErr := json.Marshal(toolMsg)
+			if mcErr != nil {
+				return nil, fmt.Errorf("marshal tool_response model_content: %w", mcErr)
+			}
+
+			toolCallResponseExt, _ := json.Marshal(map[string]any{
+				"call_id":       toolCall.ID,
+				"tool_name":     callOut.ToolName,
+				"plugin":        callOut.PluginName,
+				"status":        callOut.Status,
+				"cost_ms":       callOut.CostMS,
+				"plugin_status": ternary.IFElse(callOut.ErrMsg != "", "fail", "success"),
+			})
+
+			outcome.ToolMessages = append(outcome.ToolMessages, &conversationEntity.Message{
+				RunID:        runID,
+				Role:         conversationEntity.MessageRoleAssistant,
+				MessageType:  conversationEntity.MessageTypeToolResponse,
+				Content:      callOut.Text,
+				ModelContent: string(toolCallResponseModelContent),
+				Ext:          string(toolCallResponseExt),
+			})
+		}
+	}
+	outcome.Content.WriteString(toolRoundLimitTip)
+	_ = send(EventMessageDelta, map[string]any{
+		"id":      fmt.Sprintf("%d", runID),
+		"content": toolRoundLimitTip,
+	})
+	return outcome, nil
+}
+
+func (s *ApplicationService) invokeTool(ctx context.Context, send SendFunc, tc schema.ToolCall, toolNameMaps map[string]*toolcall.Binding, availableToolNames string) toolCallOutcome {
+	callName := tc.Function.Name
+	args := tc.Function.Arguments
+
+	outcome := toolCallOutcome{Text: callName, CallName: tc.Function.Name}
+
+	b, ok := toolNameMaps[outcome.CallName]
+
+	callPayload := map[string]any{
+		"tool_call_id": tc.ID,
+		"call_name":    callName,
+		"arguments":    args,
+	}
+	if ok {
+		callPayload["tool_name"] = b.ToolDO.Name
+		callPayload["plugin_name"] = b.PluginName
+	}
+	if sendErr := send(EventToolCall, callPayload); sendErr != nil {
+		logs.CtxWarnf(ctx, "[tool] send tool.call failed: %v", sendErr)
+	}
+
+	if !ok {
+		outcome.Text = fmt.Sprintf("tool %q not exist. current available tool: %s", callName, availableToolNames)
+		_ = send(EventToolResult, map[string]any{
+			"tool_call_id": tc.ID,
+			"call_name":    callName,
+			"result":       outcome.Text,
+		})
+		return outcome
+	}
+	outcome.ToolName = b.ToolDO.Name
+	outcome.PluginName = b.PluginName
+
+	res := b.Invoke(ctx, args)
+	outcome.Text = res.Text
+	outcome.Status = res.Status
+	outcome.CostMS = res.CostMS
+	outcome.ErrMsg = res.ErrMsg
+
+	resultPayload := map[string]any{
+		"tool_call_id": tc.ID,
+		"call_name":    callName,
+		"tool_name":    outcome.ToolName,
+		"plugin_name":  outcome.PluginName,
+		"status":       outcome.Status,
+		"cost_ms":      outcome.CostMS,
+		"result":       outcome.Text,
+	}
+	if outcome.ErrMsg != "" {
+		resultPayload["error"] = outcome.ErrMsg
+	}
+	if sendErr := send(EventToolResult, resultPayload); sendErr != nil {
+		logs.CtxWarnf(ctx, "[tool] send tool.call result failed: %v", sendErr)
+	}
+	return outcome
+}
+
 func checkParams(_ context.Context, req *chat.StreamChatRequest) error {
 	if req.GetConversationID() <= 0 && req.GetAgentID() <= 0 {
 		return errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "either conversation_id or agent_id is required"))

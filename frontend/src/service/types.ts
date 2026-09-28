@@ -411,6 +411,7 @@ export interface ToolParameter {
 }
 
 export interface PluginTool {
+  /** IDENTITY 业务 ID，从 1 开始；JSON 边界是 number（与 space_id 不同） */
   tool_id: number;
   plugin_id: number;
   name: string;
@@ -418,13 +419,15 @@ export interface PluginTool {
   description: string;
   /** 参数摘要（列表展示用），如 city:string, count?:integer */
   params: string;
-  method?: string;
-  sub_url?: string;
-  /** 完整参数结构（详情/试运行用；列表接口可不返回） */
+  /** 后端是必填 string，无值时空串 ''（不是 undefined） */
+  method: string;
+  /** 同上，无值时空串 '' */
+  sub_url: string;
+  /** 完整参数结构（详情/试运行用；列表接口不保证返回） */
   schema?: ToolParameter[];
 }
 
-/** 插件鉴权配置 */
+/** 插件鉴权配置。明文 API Key 后端永不回传，只有脱敏值 */
 export interface PluginAuth {
   type: 'none' | 'api_key';
   /** 脱敏展示用 */
@@ -432,17 +435,25 @@ export interface PluginAuth {
 }
 
 export interface Plugin {
+  /** IDENTITY 业务 ID，从 1 开始；JSON 边界是 number（与 space_id 不同） */
   plugin_id: number;
-  space_id: number;
+  /**
+   * 雪花 ID，后端做了 JSON 字符串化。
+   * 注意这是 string 而非 number：雪花值超过 JS 安全整数，
+   * 当数字接收会在 JSON.parse 时静默丢精度，回传后查不到数据。
+   */
+  space_id: string;
   name: string;
   description: string;
+  /** 当前用 emoji 承载 */
+  icon_uri: string;
   source: PluginSource;
-  /** 服务基址，从 OpenAPI 文档的 servers[0].url 解析得到 */
-  base_url?: string;
+  /** 服务基址，从 OpenAPI 文档的 servers[0].url 解析得到；未解析到时为空串 '' */
+  base_url: string;
+  /** 导入时粘贴的 OpenAPI/cURL 原文，展开后可能很大，列表页不要渲染 */
+  spec: string;
   tools: PluginTool[];
   auth: PluginAuth;
-  /** 官方商店插件标记 */
-  is_official?: boolean;
   created_at: number;
   updated_at: number;
 }

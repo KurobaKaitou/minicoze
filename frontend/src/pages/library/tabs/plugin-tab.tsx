@@ -30,19 +30,19 @@ export function PluginTab() {
   const queryClient = useQueryClient();
   const { message } = App.useApp();
   const space = useSpaceStore((s) => s.currentSpace);
-  const spaceId = space?.space_id ?? 1;
-  const [view, setView] = useState<'mine' | 'store'>('mine');
+  // space_id 是雪花 ID，后端按字符串下发。当 number 接收会在 JSON.parse 时丢精度，
+  // 所以这里全程保持字符串，不要 Number() 转换
+  const spaceId = space ? String(space.space_id) : '';
 
   const navigate = useNavigate();
   const [createVisible, setCreateVisible] = useState(false);
   const [aiVisible, setAiVisible] = useState(false);
+
   const { data: plugins = [], isLoading } = useQuery({
     queryKey: ['plugins', spaceId],
     queryFn: () => pluginApi.list(spaceId),
+    enabled: !!spaceId,
   });
-  const storePlugins = plugins.filter((p) => p.is_official);
-  const minePlugins = plugins.filter((p) => !p.is_official);
-  const list = view === 'mine' ? minePlugins : storePlugins;
 
   const createMutation = useMutation({
     mutationFn: pluginApi.create,
@@ -59,19 +59,7 @@ export function PluginTab() {
     onSuccess: (p) => {
       queryClient.invalidateQueries({ queryKey: ['plugins'] });
       setAiVisible(false);
-      message.success(
-        `AI 已生成插件「${p.name}」，含 ${p.tools.length} 个工具`,
-      );
-    },
-    onError: (e) => message.error(e.message),
-  });
-
-  const addStoreMutation = useMutation({
-    mutationFn: pluginApi.create,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['plugins'] });
-      setView('mine');
-      message.success('已添加到我的插件');
+      message.success(`AI 已生成插件「${p.name}」，含 ${p.tools.length} 个工具`);
     },
     onError: (e) => message.error(e.message),
   });
@@ -89,31 +77,17 @@ export function PluginTab() {
     <>
       <div className="page-header" style={{ marginBottom: 16 }}>
         <span className="page-subtitle" style={{ marginTop: 0 }}>
-          {view === 'mine'
-            ? `我的插件 ${minePlugins.length} 个`
-            : `插件商店 ${storePlugins.length} 个`}
+          共 {plugins.length} 个插件
         </span>
         <div style={{ display: 'flex', gap: 8 }}>
-          <Segmented
-            value={view}
-            onChange={(v) => setView(v as 'mine' | 'store')}
-            options={[
-              { value: 'mine', label: '我的插件' },
-              { value: 'store', label: '插件商店' },
-            ]}
-          />
-          {view === 'mine' && (
-            <>
-              <Button onClick={() => setAiVisible(true)}>AI 帮我生成</Button>
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                onClick={() => setCreateVisible(true)}
-              >
-                创建插件
-              </Button>
-            </>
-          )}
+          <Button onClick={() => setAiVisible(true)}>AI 帮我生成</Button>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setCreateVisible(true)}
+          >
+            创建插件
+          </Button>
         </div>
       </div>
 
@@ -121,27 +95,19 @@ export function PluginTab() {
         <div className="page-loading">
           <Spin size="large" />
         </div>
-      ) : list.length === 0 ? (
-        <EmptyState
-          description={
-            view === 'mine'
-              ? '还没有插件，从商店添加或自行创建'
-              : '商店暂无插件'
-          }
-        >
-          {view === 'mine' && (
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => setCreateVisible(true)}
-            >
-              创建插件
-            </Button>
-          )}
+      ) : plugins.length === 0 ? (
+        <EmptyState description="还没有插件，点右上角创建">
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setCreateVisible(true)}
+          >
+            创建插件
+          </Button>
         </EmptyState>
       ) : (
         <div className="bot-grid">
-          {list.map((p) => (
+          {plugins.map((p) => (
             <div
               key={p.plugin_id}
               className="bot-card"
@@ -173,33 +139,14 @@ export function PluginTab() {
               >
                 <span>{p.tools.length} 个工具</span>
                 <div className="bot-card-actions">
-                  {view === 'store' ? (
-                    <Button
-                      size="small"
-                      type="primary"
-                      onClick={() =>
-                        addStoreMutation.mutate({
-                          space_id: spaceId,
-                          name: `${p.name}（副本）`,
-                          description: p.description,
-                          source: 'openapi',
-                          spec: `"${p.name}"`,
-                        })
-                      }
-                      loading={addStoreMutation.isPending}
-                    >
-                      添加
-                    </Button>
-                  ) : (
-                    <Popconfirm
-                      title="删除插件"
-                      okText="删除"
-                      okButtonProps={{ danger: true }}
-                      onConfirm={() => deleteMutation.mutate(p.plugin_id)}
-                    >
-                      <Button type="text" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
-                  )}
+                  <Popconfirm
+                    title="删除插件"
+                    okText="删除"
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => deleteMutation.mutate(p.plugin_id)}
+                  >
+                    <Button type="text" danger icon={<DeleteOutlined />} />
+                  </Popconfirm>
                 </div>
               </div>
             </div>
@@ -260,15 +207,15 @@ function CreatePluginModal({
   onSubmit,
 }: {
   open: boolean;
-  spaceId: number;
+  spaceId: string;
   creating: boolean;
   onClose: () => void;
   onSubmit: (values: {
-    space_id: number;
+    space_id: string;
     name: string;
-    description: string;
+    description?: string;
     source: PluginSource;
-    spec: string;
+    spec?: string;
   }) => void;
 }) {
   const [source, setSource] = useState<PluginSource>('openapi');
@@ -294,9 +241,11 @@ function CreatePluginModal({
           onSubmit({
             space_id: spaceId,
             name: values.name,
-            description: values.description ?? '',
+            description: values.description || undefined,
             source,
-            spec: values.spec ?? '',
+            // manual 模式没有 spec 输入框：不传该字段，而不是传空串
+            // （后端只在 spec 非空时才走解析，传空串会让「空壳插件」的语义变模糊）
+            spec: source === 'manual' ? undefined : values.spec,
           })
         }
       >

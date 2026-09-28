@@ -20,7 +20,7 @@ type SingleAgentVersion struct {
 	ModelInfo      *entity.ModelInfo      `gorm:"column:model_info;not null;default:{};comment:Model Configuration Snapshot;serializer:json" json:"model_info"`              // Model Configuration Snapshot
 	Prompt         string                 `gorm:"column:prompt;comment:Agent Prompt Snapshot" json:"prompt"`                                                                 // Agent Prompt Snapshot
 	OnboardingInfo *entity.OnboardingInfo `gorm:"column:onboarding_info;not null;default:{};comment:Onboarding Information Snapshot;serializer:json" json:"onboarding_info"` // Onboarding Information Snapshot
-	Plugin         string                 `gorm:"column:plugin.go;not null;default:[];comment:Plugin Configuration Snapshot" json:"plugin.go"`                                     // Plugin Configuration Snapshot
+	Plugin         string                 `gorm:"column:plugin;not null;default:[];comment:Plugin Configuration Snapshot" json:"plugin"`                                     // Plugin Configuration Snapshot
 	Knowledge      string                 `gorm:"column:knowledge;not null;default:{};comment:Knowledge Base Configuration Snapshot" json:"knowledge"`                       // Knowledge Base Configuration Snapshot
 	Workflow       string                 `gorm:"column:workflow;not null;default:[];comment:Workflow Configuration Snapshot" json:"workflow"`                               // Workflow Configuration Snapshot
 	DatabaseConfig string                 `gorm:"column:database_config;not null;default:[];comment:Database Configuration Snapshot" json:"database_config"`                 // Database Configuration Snapshot

@@ -13,14 +13,15 @@ import (
 	"gorm.io/gorm"
 )
 
-func InitService(ctx context.Context, db *gorm.DB, userSVC service.UserService, modelSVC modelmgr.ModelService, generator idgen.IDGenerator, encryptor secret.Encryptor, parser oparser.Parser, executor oparser.Executor) *ApplicationService {
-	ApplicationSVC.DomainSVC = plugin.NewPluginDomain(ctx, &plugin.Components{
+func InitService(ctx context.Context, db *gorm.DB, userSVC service.UserService, modelSVC modelmgr.ModelService, generator idgen.IDGenerator, encryptor secret.Encryptor, parser oparser.Parser, executor oparser.Executor) (*ApplicationService, plugin.PluginService) {
+	domainSVC := plugin.NewPluginDomain(ctx, &plugin.Components{
 		IDGen:      generator,
 		PluginRepo: repository.NewPluginRepo(db, encryptor),
 		Parser:     parser,
 		Executor:   executor,
 	})
+	ApplicationSVC.DomainSVC = domainSVC
 	ApplicationSVC.UserSVC = userSVC
 	ApplicationSVC.ModelSVC = modelSVC
-	return ApplicationSVC
+	return ApplicationSVC, domainSVC
 }

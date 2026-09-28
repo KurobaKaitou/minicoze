@@ -51,7 +51,8 @@ type DebugToolResult struct {
 }
 type PluginService interface {
 	CreatePlugin(ctx context.Context, params CreatePluginParams, userID int64) (*entity.Plugin, error)
-	GetPlugin(ctx context.Context, pluginID, userID int64) (*entity.Plugin, error)
+	GetPlugin(ctx context.Context, pluginID int64) (*entity.Plugin, error)
+	GetPlugins(ctx context.Context, pluginIDs []int64) ([]*entity.Plugin, error)
 	ListPlugins(ctx context.Context, spaceID int64) ([]*entity.Plugin, error)
 	UpdatePluginMeta(ctx context.Context, params UpdatePluginMetaParams, userID int64) (*entity.Plugin, error)
 	UpdatePluginAuth(ctx context.Context, params UpdatePluginAuthParams, userID int64) (*entity.Plugin, error)

@@ -44,7 +44,8 @@ export function PluginDetailPage() {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
   const space = useSpaceStore((s) => s.currentSpace);
-  const spaceId = space?.space_id ?? 1;
+  // space_id 是雪花 ID，后端按字符串下发；当 number 接收会在 JSON.parse 时丢精度
+  const spaceId = space ? String(space.space_id) : '';
 
   const [activeTool, setActiveTool] = useState<PluginTool | null>(null);
 
@@ -424,7 +425,7 @@ function castValue(raw: string, param?: ToolParameter): unknown {
 }
 
 /** 鉴权：就地编辑，保存后立即生效 */
-function AuthEditor({ plugin, spaceId }: { plugin: Plugin; spaceId: number }) {
+function AuthEditor({ plugin, spaceId }: { plugin: Plugin; spaceId: string }) {
   const queryClient = useQueryClient();
   const { message } = App.useApp();
   const [editing, setEditing] = useState(false);

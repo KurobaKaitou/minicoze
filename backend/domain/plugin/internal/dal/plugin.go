@@ -40,6 +40,12 @@ func (dao *PluginDAO) Create(ctx context.Context, pluginDO *entity.Plugin) error
 			return fmt.Errorf("create plugin: %w", err)
 		}
 		pluginDO.ID = pluginPO.ID
+		// 回填父插件 ID:解析器产出的工具只填了 name/description/method/sub_url/schema,
+		// PluginID 必须在这里补上 —— 漏了会让工具以 plugin_id=0 落库成为孤儿行,
+		// 列表与详情按 plugin_id 关联时都查不到它(前端「N 个工具」会恒为 0)
+		for _, toolDO := range pluginDO.Tool {
+			toolDO.PluginID = pluginDO.ID
+		}
 		toolPOs := slices.Transform(pluginDO.Tool, toolDo2Po)
 		if len(toolPOs) > 0 {
 			if err = tx.PluginTool.WithContext(ctx).Create(toolPOs...); err != nil {
@@ -71,9 +77,29 @@ func (dao *PluginDAO) GetByID(ctx context.Context, pluginID int64) (*entity.Plug
 	return dao.pluginPo2Do(pluginPO, toolPOs)
 }
 
+func (dao *PluginDAO) GetByIDs(ctx context.Context, pluginIDs []int64) ([]*entity.Plugin, error) {
+	pluginPOs, err := dao.query.PluginDraft.WithContext(ctx).Where(dao.query.PluginDraft.ID.In(pluginIDs...)).Find()
+	if err != nil {
+		return nil, err
+	}
+	toolPOs, err := dao.query.PluginTool.WithContext(ctx).
+		Where(dao.query.PluginTool.PluginID.In(pluginIDs...)).
+		Order(dao.query.PluginTool.ID.Asc()).Find()
+	if err != nil {
+		return nil, fmt.Errorf("get plugin tools: %w", err)
+	}
+	pluginToolMaps := slices.GroupBy(toolPOs, func(toolPO *model.PluginTool) (int64, *model.PluginTool) {
+		return toolPO.PluginID, toolPO
+	})
+	return slices.TransformWithErrorCheck(pluginPOs, func(pluginPO *model.PluginDraft) (*entity.Plugin, error) {
+		return dao.pluginPo2Do(pluginPO, pluginToolMaps[pluginPO.ID])
+	})
+}
+
 func (dao *PluginDAO) ListBySpace(ctx context.Context, spaceID int64) ([]*entity.Plugin, error) {
 	pluginPOs, err := dao.query.PluginDraft.WithContext(ctx).
-		Where(dao.query.PluginDraft.SpaceID.Eq(spaceID)).Find()
+		Where(dao.query.PluginDraft.SpaceID.Eq(spaceID)).
+		Order(dao.query.PluginDraft.UpdatedAt.Desc()).Find()
 	if err != nil {
 		return nil, fmt.Errorf("get plugins: %w", err)
 	}
@@ -184,6 +210,8 @@ func (dao *PluginDAO) UpdateSpec(ctx context.Context, pluginID int64, baseURL, s
 				keptIDs = append(keptIDs, toolPO.ID)
 				continue
 			}
+			// 同 Create:新建的工具必须带上父插件 ID,否则会以 plugin_id=0 成为孤儿行
+			toolDO.PluginID = pluginID
 			toolPO := toolDo2Po(toolDO)
 			if err := tx.PluginTool.WithContext(ctx).Create(toolPO); err != nil {
 				return fmt.Errorf("create plugin tool %s: %w", toolDO.Name, err)
@@ -246,7 +274,7 @@ func (dao *PluginDAO) decryptAuth(authPO *entity.PluginAuth) (entity.PluginAuth,
 	plain, err := dao.encryptor.Decrypt(authDO.APIKey)
 	if err != nil {
 		authDO.APIKey = ""
-		return authDO, nil
+		return authDO, fmt.Errorf("decrypt plugin api key: %w", err)
 	}
 	authDO.APIKey = plain
 	return authDO, nil

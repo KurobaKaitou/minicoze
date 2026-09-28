@@ -21,6 +21,7 @@ import (
 var ApplicationSVC = &ApplicationService{}
 
 const aiGenerateTimeout = 60 * time.Second
+
 const aiSpecSystemPrompt = `你是一个 OpenAPI 3.0 文档生成器。
 用户会用自然语言描述一个 HTTP 服务,你要输出一份**可直接解析的 OpenAPI 3.0 JSON 文档**。
 
@@ -64,13 +65,36 @@ func (s *ApplicationService) CreatePlugin(ctx context.Context, req *plugin.Creat
 
 func (s *ApplicationService) GetPlugin(ctx context.Context, req *plugin.GetPluginRequest) (resp *plugin.GetPluginResponse, err error) {
 	uid := ctxutil.MustGetUIDFromCtx(ctx)
-	pluginDO, err := s.DomainSVC.GetPlugin(ctx, req.GetPluginID(), uid)
+	pluginDO, err := s.DomainSVC.GetPlugin(ctx, req.GetPluginID())
 	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, pluginDO.SpaceID, uid); err != nil {
 		return nil, err
 	}
 	return &plugin.GetPluginResponse{
 		Code: 0,
 		Data: pluginDo2To(pluginDO),
+	}, nil
+}
+
+func (s *ApplicationService) ListPlugins(ctx context.Context, req *plugin.ListPluginsRequest) (resp *plugin.ListPluginsResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	if err := s.UserSVC.CheckSpaceMembership(ctx, req.GetSpaceID(), uid); err != nil {
+		return nil, err
+	}
+	pluginDOs, err := s.DomainSVC.ListPlugins(ctx, req.GetSpaceID())
+	if err != nil {
+		return nil, err
+	}
+
+	infos := slices.Transform(pluginDOs, pluginDo2SummaryInfo)
+	if infos == nil {
+		infos = make([]*plugin.PluginSummaryInfo, 0)
+	}
+	return &plugin.ListPluginsResponse{
+		Code: 0,
+		Data: infos,
 	}, nil
 }
 
@@ -233,16 +257,45 @@ func aiPluginName(description string) string {
 }
 
 func pluginDo2To(pluginDO *entity.Plugin) *plugin.PluginInfo {
+	// tools 是 IDL 里的 required list,但 thriftgo 不强制:切片为 nil 时会序列化成
+	// "tools": null,前端 p.tools.length / .map 会把整页打崩(不是只崩一张卡片)。
+	// nil 的来源在 DAL:ListBySpace 用 map[pluginID][]toolPO 分组,没有工具的插件
+	// 取到的是 map 的零值 nil,再经 slices.Transform(nil, ...) 仍是 nil。
+	// 契约要求这里是数组,所以在出口这一层收敛成 []。
+	tools := slices.Transform(pluginDO.Tool, toolDo2To)
+	if tools == nil {
+		tools = make([]*plugin.PluginToolInfo, 0)
+	}
 	return &plugin.PluginInfo{
 		PluginID:    pluginDO.ID,
 		SpaceID:     pluginDO.SpaceID,
 		Name:        pluginDO.Name,
 		Description: pluginDO.Description,
-		IconURL:     pluginDO.IconURI,
+		IconURI:     pluginDO.IconURI,
 		Source:      pluginDO.Source,
 		BaseURL:     pluginDO.BaseURL,
 		Spec:        pluginDO.Spec,
-		Tools:       slices.Transform(pluginDO.Tool, toolDo2To),
+		Tools:       tools,
+		Auth:        authDo2To(pluginDO.Auth),
+		CreatedAt:   pluginDO.CreatedAt,
+		UpdatedAt:   pluginDO.UpdatedAt,
+	}
+}
+
+func pluginDo2SummaryInfo(pluginDO *entity.Plugin) *plugin.PluginSummaryInfo {
+	tools := slices.Transform(pluginDO.Tool, toolDo2Summary)
+	if tools == nil {
+		tools = make([]*plugin.PluginToolSummary, 0)
+	}
+	return &plugin.PluginSummaryInfo{
+		PluginID:    pluginDO.ID,
+		SpaceID:     pluginDO.SpaceID,
+		Name:        pluginDO.Name,
+		Description: pluginDO.Description,
+		IconURI:     pluginDO.IconURI,
+		Source:      pluginDO.Source,
+		BaseURL:     pluginDO.BaseURL,
+		Tools:       tools,
 		Auth:        authDo2To(pluginDO.Auth),
 		CreatedAt:   pluginDO.CreatedAt,
 		UpdatedAt:   pluginDO.UpdatedAt,
@@ -280,7 +333,7 @@ func authDo2To(authDO entity.PluginAuth) *plugin.PluginAuthInfo {
 
 func toolDo2To(toolDO *entity.Tool) *plugin.PluginToolInfo {
 	params := toolDO.Schema.Parameters
-	schema := make([]*plugin.ToolParam, 0, len(params))
+	toolParams := make([]*plugin.ToolParam, 0, len(params))
 	for _, param := range params {
 		toolParam := &plugin.ToolParam{
 			Name:     param.Name,
@@ -291,7 +344,7 @@ func toolDo2To(toolDO *entity.Tool) *plugin.PluginToolInfo {
 		if param.Description != "" {
 			toolParam.Description = &param.Description
 		}
-		schema = append(schema, toolParam)
+		toolParams = append(toolParams, toolParam)
 	}
 	return &plugin.PluginToolInfo{
 		ToolID:      toolDO.ID,
@@ -301,6 +354,18 @@ func toolDo2To(toolDO *entity.Tool) *plugin.PluginToolInfo {
 		Params:      toolDO.Params,
 		Method:      toolDO.Method,
 		SubURL:      toolDO.SubURL,
-		Schema:      schema,
+		Schema:      toolParams,
+	}
+}
+
+func toolDo2Summary(toolDO *entity.Tool) *plugin.PluginToolSummary {
+	return &plugin.PluginToolSummary{
+		ToolID:      toolDO.ID,
+		PluginID:    toolDO.PluginID,
+		Name:        toolDO.Name,
+		Description: toolDO.Description,
+		Params:      toolDO.Params,
+		Method:      toolDO.Method,
+		SubURL:      toolDO.SubURL,
 	}
 }

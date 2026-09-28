@@ -40,42 +40,46 @@ function makeTools(
 db.plugins.push(
   {
     plugin_id: 1,
-    space_id: 1,
+    space_id: '1',
     name: '必应搜索',
     description: '联网搜索实时信息，返回摘要与链接',
     source: 'openapi',
     base_url: 'https://api.bing.example.com',
+    icon_uri: '🔍',
+    spec: '',
     tools: makeTools(1, [
       ['web_search', '搜索网页', 'query:string, count?:integer'],
     ]),
     auth: { type: 'none' },
-    is_official: true,
     created_at: now - 6 * DAY,
     updated_at: now - 2 * DAY,
   },
   {
     plugin_id: 2,
-    space_id: 1,
+    space_id: '1',
     name: '墨迹天气',
     description: '查询城市实时与预报天气',
     source: 'openapi',
     base_url: 'https://api.moji.example.com',
+    icon_uri: '🌤',
+    spec: '',
     tools: makeTools(2, [
       ['get_weather', '查询实时天气', 'city:string'],
       ['get_forecast', '查询未来三天预报', 'city:string'],
     ]),
     auth: { type: 'api_key', key_masked: 'ak-****demo' },
-    is_official: true,
     created_at: now - 6 * DAY,
     updated_at: now - 3 * DAY,
   },
   {
     plugin_id: 3,
-    space_id: 1,
+    space_id: '1',
     name: '图片生成',
     description: '根据描述生成图片',
     source: 'manual',
     base_url: 'https://api.image.example.com',
+    icon_uri: '🎨',
+    spec: '',
     tools: makeTools(3, [
       ['text2image', '文生图', 'prompt:string, size?:string'],
     ]),
@@ -85,10 +89,12 @@ db.plugins.push(
   },
   {
     plugin_id: 4,
-    space_id: 1,
+    space_id: '1',
     name: '链接读取',
     description: '读取网页链接内容并转为文本',
     source: 'curl',
+    icon_uri: '🔗',
+    spec: '',
     tools: makeTools(4, [['read_url', '读取网页', 'url:string']]),
     auth: { type: 'none' },
     base_url: 'https://r.jina.ai',
@@ -138,9 +144,7 @@ function parseSpec(spec: string): [string, string, string][] {
 
 export const pluginHandlers = [
   http.get('/api/plugin/list', ({ request }) => {
-    const spaceId = Number(
-      new URL(request.url).searchParams.get('space_id') ?? 1,
-    );
+    const spaceId = new URL(request.url).searchParams.get('space_id') ?? '1';
     return ok(
       db.plugins
         .filter((p) => p.space_id === spaceId)
@@ -157,7 +161,7 @@ export const pluginHandlers = [
 
   http.post('/api/plugin/create', async ({ request }) => {
     const body = (await request.json()) as {
-      space_id?: number;
+      space_id?: string;
       name?: string;
       description?: string;
       source?: 'openapi' | 'curl' | 'manual';
@@ -168,10 +172,13 @@ export const pluginHandlers = [
 
     const plugin: Plugin = {
       plugin_id: Math.max(0, ...db.plugins.map((p) => p.plugin_id)) + 1,
-      space_id: body.space_id ?? 1,
+      space_id: body.space_id ?? '1',
       name,
       description: body.description ?? '',
+      icon_uri: '',
       source: body.source ?? 'manual',
+      base_url: '',
+      spec: body.spec ?? '',
       tools: makeTools(db.plugins.length + 1, parseSpec(body.spec ?? '')),
       auth: { type: 'none' },
       created_at: Date.now(),
@@ -211,7 +218,7 @@ export const pluginHandlers = [
 
   http.post('/api/plugin/ai-generate', async ({ request }) => {
     const body = (await request.json()) as {
-      space_id?: number;
+      space_id?: string;
       description?: string;
     };
     const desc = (body.description ?? '').trim();
@@ -219,10 +226,13 @@ export const pluginHandlers = [
     // mock:按描述生成两个通用工具
     const plugin: Plugin = {
       plugin_id: Math.max(0, ...db.plugins.map((p) => p.plugin_id)) + 1,
-      space_id: body.space_id ?? 1,
+      space_id: body.space_id ?? '1',
       name: `AI 生成 · ${desc.slice(0, 8)}`,
       description: desc,
+      icon_uri: '✨',
       source: 'manual',
+      base_url: '',
+      spec: '',
       tools: makeTools(db.plugins.length + 1, [
         ['query', `${desc.slice(0, 12)}查询`, 'params:object'],
         ['execute', `${desc.slice(0, 12)}执行`, 'params:object'],

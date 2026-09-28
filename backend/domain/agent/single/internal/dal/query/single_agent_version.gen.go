@@ -38,7 +38,7 @@ func newSingleAgentVersion(db *gorm.DB, opts ...gen.DOOption) singleAgentVersion
 	_singleAgentVersion.ModelInfo = field.NewField(tableName, "model_info")
 	_singleAgentVersion.Prompt = field.NewString(tableName, "prompt")
 	_singleAgentVersion.OnboardingInfo = field.NewField(tableName, "onboarding_info")
-	_singleAgentVersion.Plugin = field.NewString(tableName, "plugin.go")
+	_singleAgentVersion.Plugin = field.NewString(tableName, "plugin")
 	_singleAgentVersion.Knowledge = field.NewString(tableName, "knowledge")
 	_singleAgentVersion.Workflow = field.NewString(tableName, "workflow")
 	_singleAgentVersion.DatabaseConfig = field.NewString(tableName, "database_config")
@@ -100,7 +100,7 @@ func (s *singleAgentVersion) updateTableName(table string) *singleAgentVersion {
 	s.ModelInfo = field.NewField(table, "model_info")
 	s.Prompt = field.NewString(table, "prompt")
 	s.OnboardingInfo = field.NewField(table, "onboarding_info")
-	s.Plugin = field.NewString(table, "plugin.go")
+	s.Plugin = field.NewString(table, "plugin")
 	s.Knowledge = field.NewString(table, "knowledge")
 	s.Workflow = field.NewString(table, "workflow")
 	s.DatabaseConfig = field.NewString(table, "database_config")
@@ -135,7 +135,7 @@ func (s *singleAgentVersion) fillFieldMap() {
 	s.fieldMap["model_info"] = s.ModelInfo
 	s.fieldMap["prompt"] = s.Prompt
 	s.fieldMap["onboarding_info"] = s.OnboardingInfo
-	s.fieldMap["plugin.go"] = s.Plugin
+	s.fieldMap["plugin"] = s.Plugin
 	s.fieldMap["knowledge"] = s.Knowledge
 	s.fieldMap["workflow"] = s.Workflow
 	s.fieldMap["database_config"] = s.DatabaseConfig

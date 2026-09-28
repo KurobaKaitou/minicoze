@@ -25,7 +25,7 @@ const (
 	OLLAMA = "OLLAMA"
 )
 
-func BuildChatModel(ctx context.Context, params BuildParams) (model.BaseChatModel, error) {
+func BuildChatModel(ctx context.Context, params BuildParams) (model.ToolCallingChatModel, error) {
 	protocol := strings.ToUpper(strings.TrimSpace(params.Protocol))
 	switch protocol {
 	case OPENAI, OLLAMA:

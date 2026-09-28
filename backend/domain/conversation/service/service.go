@@ -20,6 +20,9 @@ type CreateMessageParams struct {
 	Content        string
 	UserID         int64
 	Reasoning      string
+	MessageType    entity.MessageType
+	ModelContent   string
+	Ext            string
 }
 type ConversationService interface {
 	// conversation

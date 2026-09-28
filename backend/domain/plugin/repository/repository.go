@@ -20,6 +20,9 @@ type PluginRepository interface {
 	// GetByID 连工具一起取；不存在返回 (nil, nil)
 	GetByID(ctx context.Context, pluginID int64) (*entity.Plugin, error)
 
+	// GetByIDs 连工具一起取；不存在返回 (nil, nil)
+	GetByIDs(ctx context.Context, pluginIDs []int64) ([]*entity.Plugin, error)
+
 	// ListBySpace 连工具一起取（前端卡片要显示"N 个工具"），updated_at 倒序
 	ListBySpace(ctx context.Context, spaceID int64) ([]*entity.Plugin, error)
 

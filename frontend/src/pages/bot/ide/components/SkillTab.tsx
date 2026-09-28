@@ -6,6 +6,7 @@ import { workflowApi } from '@/service/workflow';
 import { knowledgeApi } from '@/service/knowledge';
 import { pluginApi } from '@/service/plugin';
 import { databaseApi } from '@/service/database';
+import { useSpaceStore } from '@/stores/space';
 import type { BotConfig, SkillResource } from '@/service/types';
 import { SkillPickerModal } from './SkillPickerModal';
 
@@ -50,10 +51,19 @@ const SECTIONS: {
 ];
 
 export function SkillTab({ config, onChange }: Props) {
+  const space = useSpaceStore((s) => s.currentSpace);
+  // space_id 是雪花 ID，后端按字符串下发（当 number 接收会在 JSON.parse 时丢精度）
+  const spaceId = space ? String(space.space_id) : '';
+
   // 四类技能资源来自真实域数据（资源库）
   const results = useQueries({
     queries: [
-      { queryKey: ['plugins'], queryFn: () => pluginApi.list(1) },
+      // queryKey 与资源库的插件 tab 一致，两处共享同一份缓存
+      {
+        queryKey: ['plugins', spaceId],
+        queryFn: () => pluginApi.list(spaceId),
+        enabled: !!spaceId,
+      },
       { queryKey: ['workflows'], queryFn: () => workflowApi.list(1) },
       { queryKey: ['knowledges'], queryFn: () => knowledgeApi.list(1) },
       { queryKey: ['databases'], queryFn: () => databaseApi.list(1) },

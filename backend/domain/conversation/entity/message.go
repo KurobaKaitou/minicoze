@@ -6,6 +6,7 @@ const (
 	MessageRoleUser      MessageRole = "user"
 	MessageRoleAssistant MessageRole = "assistant"
 	MessageRoleSystem    MessageRole = "system"
+	MessageRoleTool      MessageRole = "tool"
 )
 
 type MessageStatus int16
@@ -15,6 +16,20 @@ const (
 	MessageStatusFailed    MessageStatus = 5
 	MessageStatusStreaming MessageStatus = 6
 	MessageStatusPending   MessageStatus = 7
+)
+
+type MessageType string
+
+const (
+	MessageTypeQuestion      MessageType = "question"
+	MessageTypeFunctionCall  MessageType = "function_call"
+	MessageTypeToolResponse  MessageType = "tool_response"
+	MessageTypeAnswer        MessageType = "answer"
+	MessageTypeKnowledge     MessageType = "knowledge"
+	MessageTypeVerbose       MessageType = "verbose"
+	MessageTypeInterrupt     MessageType = "interrupt"
+	MessageTypeToolAsAnswer  MessageType = "tool_as_answer"
+	MessageTypeToolMidAnswer MessageType = "tool_mid_answer"
 )
 
 func (r MessageRole) string() string {
@@ -30,7 +45,7 @@ type Message struct {
 	Role             MessageRole
 	ContentType      string
 	Content          string
-	MessageType      string
+	MessageType      MessageType
 	DisplayContent   string
 	Ext              string
 	SectionID        int64

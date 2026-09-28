@@ -46,10 +46,10 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 	agentSVC, agentDomain := agent.InitService(ctx, infra.DB, infra.IDGenSVC, userDomain)
 	// conversation
 	conversationSVC, conversationDomain := conversation.InitService(ctx, infra.DB, infra.IDGenSVC, modelDomain, agentDomain)
-	// chat
-	chatSVC := chat.InitService(ctx, conversationDomain, modelDomain, agentDomain)
 	// plugin
-	pluginSVC := plugin.InitService(ctx, infra.DB, userDomain, modelDomain, infra.IDGenSVC, infra.Enc, infra.Parser, infra.Executor)
+	pluginSVC, pluginDomain := plugin.InitService(ctx, infra.DB, userDomain, modelDomain, infra.IDGenSVC, infra.Enc, infra.Parser, infra.Executor)
+	// chat
+	chatSVC := chat.InitService(ctx, conversationDomain, modelDomain, agentDomain, pluginDomain, infra.Executor)
 	return &basicServices{
 		infra:           infra,
 		userSVC:         userSVC,

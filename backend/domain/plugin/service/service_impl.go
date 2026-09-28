@@ -102,13 +102,27 @@ func (s *serviceImpl) CreatePlugin(ctx context.Context, params CreatePluginParam
 	return s.PluginRepo.GetByID(ctx, pluginDO.ID)
 }
 
-func (s *serviceImpl) GetPlugin(ctx context.Context, pluginID, userID int64) (*entity.Plugin, error) {
+func (s *serviceImpl) GetPlugin(ctx context.Context, pluginID int64) (*entity.Plugin, error) {
 	if pluginID <= 0 {
 		return nil, errorx.New(errno.ErrPluginInvalidParamCode, errorx.KV("msg", "plugin id is required"))
 	}
-	return s.getOwnedPlugin(ctx, pluginID, userID)
+	pluginDO, err := s.PluginRepo.GetByID(ctx, pluginID)
+	if err != nil {
+		return nil, err
+	}
+	return pluginDO, nil
 }
 
+func (s *serviceImpl) GetPlugins(ctx context.Context, pluginIDs []int64) ([]*entity.Plugin, error) {
+	if pluginIDs == nil || len(pluginIDs) == 0 {
+		return nil, errorx.New(errno.ErrPluginInvalidParamCode, errorx.KV("msg", "plugin ids is required"))
+	}
+	pluginDOs, err := s.PluginRepo.GetByIDs(ctx, pluginIDs)
+	if err != nil {
+		return nil, err
+	}
+	return pluginDOs, nil
+}
 func (s *serviceImpl) ListPlugins(ctx context.Context, spaceID int64) ([]*entity.Plugin, error) {
 	if spaceID <= 0 {
 		return nil, errorx.New(errno.ErrPluginInvalidParamCode, errorx.KV("msg", "spaceID is required"))

@@ -9,4 +9,6 @@ const (
 	EventChatCompleted      = "conversation.chat.completed"
 	EventChatFailed         = "conversation.chat.failed"
 	EventStreamDone         = "conversation.stream.done"
+	EventToolCall           = "conversation.tool.call"
+	EventToolResult         = "conversation.tool.result"
 )
