@@ -136,10 +136,12 @@ func (s *ApplicationService) GetDebugSession(ctx context.Context, req *conversat
 	}
 	messages := slices.Transform(messageDOs, func(messageDO *entity.Message) *conversation.DebugMessage {
 		message := &conversation.DebugMessage{
-			MessageID: messageDO.ID,
-			Role:      string(messageDO.Role),
-			Content:   messageDO.Content,
-			CreatedAt: messageDO.CreatedAt,
+			MessageID:   messageDO.ID,
+			Role:        string(messageDO.Role),
+			Content:     messageDO.Content,
+			MessageType: string(messageDO.MessageType),
+			CreatedAt:   messageDO.CreatedAt,
+			Ext:         messageDO.Ext,
 		}
 		if messageDO.ReasoningContent != "" {
 			message.ReasoningContent = &messageDO.ReasoningContent
@@ -210,10 +212,12 @@ func runDo2Trajectory(runDO *entity.Run, model trajectoryModel, snapshot *runSna
 	}
 	for _, messageDO := range messageDOs {
 		msg := &conversation.TrajectoryMessage{
-			MessageID: messageDO.ID,
-			Role:      string(messageDO.Role),
-			Content:   messageDO.Content,
-			CreatedAt: messageDO.CreatedAt,
+			MessageID:   messageDO.ID,
+			Role:        string(messageDO.Role),
+			MessageType: string(messageDO.MessageType),
+			Content:     messageDO.Content,
+			Ext:         &messageDO.Ext,
+			CreatedAt:   messageDO.CreatedAt,
 		}
 		if messageDO.ReasoningContent != "" {
 			reasoning := messageDO.ReasoningContent

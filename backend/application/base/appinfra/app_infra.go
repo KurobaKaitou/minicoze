@@ -9,6 +9,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/infra/cache/impl/redis"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen/impl/idgen"
 	"github.com/KurobaKaitou/minicoze/backend/infra/oparser"
+	"github.com/KurobaKaitou/minicoze/backend/infra/oparser/impl/curl"
 	"github.com/KurobaKaitou/minicoze/backend/infra/oparser/impl/openapi"
 	"github.com/KurobaKaitou/minicoze/backend/infra/orm/impl/postgres"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/secret"
@@ -47,7 +48,7 @@ func Init(ctx context.Context) (*AppDependencies, error) {
 	if err != nil {
 		return nil, fmt.Errorf("init encryptor failed, err=%w", err)
 	}
-	deps.Parser = oparser.New(openapi.New(), nil)
+	deps.Parser = oparser.New(openapi.New(), curl.New())
 	deps.Executor = oparser.NewExecutor()
 	return deps, nil
 }

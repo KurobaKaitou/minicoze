@@ -254,10 +254,59 @@ export interface ModelSyncResult {
 
 export type ChatRole = 'user' | 'assistant';
 
+/** 工具消息 Ext 字段的形状（后端 jsonb 原样透传） */
+export interface ToolCallExt {
+  call_id?: string;
+  /** 工具真名（模型可能编一个不存在的名字，此时缺省） */
+  tool_name?: string;
+  /** 所属插件名 */
+  plugin?: string;
+  /** HTTP 状态码；网络层失败为 0 */
+  status?: number;
+  cost_ms?: number;
+  /** success / fail —— 后端按「有没有报错」判定，比 HTTP status 更语义化 */
+  plugin_status?: string;
+}
+
+/**
+ * 「工具调用」卡片的数据。
+ *
+ * 一次调用在后端是两条消息（function_call + tool_response），
+ * 流式过程中是两个 SSE 事件（conversation.tool.call / tool.result）。
+ * 前端合成成这一个对象：卡片一出现是「运行中」，result 到了就地变成成功/失败，
+ * 不追加第二张卡 —— 用户眼里这是「一次调用」，不是两条记录。
+ */
+export interface ChatToolCall {
+  /** 模型给的调用 id：call 与 result 靠它配对，也做列表 key */
+  callId: string;
+  /** 模型请求的函数名（toolcall 的索引键，可能不等于工具真名） */
+  callName: string;
+  /** 工具真名；后端反查得到时才有 */
+  toolName?: string;
+  /** 所属插件名 */
+  pluginName?: string;
+  /** 模型给的参数原文（保留原字符串不解析：可能是坏 JSON，界面上要能看见坏的样子） */
+  arguments: string;
+  /** running = 已发起未返回 */
+  status: 'running' | 'success' | 'fail';
+  /** HTTP 状态码（result 到达后才有） */
+  httpStatus?: number;
+  /** 后端计时的耗时（ms） */
+  costMs?: number;
+  /** 工具返回原文（可能不是 JSON） */
+  result?: string;
+  /** 失败原因（网络层失败 / 工具不存在） */
+  error?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: ChatRole;
-  /** answer=正文；verbose=调用过程（插件/工作流执行卡片，P1 接入） */
+  /**
+   * answer  = 模型说的话（正文）
+   * verbose = 调用过程卡片（工具调用 / 工作流节点）：不是模型说的话，
+   *           所以渲染成独立卡片，不套气泡
+   */
   type: 'answer' | 'verbose';
   content: string;
   status: 'streaming' | 'completed' | 'failed';
@@ -265,14 +314,23 @@ export interface ChatMessage {
   error?: string;
   /** 思考过程文本（assistant 可选，reasoning 流式累加） */
   reasoning?: string;
+  /** type='verbose' 时的工具调用载荷 */
+  tool?: ChatToolCall;
 }
 
 /** 调试会话中的单条消息（/api/conversation/debug_session 返回，按时间正序） */
 export interface DebugMessage {
   message_id: string;
   role: 'user' | 'assistant';
+  /**
+   * question / answer / function_call / tool_response。
+   * 可选：后端尚未下发该字段时按 answer 处理，恢复出来就是纯文本气泡。
+   */
+  message_type?: string;
   content: string;
   reasoning_content?: string;
+  /** 工具消息的元信息（JSON 字符串，见 ToolCallExt） */
+  ext?: string;
   created_at: number;
 }
 
@@ -550,13 +608,20 @@ export interface BotTemplate {
 
 // ---------- 调用轨迹（trajectory） ----------
 
-/** 轨迹：某个 run 内的一条消息（user / assistant，时间正序） */
+/** 轨迹：某个 run 内的一条消息（时间正序） */
 export interface TrajectoryMessage {
   message_id: string;
   role: 'user' | 'assistant';
+  /** question / answer / function_call / tool_response */
+  message_type: string;
   content: string;
   /** 思考过程（assistant 可选） */
   reasoning_content?: string;
+  /**
+   * 工具消息的元信息（JSON 字符串，见 ToolCallExt）。
+   * 非工具消息不下发。解析失败时按「没有元信息」处理，不能让整页崩掉。
+   */
+  ext?: string;
   created_at: number;
 }
 

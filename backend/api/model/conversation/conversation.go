@@ -522,12 +522,14 @@ func (p *ClearHistoryResponse) String() string {
 type TrajectoryMessage struct {
 	MessageID int64 `thrift:"message_id,1,required" form:"message_id,required" json:"message_id,string,required" query:"message_id,required"`
 	// user / assistant
-	Role    string `thrift:"role,2,required" form:"role,required" json:"role,required" query:"role,required"`
-	Content string `thrift:"content,3,required" form:"content,required" json:"content,required" query:"content,required"`
+	Role        string `thrift:"role,2,required" form:"role,required" json:"role,required" query:"role,required"`
+	MessageType string `thrift:"message_type,3,required" form:"message_type,required" json:"message_type,required" query:"message_type,required"`
+	Content     string `thrift:"content,4,required" form:"content,required" json:"content,required" query:"content,required"`
 	// 思考过程(assistant 可选)
-	ReasoningContent *string `thrift:"reasoning_content,4,optional" form:"reasoning_content" json:"reasoning_content,omitempty" query:"reasoning_content"`
+	ReasoningContent *string `thrift:"reasoning_content,5,optional" form:"reasoning_content" json:"reasoning_content,omitempty" query:"reasoning_content"`
+	Ext              *string `thrift:"ext,6,optional" form:"ext" json:"ext,omitempty" query:"ext"`
 	// unix milliseconds
-	CreatedAt int64 `thrift:"created_at,5,required" form:"created_at,required" json:"created_at,required" query:"created_at,required"`
+	CreatedAt int64 `thrift:"created_at,7,required" form:"created_at,required" json:"created_at,required" query:"created_at,required"`
 }
 
 func NewTrajectoryMessage() *TrajectoryMessage {
@@ -545,6 +547,10 @@ func (p *TrajectoryMessage) GetRole() (v string) {
 	return p.Role
 }
 
+func (p *TrajectoryMessage) GetMessageType() (v string) {
+	return p.MessageType
+}
+
 func (p *TrajectoryMessage) GetContent() (v string) {
 	return p.Content
 }
@@ -558,6 +564,15 @@ func (p *TrajectoryMessage) GetReasoningContent() (v string) {
 	return *p.ReasoningContent
 }
 
+var TrajectoryMessage_Ext_DEFAULT string
+
+func (p *TrajectoryMessage) GetExt() (v string) {
+	if !p.IsSetExt() {
+		return TrajectoryMessage_Ext_DEFAULT
+	}
+	return *p.Ext
+}
+
 func (p *TrajectoryMessage) GetCreatedAt() (v int64) {
 	return p.CreatedAt
 }
@@ -565,13 +580,19 @@ func (p *TrajectoryMessage) GetCreatedAt() (v int64) {
 var fieldIDToName_TrajectoryMessage = map[int16]string{
 	1: "message_id",
 	2: "role",
-	3: "content",
-	4: "reasoning_content",
-	5: "created_at",
+	3: "message_type",
+	4: "content",
+	5: "reasoning_content",
+	6: "ext",
+	7: "created_at",
 }
 
 func (p *TrajectoryMessage) IsSetReasoningContent() bool {
 	return p.ReasoningContent != nil
+}
+
+func (p *TrajectoryMessage) IsSetExt() bool {
+	return p.Ext != nil
 }
 
 func (p *TrajectoryMessage) Read(iprot thrift.TProtocol) (err error) {
@@ -580,6 +601,7 @@ func (p *TrajectoryMessage) Read(iprot thrift.TProtocol) (err error) {
 	var fieldId int16
 	var issetMessageID bool = false
 	var issetRole bool = false
+	var issetMessageType bool = false
 	var issetContent bool = false
 	var issetCreatedAt bool = false
 
@@ -620,7 +642,7 @@ func (p *TrajectoryMessage) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField3(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetContent = true
+				issetMessageType = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -629,12 +651,29 @@ func (p *TrajectoryMessage) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField4(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetContent = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
 		case 5:
-			if fieldTypeId == thrift.I64 {
+			if fieldTypeId == thrift.STRING {
 				if err = p.ReadField5(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 6:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField6(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 7:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField7(iprot); err != nil {
 					goto ReadFieldError
 				}
 				issetCreatedAt = true
@@ -664,13 +703,18 @@ func (p *TrajectoryMessage) Read(iprot thrift.TProtocol) (err error) {
 		goto RequiredFieldNotSetError
 	}
 
-	if !issetContent {
+	if !issetMessageType {
 		fieldId = 3
 		goto RequiredFieldNotSetError
 	}
 
+	if !issetContent {
+		fieldId = 4
+		goto RequiredFieldNotSetError
+	}
+
 	if !issetCreatedAt {
-		fieldId = 5
+		fieldId = 7
 		goto RequiredFieldNotSetError
 	}
 	return nil
@@ -721,10 +765,21 @@ func (p *TrajectoryMessage) ReadField3(iprot thrift.TProtocol) error {
 	} else {
 		_field = v
 	}
-	p.Content = _field
+	p.MessageType = _field
 	return nil
 }
 func (p *TrajectoryMessage) ReadField4(iprot thrift.TProtocol) error {
+
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Content = _field
+	return nil
+}
+func (p *TrajectoryMessage) ReadField5(iprot thrift.TProtocol) error {
 
 	var _field *string
 	if v, err := iprot.ReadString(); err != nil {
@@ -735,7 +790,18 @@ func (p *TrajectoryMessage) ReadField4(iprot thrift.TProtocol) error {
 	p.ReasoningContent = _field
 	return nil
 }
-func (p *TrajectoryMessage) ReadField5(iprot thrift.TProtocol) error {
+func (p *TrajectoryMessage) ReadField6(iprot thrift.TProtocol) error {
+
+	var _field *string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.Ext = _field
+	return nil
+}
+func (p *TrajectoryMessage) ReadField7(iprot thrift.TProtocol) error {
 
 	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
@@ -771,6 +837,14 @@ func (p *TrajectoryMessage) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField5(oprot); err != nil {
 			fieldId = 5
+			goto WriteFieldError
+		}
+		if err = p.writeField6(oprot); err != nil {
+			fieldId = 6
+			goto WriteFieldError
+		}
+		if err = p.writeField7(oprot); err != nil {
+			fieldId = 7
 			goto WriteFieldError
 		}
 	}
@@ -826,10 +900,10 @@ WriteFieldEndError:
 }
 
 func (p *TrajectoryMessage) writeField3(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("content", thrift.STRING, 3); err != nil {
+	if err = oprot.WriteFieldBegin("message_type", thrift.STRING, 3); err != nil {
 		goto WriteFieldBeginError
 	}
-	if err := oprot.WriteString(p.Content); err != nil {
+	if err := oprot.WriteString(p.MessageType); err != nil {
 		return err
 	}
 	if err = oprot.WriteFieldEnd(); err != nil {
@@ -843,8 +917,25 @@ WriteFieldEndError:
 }
 
 func (p *TrajectoryMessage) writeField4(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("content", thrift.STRING, 4); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.Content); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 end error: ", p), err)
+}
+
+func (p *TrajectoryMessage) writeField5(oprot thrift.TProtocol) (err error) {
 	if p.IsSetReasoningContent() {
-		if err = oprot.WriteFieldBegin("reasoning_content", thrift.STRING, 4); err != nil {
+		if err = oprot.WriteFieldBegin("reasoning_content", thrift.STRING, 5); err != nil {
 			goto WriteFieldBeginError
 		}
 		if err := oprot.WriteString(*p.ReasoningContent); err != nil {
@@ -856,13 +947,32 @@ func (p *TrajectoryMessage) writeField4(oprot thrift.TProtocol) (err error) {
 	}
 	return nil
 WriteFieldBeginError:
-	return thrift.PrependError(fmt.Sprintf("%T write field 4 begin error: ", p), err)
+	return thrift.PrependError(fmt.Sprintf("%T write field 5 begin error: ", p), err)
 WriteFieldEndError:
-	return thrift.PrependError(fmt.Sprintf("%T write field 4 end error: ", p), err)
+	return thrift.PrependError(fmt.Sprintf("%T write field 5 end error: ", p), err)
 }
 
-func (p *TrajectoryMessage) writeField5(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("created_at", thrift.I64, 5); err != nil {
+func (p *TrajectoryMessage) writeField6(oprot thrift.TProtocol) (err error) {
+	if p.IsSetExt() {
+		if err = oprot.WriteFieldBegin("ext", thrift.STRING, 6); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteString(*p.Ext); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 6 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 6 end error: ", p), err)
+}
+
+func (p *TrajectoryMessage) writeField7(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("created_at", thrift.I64, 7); err != nil {
 		goto WriteFieldBeginError
 	}
 	if err := oprot.WriteI64(p.CreatedAt); err != nil {
@@ -873,9 +983,9 @@ func (p *TrajectoryMessage) writeField5(oprot thrift.TProtocol) (err error) {
 	}
 	return nil
 WriteFieldBeginError:
-	return thrift.PrependError(fmt.Sprintf("%T write field 5 begin error: ", p), err)
+	return thrift.PrependError(fmt.Sprintf("%T write field 7 begin error: ", p), err)
 WriteFieldEndError:
-	return thrift.PrependError(fmt.Sprintf("%T write field 5 end error: ", p), err)
+	return thrift.PrependError(fmt.Sprintf("%T write field 7 end error: ", p), err)
 }
 
 func (p *TrajectoryMessage) String() string {
@@ -2546,9 +2656,11 @@ type DebugMessage struct {
 	// user / assistant
 	Role             string  `thrift:"role,2,required" form:"role,required" json:"role,required" query:"role,required"`
 	Content          string  `thrift:"content,3,required" form:"content,required" json:"content,required" query:"content,required"`
-	ReasoningContent *string `thrift:"reasoning_content,4,optional" form:"reasoning_content" json:"reasoning_content,omitempty" query:"reasoning_content"`
+	MessageType      string  `thrift:"message_type,4,required" form:"message_type,required" json:"message_type,required" query:"message_type,required"`
+	ReasoningContent *string `thrift:"reasoning_content,5,optional" form:"reasoning_content" json:"reasoning_content,omitempty" query:"reasoning_content"`
+	Ext              string  `thrift:"ext,6,required" form:"ext,required" json:"ext,required" query:"ext,required"`
 	// unix milliseconds
-	CreatedAt int64 `thrift:"created_at,5,required" form:"created_at,required" json:"created_at,required" query:"created_at,required"`
+	CreatedAt int64 `thrift:"created_at,7,required" form:"created_at,required" json:"created_at,required" query:"created_at,required"`
 }
 
 func NewDebugMessage() *DebugMessage {
@@ -2570,6 +2682,10 @@ func (p *DebugMessage) GetContent() (v string) {
 	return p.Content
 }
 
+func (p *DebugMessage) GetMessageType() (v string) {
+	return p.MessageType
+}
+
 var DebugMessage_ReasoningContent_DEFAULT string
 
 func (p *DebugMessage) GetReasoningContent() (v string) {
@@ -2577,6 +2693,10 @@ func (p *DebugMessage) GetReasoningContent() (v string) {
 		return DebugMessage_ReasoningContent_DEFAULT
 	}
 	return *p.ReasoningContent
+}
+
+func (p *DebugMessage) GetExt() (v string) {
+	return p.Ext
 }
 
 func (p *DebugMessage) GetCreatedAt() (v int64) {
@@ -2587,8 +2707,10 @@ var fieldIDToName_DebugMessage = map[int16]string{
 	1: "message_id",
 	2: "role",
 	3: "content",
-	4: "reasoning_content",
-	5: "created_at",
+	4: "message_type",
+	5: "reasoning_content",
+	6: "ext",
+	7: "created_at",
 }
 
 func (p *DebugMessage) IsSetReasoningContent() bool {
@@ -2602,6 +2724,8 @@ func (p *DebugMessage) Read(iprot thrift.TProtocol) (err error) {
 	var issetMessageID bool = false
 	var issetRole bool = false
 	var issetContent bool = false
+	var issetMessageType bool = false
+	var issetExt bool = false
 	var issetCreatedAt bool = false
 
 	if _, err = iprot.ReadStructBegin(); err != nil {
@@ -2650,12 +2774,30 @@ func (p *DebugMessage) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField4(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetMessageType = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
 		case 5:
-			if fieldTypeId == thrift.I64 {
+			if fieldTypeId == thrift.STRING {
 				if err = p.ReadField5(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 6:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField6(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetExt = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 7:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField7(iprot); err != nil {
 					goto ReadFieldError
 				}
 				issetCreatedAt = true
@@ -2690,8 +2832,18 @@ func (p *DebugMessage) Read(iprot thrift.TProtocol) (err error) {
 		goto RequiredFieldNotSetError
 	}
 
+	if !issetMessageType {
+		fieldId = 4
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetExt {
+		fieldId = 6
+		goto RequiredFieldNotSetError
+	}
+
 	if !issetCreatedAt {
-		fieldId = 5
+		fieldId = 7
 		goto RequiredFieldNotSetError
 	}
 	return nil
@@ -2747,6 +2899,17 @@ func (p *DebugMessage) ReadField3(iprot thrift.TProtocol) error {
 }
 func (p *DebugMessage) ReadField4(iprot thrift.TProtocol) error {
 
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.MessageType = _field
+	return nil
+}
+func (p *DebugMessage) ReadField5(iprot thrift.TProtocol) error {
+
 	var _field *string
 	if v, err := iprot.ReadString(); err != nil {
 		return err
@@ -2756,7 +2919,18 @@ func (p *DebugMessage) ReadField4(iprot thrift.TProtocol) error {
 	p.ReasoningContent = _field
 	return nil
 }
-func (p *DebugMessage) ReadField5(iprot thrift.TProtocol) error {
+func (p *DebugMessage) ReadField6(iprot thrift.TProtocol) error {
+
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Ext = _field
+	return nil
+}
+func (p *DebugMessage) ReadField7(iprot thrift.TProtocol) error {
 
 	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
@@ -2792,6 +2966,14 @@ func (p *DebugMessage) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField5(oprot); err != nil {
 			fieldId = 5
+			goto WriteFieldError
+		}
+		if err = p.writeField6(oprot); err != nil {
+			fieldId = 6
+			goto WriteFieldError
+		}
+		if err = p.writeField7(oprot); err != nil {
+			fieldId = 7
 			goto WriteFieldError
 		}
 	}
@@ -2864,8 +3046,25 @@ WriteFieldEndError:
 }
 
 func (p *DebugMessage) writeField4(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("message_type", thrift.STRING, 4); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.MessageType); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 end error: ", p), err)
+}
+
+func (p *DebugMessage) writeField5(oprot thrift.TProtocol) (err error) {
 	if p.IsSetReasoningContent() {
-		if err = oprot.WriteFieldBegin("reasoning_content", thrift.STRING, 4); err != nil {
+		if err = oprot.WriteFieldBegin("reasoning_content", thrift.STRING, 5); err != nil {
 			goto WriteFieldBeginError
 		}
 		if err := oprot.WriteString(*p.ReasoningContent); err != nil {
@@ -2877,13 +3076,30 @@ func (p *DebugMessage) writeField4(oprot thrift.TProtocol) (err error) {
 	}
 	return nil
 WriteFieldBeginError:
-	return thrift.PrependError(fmt.Sprintf("%T write field 4 begin error: ", p), err)
+	return thrift.PrependError(fmt.Sprintf("%T write field 5 begin error: ", p), err)
 WriteFieldEndError:
-	return thrift.PrependError(fmt.Sprintf("%T write field 4 end error: ", p), err)
+	return thrift.PrependError(fmt.Sprintf("%T write field 5 end error: ", p), err)
 }
 
-func (p *DebugMessage) writeField5(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("created_at", thrift.I64, 5); err != nil {
+func (p *DebugMessage) writeField6(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("ext", thrift.STRING, 6); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.Ext); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 6 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 6 end error: ", p), err)
+}
+
+func (p *DebugMessage) writeField7(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("created_at", thrift.I64, 7); err != nil {
 		goto WriteFieldBeginError
 	}
 	if err := oprot.WriteI64(p.CreatedAt); err != nil {
@@ -2894,9 +3110,9 @@ func (p *DebugMessage) writeField5(oprot thrift.TProtocol) (err error) {
 	}
 	return nil
 WriteFieldBeginError:
-	return thrift.PrependError(fmt.Sprintf("%T write field 5 begin error: ", p), err)
+	return thrift.PrependError(fmt.Sprintf("%T write field 7 begin error: ", p), err)
 WriteFieldEndError:
-	return thrift.PrependError(fmt.Sprintf("%T write field 5 end error: ", p), err)
+	return thrift.PrependError(fmt.Sprintf("%T write field 7 end error: ", p), err)
 }
 
 func (p *DebugMessage) String() string {

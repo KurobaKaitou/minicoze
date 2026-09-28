@@ -1,13 +1,15 @@
 /** 轨迹视图的展示格式化（对齐 harness 的紧凑口径） */
 
-/** 时长：1234ms → 1.23s；<1s 保留毫秒 */
+/** 时长：1234ms → 1.23s；<1s 保留毫秒；跨小时用 h（时间轴的空闲间隔会到几小时） */
 export function formatDuration(ms: number | null | undefined): string {
   if (ms == null) return '—';
   if (ms < 1000) return `${Math.round(ms)}ms`;
   const s = ms / 1000;
   if (s < 60) return `${s.toFixed(s < 10 ? 2 : 1)}s`;
   const m = Math.floor(s / 60);
-  return `${m}m ${Math.round(s - m * 60)}s`;
+  if (m < 60) return `${m}m ${Math.round(s - m * 60)}s`;
+  const h = Math.floor(m / 60);
+  return `${h}h ${m - h * 60}m`;
 }
 
 /** 时刻：HH:MM:SS.mmm（时间概览的精确读数） */

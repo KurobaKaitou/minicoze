@@ -37,9 +37,11 @@ struct ClearHistoryResponse {
 struct TrajectoryMessage {
     1: required i64 message_id (agw.js_conv = "str", api.js_conv = "true")
     2: required string role // user / assistant
-    3: required string content
-    4: optional string reasoning_content // 思考过程(assistant 可选)
-    5: required i64 created_at // unix milliseconds
+    3: required string message_type
+    4: required string content
+    5: optional string reasoning_content // 思考过程(assistant 可选)
+    6: optional string ext
+    7: required i64 created_at // unix milliseconds
 }
 
 // 一次模型请求(后端 run_record 一行)
@@ -82,8 +84,10 @@ struct DebugMessage {
     1: required i64 message_id (agw.js_conv = "str", api.js_conv = "true")
     2: required string role // user / assistant
     3: required string content
-    4: optional string reasoning_content
-    5: required i64 created_at // unix milliseconds
+    4: required string message_type
+    5: optional string reasoning_content
+    6: required string ext
+    7: required i64 created_at // unix milliseconds
 }
 
 struct DebugSessionData {

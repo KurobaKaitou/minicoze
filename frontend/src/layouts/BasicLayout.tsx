@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Avatar, Dropdown, Empty, Input, Popover, Select, Spin } from 'antd';
-import type { MenuProps } from 'antd';
+import { Avatar, Button, Dropdown, Empty, Input, Popover, Spin, Tooltip } from 'antd';
+import type { InputRef, MenuProps } from 'antd';
 import {
   ApiOutlined,
   AppstoreOutlined,
@@ -72,13 +72,23 @@ export function BasicLayout() {
 
   const [keyword, setKeyword] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+
+  /** 防抖后的查询词：气泡点开就能输入，输入值（keyword）与查询键分开 */
+  const [query, setQuery] = useState('');
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
-  const { data: results = [], isFetching } = useQuery({
-    queryKey: ['global-search', keyword],
-    queryFn: () => searchApi.global(keyword),
-    enabled: searchOpen && keyword.trim().length > 0,
+  const {
+    data: results = [],
+    isFetching,
+    isError,
+  } = useQuery({
+    queryKey: ['global-search', query],
+    queryFn: () => searchApi.global(query),
+    enabled: query.trim().length > 0,
   });
+
+  /** 搜索框：气泡展开后需要主动聚焦（autoFocus 会被挂载时机吃掉） */
+  const searchInputRef = useRef<InputRef>(null);
 
   const handleLogout = async () => {
     try {
@@ -121,97 +131,134 @@ export function BasicLayout() {
     [mode],
   );
 
+  /** 输入即时回显，防抖后才作用到查询键上（避免每个按键都打一次接口） */
   const onSearchChange = (value: string) => {
     setKeyword(value);
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(
-      () => setSearchOpen(value.trim().length > 0),
-      300,
-    );
+    debounceRef.current = setTimeout(() => setQuery(value), 300);
   };
 
   const go = (path: string) => {
     setSearchOpen(false);
     setKeyword('');
+    setQuery('');
     navigate(path);
   };
 
   return (
     <div className="app-shell">
       <aside className="app-sider">
-        <div className="sider-logo" onClick={() => navigate('/bot')}>
+        <div
+          className="sider-logo"
+          onClick={() => navigate('/bot')}
+          title="MiniCoze · 回到工作空间"
+        >
           <span className="sider-logo-icon">🤖</span>
-          <span className="sider-logo-text">MiniCoze</span>
         </div>
 
+        {/* 空间切换：图标栏放不下 Select，收成一枚 emoji 按钮 + 下拉菜单 */}
         <div className="sider-space">
-          <Select
-            size="small"
-            style={{ width: '100%' }}
-            value={space?.space_id}
-            onChange={(v) => {
-              const next = spaces.find((sp) => sp.space_id === v);
-              if (next) {
-                setCurrentSpace(next);
-                // 切空间后各资源列表都要刷新
-                queryClient.invalidateQueries();
-              }
+          <Dropdown
+            trigger={['click']}
+            placement="bottomLeft"
+            menu={{
+              // antd 菜单的 key 只能是 string，这里统一转字符串（选中态靠它比对）
+              selectedKeys: space ? [String(space.space_id)] : [],
+              items: spaces.map((sp) => ({
+                key: String(sp.space_id),
+                label: `${sp.space_type === 'personal' ? '🏠' : '👥'} ${sp.name}`,
+                onClick: () => {
+                  setCurrentSpace(sp);
+                  // 切空间后各资源列表都要刷新
+                  queryClient.invalidateQueries();
+                },
+              })),
             }}
-            options={spaces.map((sp) => ({
-              value: sp.space_id,
-              label: `${sp.space_type === 'personal' ? '🏠' : '👥'} ${sp.name}`,
-            }))}
-          />
+          >
+            <Button
+              type="text"
+              size="small"
+              title={space ? `空间：${space.name}` : '选择空间'}
+              aria-label="切换空间"
+              icon={
+                <span className="sider-space-icon">
+                  {space?.space_type === 'personal' ? '🏠' : '👥'}
+                </span>
+              }
+            />
+          </Dropdown>
         </div>
 
+        {/* 全局搜索：图标栏只留一个按钮，输入框移进气泡里 */}
         <div className="sider-search">
           <Popover
-            open={
-              searchOpen &&
-              (results.length > 0 || isFetching || keyword.trim().length > 0)
-            }
-            placement="bottomLeft"
+            open={searchOpen}
+            onOpenChange={setSearchOpen}
+            trigger="click"
+            placement="rightTop"
+            // 等展开动画结束再聚焦：挂载那一瞬间 input 还没进 DOM，autoFocus 不生效
+            afterOpenChange={(open) => {
+              if (open) searchInputRef.current?.focus();
+            }}
             content={
               <div className="search-popover">
-                {isFetching ? (
-                  <div className="search-loading">
-                    <Spin size="small" />
-                  </div>
-                ) : results.length === 0 ? (
-                  <Empty
-                    image={Empty.PRESENTED_IMAGE_SIMPLE}
-                    description="没有匹配结果"
-                    style={{ margin: '12px 0' }}
-                  />
-                ) : (
-                  results.map((r) => (
-                    <div
-                      key={`${r.type}-${r.id}`}
-                      className="search-result-item"
-                      onClick={() => go(r.path)}
-                    >
-                      <span className="search-result-type">
-                        {TYPE_LABEL[r.type]}
-                      </span>
-                      <div className="search-result-body">
-                        <div className="search-result-name">{r.name}</div>
-                        <div className="search-result-desc">
-                          {r.description}
+                <Input
+                  ref={searchInputRef}
+                  prefix={<SearchOutlined />}
+                  placeholder="全局搜索"
+                  allowClear
+                  value={keyword}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                />
+                <div className="search-popover-body">
+                  {isFetching ? (
+                    <div className="search-loading">
+                      <Spin size="small" />
+                    </div>
+                  ) : isError ? (
+                    /* 后端还没有 /api/search 这个路由：说清楚，别糊成「没有匹配结果」 */
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description="全局搜索接口还没实现"
+                      style={{ margin: '12px 0' }}
+                    />
+                  ) : results.length === 0 ? (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description={
+                        query.trim() ? '没有匹配结果' : '输入关键词开始搜索'
+                      }
+                      style={{ margin: '12px 0' }}
+                    />
+                  ) : (
+                    results.map((r) => (
+                      <div
+                        key={`${r.type}-${r.id}`}
+                        className="search-result-item"
+                        onClick={() => go(r.path)}
+                      >
+                        <span className="search-result-type">
+                          {TYPE_LABEL[r.type]}
+                        </span>
+                        <div className="search-result-body">
+                          <div className="search-result-name">{r.name}</div>
+                          <div className="search-result-desc">
+                            {r.description}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))
-                )}
+                    ))
+                  )}
+                </div>
               </div>
             }
           >
-            <Input
-              prefix={<SearchOutlined />}
-              placeholder="全局搜索"
-              allowClear
+            <Button
+              type="text"
               size="small"
-              value={keyword}
-              onChange={(e) => onSearchChange(e.target.value)}
+              title="全局搜索"
+              aria-label="全局搜索"
+              icon={<SearchOutlined />}
             />
           </Popover>
         </div>
@@ -219,17 +266,18 @@ export function BasicLayout() {
         <nav className="sider-nav">
           {NAV_ITEMS.map(({ to, icon: Icon }, i) => {
             const label = navText[i]?.label ?? '';
+            // 图标栏没有文字，语义全靠 Tooltip 补
             return (
-              <NavLink
-                key={to}
-                to={to}
-                className={({ isActive }) =>
-                  `sider-nav-item${isActive ? ' active' : ''}`
-                }
-              >
-                <Icon />
-                <span>{label}</span>
-              </NavLink>
+              <Tooltip key={to} title={label} placement="right">
+                <NavLink
+                  to={to}
+                  className={({ isActive }) =>
+                    `sider-nav-item${isActive ? ' active' : ''}`
+                  }
+                >
+                  <Icon />
+                </NavLink>
+              </Tooltip>
             );
           })}
         </nav>
@@ -248,7 +296,6 @@ export function BasicLayout() {
               >
                 {(user?.name ?? '?').slice(0, 1).toUpperCase()}
               </Avatar>
-              <span className="sider-user-name">{user?.name ?? '未登录'}</span>
             </div>
           </Dropdown>
         </div>

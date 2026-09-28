@@ -75,10 +75,12 @@ body {
 }
 
 .app-sider {
-  width: 216px;
+  /* 图标栏（永久收起）：只够放图标，文字语义一律交给 Tooltip */
+  width: 64px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
+  align-items: center;
   background: var(--mc-bg-container);
   border-right: 1px solid var(--mc-border);
 }
@@ -86,8 +88,8 @@ body {
 .sider-logo {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 18px 20px 16px;
+  justify-content: center;
+  padding: 14px 0 10px;
   cursor: pointer;
   user-select: none;
 }
@@ -103,15 +105,10 @@ body {
   background: #5147e5;
 }
 
-.sider-logo-text {
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
-}
-
 .sider-nav {
   flex: 1;
-  padding: 8px 12px;
+  width: 100%;
+  padding: 8px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -120,8 +117,8 @@ body {
 .sider-nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
+  justify-content: center;
+  height: 34px;
   border-radius: 4px;
   color: var(--mc-text-secondary);
   text-decoration: none;
@@ -143,7 +140,7 @@ body {
 .sider-nav-item.active::before {
   content: '';
   position: absolute;
-  left: -12px;
+  left: -8px;
   top: 20%;
   bottom: 20%;
   width: 3px;
@@ -151,15 +148,18 @@ body {
 }
 
 .sider-footer {
-  padding: 12px;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 12px;
   border-top: 1px solid var(--mc-border);
 }
 
 .sider-user {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
+  justify-content: center;
+  padding: 4px;
   border-radius: 4px;
   cursor: pointer;
 }
@@ -168,26 +168,28 @@ body {
   background: var(--mc-fill-quaternary);
 }
 
-.sider-user-name {
-  font-size: 13px;
-  color: var(--mc-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .sider-space {
-  padding: 0 14px 8px;
+  display: flex;
+  justify-content: center;
+  padding-bottom: 6px;
 }
 
 .sider-search {
-  padding: 0 14px 10px;
+  display: flex;
+  justify-content: center;
+  padding-bottom: 10px;
 }
 
 .search-popover {
   width: 300px;
   max-height: 360px;
   overflow-y: auto;
+}
+
+/* 结果区：输入框也在气泡里，这里只负责列表排布 */
+.search-popover-body {
+  display: flex;
+  flex-direction: column;
 }
 
 .search-loading {
@@ -717,13 +719,20 @@ body {
   resize: vertical;
 }
 
-/* 关键：所有交互态背景必须透明，否则不透明背景会盖住下方高亮层（文字“消失”） */
-.prompt-highlight-input:hover,
-.prompt-highlight-input:focus,
-.prompt-highlight-input:active,
+/*
+ * 关键：本输入框必须「全态」透明。
+ * 它自己不画字（color: transparent），文字全部由下方 .prompt-highlight-layer 提供，
+ * 所以只要它带上不透明底色，就会把高亮层整片盖住。
+ * 之前只覆盖了 hover/focus/active：聚焦时有 :focus 兜底看不出来，
+ * 一旦失焦就回落到 antd 的 .ant-input-outlined 默认白底 ——
+ * 浅色模式下就成了「白底 + 透明字」，提示词整段消失。
+ * 因此默认态（.ant-input-outlined 本身）必须一起覆盖。
+ */
+.prompt-highlight-input.ant-input-outlined,
 .prompt-highlight-input.ant-input-outlined:hover,
 .prompt-highlight-input.ant-input-outlined:focus,
-.prompt-highlight-input.ant-input-outlined:focus-within {
+.prompt-highlight-input.ant-input-outlined:focus-within,
+.prompt-highlight-input.ant-input-outlined:active {
   background: transparent !important;
 }
 

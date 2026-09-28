@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Tooltip } from 'antd';
+import { buildAxis, tsAtWeight, weightAt } from './axis';
 import { formatClock, formatDuration } from './format';
 import { LANE_LABEL, TIMELINE_LANES, laneOf } from './types';
 import type { TrajectoryTurn } from './types';
@@ -11,6 +12,7 @@ import type { TrajectoryTurn } from './types';
  *   - 拖动框选区间 → 台账只聚焦该区间内活动的记录
  *   - 滚轮缩放时间域；右键清除选区
  *   - 进行中的记录只画起点标记，不虚构跨度
+ *   - 轮次之间的长空闲折成断点（投影规则见 axis.ts），否则跨小时的轮次会被压没
  */
 
 /** 泳道高度与上下留白（与 CSS 里的 --trajectory-span-lane 对应） */
@@ -59,28 +61,27 @@ export function TrajectoryTimeline({
   const dragRef = useRef<{ startX: number; startMs: number } | null>(null);
   const [dragging, setDragging] = useState(false);
 
-  /** 时间域：所有记录的最早开始 ~ 最晚结束 */
-  const domain = useMemo(() => {
-    let min = Infinity;
-    let max = -Infinity;
+  /**
+   * 时间轴：把「有活动」的区间交给 axis.ts 做投影。
+   * 轮次之间可能隔着几小时，线性投影会把活动压成亚像素，所以长空闲要折成断点。
+   * 进行中的记录/请求用 nowTs 当右界，不虚构结束时刻。
+   */
+  const axis = useMemo(() => {
+    const intervals: { from: number; to: number }[] = [];
     for (const t of turns) {
-      min = Math.min(min, t.request.startedAt);
-      max = Math.max(max, t.request.endedAt ?? nowTs);
+      intervals.push({
+        from: t.request.startedAt,
+        to: t.request.endedAt ?? nowTs,
+      });
       for (const r of t.records) {
-        min = Math.min(min, r.startedAt);
-        max = Math.max(max, r.endedAt ?? nowTs);
+        intervals.push({ from: r.startedAt, to: r.endedAt ?? nowTs });
       }
     }
-    if (!Number.isFinite(min)) return null;
-    const span = Math.max(max - min, 1);
-    // 缩放：放大时以中心为锚收缩可见窗口
-    const visible = span / zoom;
-    const center = (min + max) / 2;
-    return { from: center - visible / 2, to: center + visible / 2, span: visible };
+    return buildAxis(intervals, zoom);
   }, [turns, zoom, nowTs]);
 
   const spans = useMemo<Span[]>(() => {
-    if (!domain) return [];
+    if (!axis) return [];
     const list: Span[] = [];
     for (const t of turns) {
       for (const r of t.records) {
@@ -100,26 +101,29 @@ export function TrajectoryTimeline({
       }
     }
     return list;
-  }, [turns, domain]);
+  }, [turns, axis]);
 
   const pct = useCallback(
     (ts: number) => {
-      if (!domain) return 0;
-      return ((ts - domain.from) / domain.span) * 100;
+      if (!axis) return 0;
+      return ((weightAt(axis, ts) - axis.winFrom) / axis.winSpan) * 100;
     },
-    [domain],
+    [axis],
   );
 
-  /** 像素 → 时间戳 */
+  /** 像素 → 时间戳（轴上可能有被压缩的空闲，必须走逆映射） */
   const msAt = useCallback(
     (clientX: number) => {
       const el = trackRef.current;
-      if (!el || !domain) return 0;
+      if (!el || !axis) return 0;
       const rect = el.getBoundingClientRect();
-      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-      return domain.from + ratio * domain.span;
+      const ratio = Math.min(
+        1,
+        Math.max(0, (clientX - rect.left) / rect.width),
+      );
+      return tsAtWeight(axis, axis.winFrom + ratio * axis.winSpan);
     },
-    [domain],
+    [axis],
   );
 
   // ---- 框选 ----
@@ -178,7 +182,7 @@ export function TrajectoryTimeline({
     setZoom(1);
   };
 
-  if (!domain) {
+  if (!axis) {
     return (
       <div className="traj-timeline">
         <div className="traj-timeline-plot">
@@ -222,6 +226,25 @@ export function TrajectoryTimeline({
               style={{ left: `${pct(t.request.startedAt)}%` }}
             />
           ))}
+
+          {/* 被压缩的空闲：窄条 + 斜纹断点，悬停给出真实间隔 */}
+          {axis.blocks.map((b) =>
+            b.idle ? (
+              <Tooltip
+                key={`idle-${b.from}`}
+                mouseEnterDelay={0.1}
+                title={`空闲 ${formatDuration(b.to - b.from)}`}
+              >
+                <span
+                  className="traj-timeline-idle"
+                  style={{
+                    left: `${pct(b.from)}%`,
+                    width: `${Math.max(0, pct(b.to) - pct(b.from))}%`,
+                  }}
+                />
+              </Tooltip>
+            ) : null,
+          )}
 
           {/* 记录色块 */}
           {spans.map((s) => {
@@ -287,12 +310,16 @@ export function TrajectoryTimeline({
           )}
         </div>
       </div>
-      {dragging && <span className="traj-timeline-hint">松开以聚焦该区间 · 右键清除</span>}
-      {!dragging && zoom > 1 && (
-        <span className="traj-timeline-hint">
-          已放大 {zoom.toFixed(1)}× · 右键复位
-        </span>
-      )}
+      {/* 说明行：三件事互斥，只显示当前最相关的一条 */}
+      <div className="traj-timeline-hint">
+        {dragging
+          ? '松开以聚焦该区间 · 右键清除'
+          : zoom > 1
+            ? `已放大 ${zoom.toFixed(1)}× · 右键复位`
+            : axis.idleCount > 0
+              ? `${axis.idleCount} 段空闲已压缩 · 悬停查看真实间隔`
+              : ''}
+      </div>
     </div>
   );
 }

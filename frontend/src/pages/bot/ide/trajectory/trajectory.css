@@ -226,7 +226,8 @@
 .traj-timeline-plot {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
-  height: 50px;
+  /* 4 条泳道各 14px + 顶部留白 7px：高度给足，否则第 4 条（工具）会被裁掉 */
+  height: 58px;
   background: var(--mc-fill-quaternary);
   overflow: hidden;
 }
@@ -335,6 +336,25 @@
   opacity: 1;
 }
 
+/*
+ * 被压缩的空闲间隔：斜纹窄带。
+ * 它不代表真实时长（真实值在悬停提示里），所以用纹理而不是色块，
+ * 免得被读成「一段活动」。它贯穿四条泳道，视觉上就是一处断点。
+ * 这里不能 pointer-events: none —— 悬停提示要靠它接事件。
+ */
+.traj-timeline-idle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0 2px,
+    var(--mc-text-tertiary) 2px 3px
+  );
+  opacity: 0.35;
+  cursor: help;
+}
+
 .traj-timeline-selection {
   position: absolute;
   top: 0;
@@ -356,12 +376,17 @@
   pointer-events: none;
 }
 
+/* 说明行：常驻一行，放在轴外 —— 原来绝对定位在轴内，会盖住第 4 条泳道。
+   常驻（min-height）保证框选 / 缩放时布局不跳。 */
 .traj-timeline-hint {
-  position: absolute;
-  right: 8px;
-  bottom: 4px;
+  min-height: 16px;
+  padding: 0 8px 4px;
   color: var(--mc-text-tertiary);
   font-size: 11px;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   pointer-events: none;
 }
 

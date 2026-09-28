@@ -326,7 +326,12 @@ export function useTrajectory() {
     (
       turnNumber: number,
       recordId: string,
-      patch?: { status?: TrajectoryStatus; extraTabs?: TrajectoryTab[] },
+      patch?: {
+        status?: TrajectoryStatus;
+        /** 覆盖摘要：工具调用这类记录「跑完」后摘要要变（补上状态与耗时） */
+        summary?: string;
+        extraTabs?: TrajectoryTab[];
+      },
     ) => {
       const open = openRecordsRef.current.get(recordId);
       openRecordsRef.current.delete(recordId);
@@ -340,6 +345,7 @@ export function useTrajectory() {
                       ...r,
                       endedAt: Date.now(),
                       status: patch?.status ?? 'complete',
+                      summary: patch?.summary ?? r.summary,
                       tabs: patch?.extraTabs
                         ? [...r.tabs, ...patch.extraTabs]
                         : r.tabs,

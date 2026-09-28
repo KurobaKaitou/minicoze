@@ -603,23 +603,52 @@
 
 /* ========== 调试聊天美化（antd X 精修） ========== */
 
-/* 助手消息：无气泡边框,内容直接排布,靠头像+间距区分 */
+/* 工具消息：无气泡边框（卡片自带盒子），内容直接排布 */
 .mc-bubble-list .ant-bubble-content-borderless {
   background: transparent;
   padding: 0;
 }
 
 /* 用户消息：品牌浅底 */
-.mc-bubble-list .ant-bubble-content-filled {
+.mc-bubble-list .ant-bubble-end .ant-bubble-content-filled {
   background: var(--mc-primary-bg);
   color: var(--mc-text);
   border-radius: 8px;
 }
 
-/* 消息间距与宽度 */
-.mc-bubble-list .ant-bubble-item {
-  margin-bottom: 14px;
+/*
+ * 气泡列表永久预留滚动条宽度。
+ * 展开工具卡会让内容变高，滚动条随之出现 / 消失 —— 它占 10px 真实布局宽度
+ * （实测：有滚动条时列宽 285、无滚动条 295，气泡 185 ↔ 193）。
+ * 不预留的话整列气泡会跟着变宽变窄，右对齐的「失败」这类文字就会左右跳。
+ */
+.mc-bubble-list .ant-bubble-list-scroll-box {
+  scrollbar-gutter: stable;
 }
+
+/* 助手消息：中性浅底 —— 有底色（内容不至于散在页面上），但不与用户气泡撞色 */
+.mc-bubble-list .ant-bubble-start .ant-bubble-content-filled {
+  background: var(--mc-fill-quaternary);
+  color: var(--mc-text);
+  border-radius: 8px;
+}
+
+/*
+ * 列宽固定：助手 / 工具气泡占满整条气泡轨道（减去头像列），
+ * 于是「展开思考过程、展开工具返回」只改变高度，不再改变列宽。
+ *
+ * 不写这条时 .ant-bubble-body 是 flex: 0 1 auto（宽度跟着内容走），
+ * 内部最宽的那个子块会把整条气泡撑开 —— 小视窗下整列文字会跟着重排跳动。
+ * 用户气泡（-end）保持 shrink-to-fit：它右对齐，变宽不影响任何东西。
+ */
+.mc-bubble-list .ant-bubble-start .ant-bubble-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 消息行间距由 Bubble.List 自身的 paddingBlock 承担（上下各 12px），
+   这里不再叠加 margin。早前的 .ant-bubble-item 选择器是错的（库里的类名是
+   .ant-bubble），它一直没生效，删掉以免误导。 */
 
 /* Markdown 正文在气泡内的表格/代码边距 */
 .mc-assistant-content .md-body table {
@@ -679,6 +708,116 @@
   border-top-color: transparent;
   animation: mc-spin 0.9s linear infinite;
   flex-shrink: 0;
+}
+
+/* ========== 工具调用卡片 ==========
+   盒子、状态图标、折叠动画都由 x 的 ThoughtChain 提供；
+   这里只补三件它给不了的事：标题排版、插件名截断、返回区限高。 */
+
+/*
+ * ThoughtChain 的节点是一串 flex：里面有一行 white-space: nowrap 的插件名。
+ * 这里两件事必须成对做：
+ *   1. min-width: 0 —— flex 项的 min-width: auto 会把「不换行的整段文本宽度」
+ *      当成最小宽度，省略号失效、卡片直接撑出气泡（实测最小宽度 324px > 气泡 287px）。
+ *   2. 内容列 flex: 1 1 auto —— 它默认是 flex: 0 1 auto（按内容收缩），
+ *      于是收起时只有 324px、展开后内容变宽才跟着变宽，
+ *      右对齐的状态文字会横向跳几百像素（实测 312 → 608，卡片本身是 678px）。
+ * 一句话：允许收缩（1） + 必须填满（2），缺一个都会出问题。
+ */
+.tool-chain .ant-thought-chain-node,
+.tool-chain .ant-thought-chain-node-header,
+.tool-chain .ant-thought-chain-node-title,
+.tool-chain .ant-thought-chain-node-description {
+  min-width: 0;
+}
+
+.tool-chain .ant-thought-chain-node-box {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tool-chain-title {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 工具名可能很长（模型给的函数名）：截断，别撑破卡片 */
+.tool-chain-name {
+  flex: 1 1 auto;
+  min-width: 4em;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-chain-state,
+.tool-chain-cost {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
+.tool-chain-state {
+  color: var(--mc-text-secondary);
+}
+
+.tool-chain-state-success {
+  color: var(--mc-primary);
+}
+
+.tool-chain-state-fail {
+  color: var(--mc-error);
+}
+
+.tool-chain-cost {
+  color: var(--mc-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 插件名常是「AI 生成 · 一长串描述」：截断，别换行把卡片撑高 */
+.tool-chain .ant-thought-chain-node-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 展开区：返回可能是任意长度的原文，限高 + 可滚动，别把整屏撑开 */
+.tool-chain-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.tool-pre {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--mc-fill-quaternary);
+  font-size: 12px;
+  line-height: 1.5;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.tool-pre-error {
+  color: var(--mc-error);
+}
+
+.tool-chain {
+  max-width: 100%;
+}
+
+/* 工具卡片的头像槽：与助手头像同尺寸（保证卡片和正文左对齐），
+   但用次级底色 —— 免得被看成一个「在说话的人」 */
+.mc-avatar-tool {
+  background: var(--mc-fill-quaternary);
+  font-size: 15px;
 }
 
 /* Welcome 区排版：图标+文案居中,建议问题网格铺开 */

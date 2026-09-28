@@ -1,4 +1,5 @@
 import type { TrajectoryRun } from '@/service/types';
+import { parseCallIds, parseToolCallExt, parseToolCalls } from '@/service/chat';
 import { formatDuration, formatTokens, toSummary } from './format';
 import type {
   TrajectoryContext,
@@ -14,7 +15,7 @@ import type {
  * 后端给出一次 run 的四个时刻（created_at / first_token_at / completed_at /
  * failed_at）、本轮消息行，以及落库时的请求快照（携带的历史条数、模型名、
  * 上下文上限）。严格遵循「不虚构」：接口没给的量（思考与正文各自的耗时、
- * 工具调用、历史消息的 token 数、推理与缓存 token）一律不编造，UI 显示占位符。
+ * 历史消息的 token 数、推理与缓存 token）一律不编造，UI 显示占位符。
  *
  * 因此每轮能还原出的记录是：
  *   上下文  请求下发 → 首个 token（首 token 延迟，真实可测）
@@ -23,6 +24,8 @@ import type {
  *   助手    首个 token → 助手消息落库（生成过程），思考过程作为分页而非独立记录
  *           —— 后端没有分开记录思考与正文的结束时刻，拆成两条会画成两个完全
  *              重叠的色块，那是视觉上的虚构。
+ *   工具    一次调用 = 一条记录，跨度 = function_call 落库时刻 → tool_response
+ *           落库时刻。两个时刻都由后端记录，是真实跨度不是估算。
  *   错误    失败原因（failed 时）
  */
 
@@ -154,6 +157,29 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
     ],
   });
 
+  // ②a 先把 function_call 消息按 call_id 索引出「调用起点」与「参数」。
+  //     一条 function_call 可能带多个调用（模型一轮里同时调好几个工具），
+  //     所以按 call_id 逐个记，不能一条消息画一个块。
+  const callStartedAt = new Map<string, number>();
+  const callArgs = new Map<string, string>();
+  for (const message of run.messages) {
+    if (message.message_type !== 'function_call') continue;
+    for (const call of parseToolCalls(message.content)) {
+      if (!call.id) continue;
+      callStartedAt.set(call.id, message.created_at);
+      if (call.function?.arguments != null) {
+        callArgs.set(call.id, call.function.arguments);
+      }
+    }
+    // Content 解析不出来（老数据 / 坏 JSON）时退回 ext.call_ids：
+    // 至少起点还在，参数栏显示「未记录」，而不是编一个出来
+    for (const callId of parseCallIds(message.ext)) {
+      if (!callStartedAt.has(callId)) {
+        callStartedAt.set(callId, message.created_at);
+      }
+    }
+  }
+
   // ② 本轮消息：user 为瞬时事件，assistant 覆盖「首个 token → 落库」的生成窗口
   for (const message of run.messages) {
     const id = `r${run.run_id}-m${message.message_id}`;
@@ -171,6 +197,57 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
             message_id: message.message_id,
             role: message.role,
             created_at: message.created_at,
+          }),
+        ],
+      });
+      continue;
+    }
+
+    // 工具消息不能落进「助手正文」分支：function_call 的 Content 是 tool_calls
+    // 的 JSON 数组、tool_response 的 Content 是工具返回原文，当正文渲染会变成两坨乱码。
+    if (message.message_type === 'function_call') {
+      // 已在 ②a 按 call_id 索引过；一次调用只该有一条记录，这里不重复出
+      continue;
+    }
+    if (message.message_type === 'tool_response') {
+      const ext = parseToolCallExt(message.ext);
+      const callId = ext.call_id ?? '';
+      const argsText = callId ? callArgs.get(callId) : undefined;
+      const toolStartedAt = callStartedAt.get(callId) ?? run.created_at;
+      const failed = ext.plugin_status === 'fail';
+      // 摘要顺序是刻意的：工具名 → 状态 → 插件名。
+      // 台账那一列只有 ~250px，而插件名常是「AI 生成 · 一长串描述」——
+      // 把状态排在它后面会被 CSS 截断吃掉，可「成了没有」才是要一眼看见的。
+      // 不带耗时：台账有专门的时间列（就是 started/ended 的差），重复放只会再挤掉状态。
+      const label = ext.tool_name || callId || '工具';
+      const state = failed ? '失败' : '完成';
+      const summary = ext.plugin
+        ? `${label} · ${state} · ${ext.plugin}`
+        : `${label} · ${state}`;
+      records.push({
+        id,
+        kind: 'tool',
+        summary,
+        startedAt: toolStartedAt,
+        endedAt: message.created_at,
+        status: failed ? 'error' : 'complete',
+        tabs: [
+          {
+            key: 'arguments',
+            label: '参数',
+            language: 'json',
+            content: argsText ?? '（后端未记录参数）',
+          },
+          contentTab('result', '返回', message.content),
+          jsonTab('meta', '元信息', {
+            call_id: callId || undefined,
+            tool_name: ext.tool_name,
+            plugin: ext.plugin,
+            http_status: ext.status,
+            cost_ms: ext.cost_ms,
+            plugin_status: ext.plugin_status,
+            started_at: toolStartedAt,
+            ended_at: message.created_at,
           }),
         ],
       });
