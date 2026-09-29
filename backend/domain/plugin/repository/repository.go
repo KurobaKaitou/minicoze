@@ -17,10 +17,10 @@ type PluginRepository interface {
 	// Create 插件与工具同事务写入（工具要么全成要么全败）
 	Create(ctx context.Context, pluginDO *entity.Plugin) error
 
-	// GetByID 连工具一起取；不存在返回 (nil, nil)
+	// GetByID 连工具一起取；不存在返回 (nil, error)
 	GetByID(ctx context.Context, pluginID int64) (*entity.Plugin, error)
 
-	// GetByIDs 连工具一起取；不存在返回 (nil, nil)
+	// GetByIDs 连工具一起取；不存在返回 (nil, error)
 	GetByIDs(ctx context.Context, pluginIDs []int64) ([]*entity.Plugin, error)
 
 	// ListBySpace 连工具一起取（前端卡片要显示"N 个工具"），updated_at 倒序

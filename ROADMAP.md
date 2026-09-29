@@ -42,9 +42,9 @@
 | 1 | 用户与空间 | ✅ 完成 |
 | 2 | 模型服务 | ✅ 完成 |
 | 3 | 对话与会话 | ✅ 完成 |
-| 4 | 智能体（Agent） | 🟡 **进行中**（草稿态完成，发布/版本未做） |
-| 5 | 插件与工具 | ⬜ 未开始 |
-| 6 | 知识库（RAG） | ⬜ 未开始 |
+| 4 | 智能体（Agent） | ✅ 完成（含三态发布模型） |
+| 5 | 插件与工具 | ✅ 完成（实现为 2 表，见 §5） |
+| 6 | 知识库（RAG） | 🟡 **计划已定稿** → [详情](docs/knowledge/PLAN.md) |
 | 7 | 数据库表（Agent Database） | ⬜ 未开始 |
 | 8 | 工作流 | ⬜ 未开始 |
 | 9 | 应用与发布 | ⬜ 未开始 |
@@ -100,7 +100,7 @@
 
 ## 5. 阶段详情
 
-### 阶段 4：智能体（进行中）
+### 阶段 4：智能体 ✅ 已完成
 
 **三态模型在本阶段首次落地**，是后续所有可发布资源的模板。
 
@@ -108,10 +108,10 @@
 | --- | --- |
 | `single_agent_draft` 表 + 草稿 CRUD | ✅ 完成 |
 | 草稿态流式对话（Agent IDE 调试链路） | ✅ 完成 |
-| `single_agent_version` 表 + 发布冻结快照 | ⬜ **待做** |
-| `single_agent_publish` 表 + 发布记录 | ⬜ **待做** |
-| 运行时按 version 执行（而非草稿） | ⬜ **待做** |
-| `agent_tool_draft` / `agent_tool_version`（工具引用） | ⬜ 依赖阶段 5 |
+| `single_agent_version` 表 + 发布冻结快照 | ✅ 完成 |
+| `single_agent_publish` 表 + 发布记录 | ✅ 完成 |
+| 运行时按 version 执行（而非草稿） | ✅ 完成 |
+| 工具引用（`agent_tool_draft` / `agent_tool_version`） | ✅ 完成，**实际是 jsonb 弱引用**——原版那两张表在 minicoze 中不存在 |
 | `prompt_resource`（空间级提示词库） | ⬜ 待做 |
 | `shortcut_command`（快捷指令，前端已有 UI） | ⬜ 待做 |
 | `chat_flow_role_config`（chatflow 人设） | ⬜ 依赖阶段 8 |
@@ -125,37 +125,54 @@
 
 ---
 
-### 阶段 5：插件与工具
+### 阶段 5：插件与工具 ✅ 已完成
 
-**插件** = 一个 OpenAPI 服务；**工具** = 插件里的一个 operation。三态模型在此处最严格（双层：plugin 与 tool 各有 draft/version）。
+**插件** = 一个 OpenAPI 服务；**工具** = 插件里的一个 operation。
+
+> **与原版的重要差异**：原版是「双层三态 + OAuth」（7 张表），minicoze 实现为 **2 张表**。
+> 这是本阶段唯一被接受的"做减法"——插件域的教学价值在
+> 「OpenAPI / curl 解析 → 工具 schema 生成 → LLM 自主调用」这条链路上，
+> 而不在发布体系上（三态模型已在阶段 4 学透）。
 
 | 表 | 说明 |
 | --- | --- |
-| `plugin_draft` / `plugin` / `plugin_version` | 插件三态 |
-| `tool_draft` / `tool` / `tool_version` | 工具三态（sub_url + method + operation schema） |
-| `plugin_oauth_auth` | 用户级 OAuth 授权 |
+| `plugin_draft` | 插件草稿（`spec` 原文 text + 解析出的工具 schema jsonb） |
+| `plugin_tool` | 工具（`sub_url` + `method` + operation schema） |
 
-**要点**：OpenAPI 文档是契约，每个 operation 解析成工具的 `schema`——**LLM 选工具时读的就是这段 schema**，写得清不清楚直接决定 Agent 会不会用。
+**产出的可复用能力**：`infra/oparser`（解析器接口 + OpenAPI 实现 + **curl 实现**）、
+`infra/toolcall`（工具调用绑定，被 chat 域的 ReAct 循环复用）。
 
 **验收标准**：智能体绑定一个 HTTP 工具后，对话中模型能自主发起真实调用并引用结果。
+✅ 已通过（轨迹里有真实的 `getStockQuote` 调用）
 
 ---
 
-### 阶段 6：知识库（RAG）
+### 阶段 6：知识库（RAG）🟡 计划已定稿
 
-四张表 + 两个检索引擎。minicoze 用 **pgvector（同库）+ PG tsvector** 替代原版的 Milvus + ES。
+> **完整设计、事件契约与分步计划见 [`docs/knowledge/PLAN.md`](docs/knowledge/PLAN.md)（交接级文档）。**
+
+四张表（1:1 保留，含 `knowledge_document_review`）+ **保真对齐原版的多中间件架构**。
+早期"用 pgvector + PG tsvector 替代 Milvus + ES"的方案**已废弃**——本阶段以学习
+coze-studio 架构为目标，不为了最小化而砍功能。
 
 | 表 | 说明 |
 | --- | --- |
 | `knowledge` | 知识库本体 |
 | `knowledge_document` | 文档（含 `parse_rule` / `table_info` 切分配置） |
-| `knowledge_document_slice` | 切片（向量化后写入 pgvector） |
-| `knowledge_document_review` | 预处理预览（异步状态机） |
+| `knowledge_document_slice` | 切片（向量写入 Milvus，全文写入 ES） |
+| `knowledge_document_review` | 预切片审阅（异步状态机，结果可复用） |
 
-**要点**：异步流水线——上传 → 预览切片 → 用户确认规则 → 正式入库 → 向量化 → 置为可用。
-`infra/embedding` 复用阶段 2 的 Embedding 模型实例（`model_instance.type = 1`）。
+**新增中间件**：MinIO（对象存储）/ Milvus + etcd（向量）/ Elasticsearch + IK（全文）/
+NSQ（事件总线）/ MinerU（PDF 解析）/ Attu（观测）。
+**核心原则**：PG 是唯一正本，其余全是可从正本重建的派生副本；
+写入顺序「正本 → 派生 → 状态」，删除顺序相反。
 
-**验收标准**：上传一篇文档，对话中提问能命中切片并给出引用标注（`message.meta_info`）。
+**里程碑**：M1 表 + MinIO → M2 NSQ + 异步切片 → M3 Milvus + dense →
+M4 ES + BM25 → M5 sparse 三路融合 + 召回对比视图 → M6 Rerank + MinerU + 图片/表格型。
+**每个里程碑只引入一个新中间件**，便于定位问题。
+
+**验收标准**：上传一篇文档，对话中提问能命中切片并给出引用标注（`message.meta_info`）；
+召回调试接口能并排展示各路召回结果与重叠度。
 
 ---
 
@@ -241,7 +258,7 @@ Agent 的「状态」分两层：结构化变量（可读写）与对话记忆�
 
 | 项 | 说明 |
 | --- | --- |
-| `files` + 对象存储 | 统一上传中心（`infra/storage` 接口已预留，MinIO 起步） |
+| `files` + 对象存储 | 统一上传中心。⚠️ `infra/storage` **实际尚未创建**（原稿"已预留"有误），首个使用者是阶段 6 的 MinIO 接入 |
 | `data_copy_task` | 跨空间复制/模板复制的异步任务（状态机） |
 | `kv_entries` | 通用 KV 兜底表（namespace + key），别滥用 |
 | `api_key` 表 + PAT | 阶段 1 暂缓的个人访问令牌（OpenAPI 鉴权用） |
@@ -273,10 +290,15 @@ Agent 的「状态」分两层：结构化变量（可读写）与对话记忆�
 
 ---
 
-## 7. 当前待办（进入阶段 5 之前）
+## 7. 当前待办（进入阶段 6 之前）
 
-1. **补完阶段 4 的三态发布模型**——`single_agent_version` + `single_agent_publish` 两表 + 发布 IDL + 运行时按 version 执行。
+> 阶段 5（插件与工具）已收工；阶段 4 的三态发布模型已完成。以下是仍然挂着的项：
+
+1. **插件域收尾 5 项**——curl 解析器错误文案、auth「不传 key 则沿用」分支、唯一约束映射（三选一未定）、
+   过期注释、两条工具消息补 `Status`。逐条清单见 `docs/knowledge/PLAN.md` §7.1。
 2. **挂 recovery 中间件**——`main.go` 目前只有 `ContextCacheMW` / `cors` / `SessionAuthMW`。
    阶段 8 的工作流执行引擎 panic 风险远高于 CRUD，需要这层安全网。
 3. `errno/user.go` 的 `ErrUserResourceNotFound` 占位符是 `{type} not found: {id}`，
    但调用方传的是 `KV("msg", ...)`——客户端会收到字面量。统一成 `"{msg}"`。
+4. **`outcome.Usage` 未累加（已实测确认）**——`application/chat/chat.go:561-566` 在多轮 ReAct
+   循环内做的是覆盖赋值，导致只记录最后一轮的 token。影响未来的成本/用量评估。
