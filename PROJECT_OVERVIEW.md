@@ -354,6 +354,10 @@ type AppDependencies struct {
 
 ## 6. 当前进度与未完事项
 
+> **状态时标**（2026-09-29）：阶段 0~5 已完成；**阶段 6（知识库）计划已定稿，代码尚未开始**。
+> 分阶段进度以 **`ROADMAP.md`** 为准；阶段 6 的详细设计 / 事件契约 / 里程碑拆解见
+> **[`docs/knowledge/PLAN.md`](docs/knowledge/PLAN.md)**（交接级文档，自包含）。
+
 ### 已完成（按 git 历史）
 
 1. **前端先行**：工作流编辑器、Agent IDE、资源库、空间管理、i18n、视觉规范（多个 P 阶段提交）
@@ -364,6 +368,11 @@ type AppDependencies struct {
 5. **Agent IDE 重排**：四栏（人设 / 配置图标栏 / 对话 / 轨迹），配置改为图标栏 + 浮层面板
 6. **conversation 域瘦身**：裸模型对话页下线，只保留 clear_history / trajectory /
    debug_session 三个接口；前端 service、mock、Swagger 同步清理
+7. **插件与工具域（阶段 5）**：实现为 2 表（`plugin_draft` + `plugin_tool`，非原版 7 表）；
+   双解析器（OpenAPI + **curl**）落在 `infra/oparser/impl/`；`infra/toolcall` 负责工具绑定，
+   被 chat 域的 ReAct 循环复用。验收通过：Agent 绑定 HTTP 工具后轨迹里有真实 `getStockQuote` 调用
+8. **智能体三态发布（阶段 4 收尾）**：`single_agent_version` + `single_agent_publish` 两表 +
+   发布 IDL/handler；运行时按 version 执行
 
 ### 未完事项
 

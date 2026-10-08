@@ -1,0 +1,926 @@
+# 阶段 6 · 知识库（RAG）实施计划
+
+> **交接级文档**：自包含，接手时**不需要**读任何开发对话历史。
+> 创建 2026-09-29 · 状态：**计划已定稿，代码尚未开始**
+>
+> 上游依据：`ROADMAP.md`（阶段划分的唯一事实来源）、`PROJECT_OVERVIEW.md`（架构与分层约定）、
+> coze-studio 源码（参考实现，位于 `E:\dev\coze-studio`）。
+> 本阶段的核心原则是 **保真对齐 coze-studio 架构**——因为项目目的就是学习它，
+> 所以**不为了"最小化"而砍功能**（这与阶段 5 插件的"做减法"取向相反，是有意的）。
+
+---
+
+## 0. 30 秒接手
+
+| 问题 | 答案 |
+| --- | --- |
+| 这是什么项目 | 手写学习版 **coze-studio**：Go 1.25 / Hertz / GORM / PostgreSQL 18 + React 18 / Ant Design 6。DDD 分层 + Thrift IDL 驱动代码生成 |
+| 现在在哪 | 阶段 0~5 已完成（用户空间 / 模型 / 对话 / 智能体草稿 / **插件与工具已收工**）。**阶段 6 计划已定稿，尚未写一行代码** |
+| 下一步做什么 | 见 §5 的 **M1**。第一个具体动作：写 `docker/init/08-knowledge.sql`（4 张表） |
+| 谁写什么 | **后端由用户自己写**；assistant 负责审查 / 实测 / 给方案，前端可由 assistant 写。详见 §1 |
+| 代码现状 | git HEAD `5b76891`，工作区干净。下列路径**全部尚不存在**：`backend/domain/knowledge`、`backend/application/knowledge`、`backend/infra/storage`、`backend/infra/eventbus`、`backend/infra/embedding`、`idl/knowledge` |
+| 本地服务 | 前端 vite `:5173`（`/api`→`127.0.0.1:8888`）、后端 `:8888`、PG + Redis（docker）已运行 |
+| 数据库现状 | `docker/init/` 已有 `01`~`07`，故本阶段 DDL 编号从 **`08-knowledge.sql`** 开始 |
+
+### 文档地图
+
+| 文件 | 作用 |
+| --- | --- |
+| `ROADMAP.md` | 11 个阶段的总览、依赖关系、全局设计模式（阶段 6 = 知识库） |
+| `PROJECT_OVERVIEW.md` | 后端分层约定、IDL→代码生成流程、HTTP 接口总表、DDL 全局约定、前端架构 |
+| **`docs/knowledge/PLAN.md`** | **本文档**：阶段 6 的完整设计、契约、里程碑拆解 |
+
+---
+
+## 1. 协作硬边界（先读，别踩）
+
+1. **后端代码由用户自己写。** assistant 的职责是：审查代码、实测验证、给出方案与模板。
+   **没有用户明确的"写进去"指令，不要动仓库里的后端文件。**（历史上曾因擅自写 `dal/plugin.go` 被要求全部还原）
+2. **前端是 assistant 的常规工作区**，但也要用户授权后才动。
+3. **设计文档先贴在对话里当草案**，用户确认后才落成文件。
+4. **不要 `git commit`** —— 等用户确认。
+5. 改代码前先分析；不确定先确认；组件库有现成的不重造轮子；操作逻辑不要太复杂。
+
+---
+
+## 2. 已锁定的架构决策（不要重新讨论）
+
+这些决策已经过用户逐条确认。**接手时直接执行，不要重新论证。**
+
+### 2.1 总体取向
+
+| # | 决策 |
+| --- | --- |
+| D1 | **保真优先**：目标是学习 coze-studio 架构，不为了最小化而砍功能（推翻早期"做减法"建议） |
+| D2 | **4 张表 1:1 保留**，含 `knowledge_document_review`（早期建议砍掉，已作废） |
+| D3 | 对象存储 / MQ / 多路召回**都要**，不砍 |
+
+### 2.2 中间件（8 个）
+
+| 中间件 | 角色 | 现状 |
+| --- | --- | --- |
+| PostgreSQL 18 | **唯一正本（source of truth）** | ✅ 已有 |
+| Redis 8 | 易失缓存（进度条、解析结果短期缓存） | ✅ 已有 |
+| MinIO | 文档原件 + MinerU 解析产物 + **Milvus 的底层存储**（一实例复用） | ⬜ M1 |
+| Milvus + etcd | 向量索引副本（etcd 是 Milvus 自身依赖，不是我们的组件） | ⬜ M3 |
+| Elasticsearch + IK | 全文索引副本（BM25） | ⬜ M4 |
+| NSQ | 事件总线（nsqlookupd + nsqd + nsqadmin 三容器） | ⬜ M2 |
+| MinerU | PDF/DOCX/PPTX/XLSX → Markdown 解析服务（自托管） | ⬜ M6 |
+| Attu | Milvus 可视化（`zilliz/attu`，版本对齐 Milvus 2.5.x） | ⬜ M3 |
+
+> **纪律：Attu 只用于观测，改数据一律走接口。** 否则会出现"正本与副本不一致"，极难排查。
+> **纪律：每个里程碑最多引入一个新中间件**，便于定位问题。
+
+### 2.3 数据一致性三原则
+
+| # | 原则 |
+| --- | --- |
+| D4 | **只有 PG 是正本**，Milvus / ES / MinIO / Redis 全是派生——都能从 PG 重建。出故障时的修复方式是"重建索引"，不是"抢救数据" |
+| D5 | **写入顺序 = 正本 → 派生 → 状态**：`写 PG 切片行(拿 id) → 写 Milvus → 写 ES → 最后置 PG.status=1`。反过来做会产生**孤儿向量** |
+| D6 | **删除顺序与写入相反**：先置 PG 软删（对外立刻不可见）→ 再异步清副本 → 最后才物理删 |
+
+### 2.4 检索链路
+
+| # | 决策 |
+| --- | --- |
+| D8 | **三路召回**：`dense`(Milvus, COSINE) + `sparse`(Milvus, IP) + `bm25`(ES, IK)，**在应用层统一 RRF 融合**（不用 Milvus 内置的 `hybrid_search`/`RRFRanker`，因为那会变成两级融合、且看不到各路独立结果） |
+| D9 | **embedding = BGE-M3**（569M 参数 / **1024 维** / 同时产出 dense + sparse + colbert）。**部署在 CPU**，把 GPU 显存让给 MinerU；接口用 HTTP + OpenAI 兼容协议，将来换云 API 只改配置 |
+| D10 | **rerank 分两阶段**：P0 只做 RRF 融合（零依赖）；**M6** 再接本地 `bge-reranker-base`（cross-encoder 精排） |
+| D13 | **多知识库合并 = RRF 融合 + 每库保底 1 条**；库再多就走 Agentic 路由，而不是继续调合并参数 |
+
+> RRF 公式：`score(doc) = Σ 1 / (k + rank_i(doc))`，`k` 默认 60。它**只看排名、不看分数**，
+> 这正好解决"余弦相似度 0~1 vs BM25 无上界"的量纲不可比问题。
+
+### 2.5 切片方案（三件套）
+
+| # | 决策 |
+| --- | --- |
+| D11 | **① Markdown 标题层级为硬边界**（`#`/`##`/`###`）→ **② 递归切**（中文分隔符从粗到细：`["\n\n","\n","。","！","？","；","，"," ",""]`）→ **③ 加 `parent_id` 父子切片**（小块召回、父块喂 LLM）→ **④ Contextual Retrieval**（每块补一句上下文再索引） |
+| D12 | **索引进 Milvus/ES 的文本 = `context_summary + content`；`slice.content` 列永远存原文**。⚠️ 这条要写进代码注释，否则将来会困惑"为什么向量里有句奇怪的话" |
+| D23 | **`ChunkSize` 语义 = token**（不是字符）。⚠️ 必须用 **BGE-M3 的 tokenizer（XLM-R）** 计算，不是 OpenAI 的 tiktoken——两者对中文切分差异很大 |
+| D22 | **token 预算取"标准档"**：chunk **400 token** / overlap **15%** / 初筛 top_k **20** / 重排后保留 **5** / 上下文总量 **≤2500 token** / 历史对话 **5 轮** |
+
+> **不要用 SemanticChunker**（语义切分）：块大小不可控、建索引要多跑一遍 embedding、收益不稳定。
+> 业界事实标准是「结构感知切分（L1.5）+ 上下文增强（L3）」的组合，这也是上面的方案。
+
+### 2.6 事件契约与运行时
+
+| # | 决策 |
+| --- | --- |
+| D7 | MQ = **NSQ**（coze compose 默认就是它） |
+| D15 | **5 个保真 event type + 1 个新增**：`index_documents` / `index_document` / `index_slice` / `delete_knowledge_data` / `document_review` + **`drop_knowledge`**（新增，见 §4.2） |
+| D16 | payload **加显式 json tag（snake_case）** + 加 `Version int`（默认 1）。coze 外层 `Event` 没有 tag，是它的不一致处 |
+| D17 | **加补偿扫描**：用 PG 当任务队列（扫 `status IN (0,4) AND updated_at < now()-10min` 重投事件）。这是"PG 是正本"原则的直接红利，补上了"NSQ 没有死信队列"的洞 |
+| D18 | **消费端必须维持 6 条不变量（I1~I6）**，见 §4.2.5 |
+| D19 | `message.meta_info` 存**引用契约**（含每路原始分数），见 §4.5 |
+| D20 | **做召回对比视图**：后端调试接口在 **M3 就加**，UI 放 M5。它同时是**评估模块的输入格式** |
+| D25 | `.wslconfig` 已写入 `memory=24GB / swap=8GB`（待 `wsl --shutdown` 生效） |
+
+### 2.7 环境
+
+| # | 决策 |
+| --- | --- |
+| D24 | **ES = 官方 `8.18.0` 镜像 + IK `8.18.0` 插件**（已实测：`release.infinilabs.com` 上 `8.18.0` 确实存在，版本号不用改）。IK 是社区插件，需自建 Dockerfile |
+
+---
+
+## 3. 环境与中间件配置
+
+### 3.1 硬件与资源分配（已实测）
+
+| 项 | 值 |
+| --- | --- |
+| 物理内存 | **31.8 GB** |
+| WSL2 原始可见内存 | **15.5 GB**（默认只给一半 —— 这就是为什么要写 `.wslconfig`） |
+| `.wslconfig` | `C:\Users\Kid\.wslconfig`，`memory=24GB` / `swap=8GB`，**已写入，待生效** |
+| 生效方式 | `wsl --shutdown` 后重启 Docker Desktop（⚠️ 会中断所有容器，包括非本项目的 `workbuddy*`） |
+| 验证命令 | `docker info --format '{{.MemTotal}}'` → 期望约 `25.7e9` |
+| GPU | **RTX 5060 8GB（Blackwell sm_120）** |
+| 磁盘 | MinerU 模型 20GB+，WSL vhdx 会膨胀到 50~80GB，需预先规划 |
+
+**显存分配（关键约束）**：MinerU pipeline 后端需 4GB 常驻，BGE-M3 需 ~3GB，reranker ~1GB —— 三者之和超 8GB。
+→ **决策：embedding 与 reranker 都走 CPU，MinerU 独占 GPU。**（索引是异步任务，CPU 慢点无感）
+
+**托管内存分配建议**（在 24GB 容器内存内）：
+
+| 组件 | 内存 | 配置要点 |
+| --- | --- | --- |
+| Elasticsearch | 4 GB | **必须显式 `ES_JAVA_OPTS=-Xms2g -Xmx2g`** + `mem_limit: 4g`，否则它按"可见内存一半"要，能吃 12GB |
+| Milvus (standalone) | 2~3 GB | |
+| etcd / MinIO | 各 0.5 GB | |
+| MinerU (pipeline) | 6~10 GB | 峰值在解析那一刻 |
+| PG / Redis | 各 0.5~1 GB | Redis 加 `maxmemory 256mb --maxmemory-policy allkeys-lru` |
+| NSQ ×3 / 后端 / 前端 / Attu | ~2 GB | |
+
+### 3.2 必须先做的环境准备
+
+```powershell
+# ① 让 .wslconfig 生效（会重启所有容器，注意时机）
+wsl --shutdown
+# 之后重启 Docker Desktop，验证：
+docker info --format '{{.MemTotal}}'      # 期望 ~25.7e9
+
+# ② WSL2 必须调 map count，否则 ES 起不来（Docker Desktop 新版通常已设好）
+wsl -d docker-desktop sysctl -w vm.max_map_count=262144
+```
+
+### 3.3 PyTorch 与 sm_120（Blackwell）坑
+
+RTX 5060 是 sm_120，**PyTorch 必须 ≥ 2.7 且为 cu128 编译版**，否则报
+`no kernel image is available for execution on the device`：
+
+```powershell
+pip install torch --index-url https://download.pytorch.org/whl/cu128
+python -c "import torch;print(torch.__version__, torch.cuda.get_device_capability(0))"   # 期望 (12, 0)
+```
+
+> MinerU 新镜像 base = vllm 0.11.2 + torch 2.9，那边没问题；**坑在自己跑的 Python embedding 服务上**。
+
+---
+
+## 4. 领域设计
+
+### 4.1 表结构（`docker/init/08-knowledge.sql`）
+
+4 张表 1:1 对齐 coze 的 `knowledge` / `knowledge_document` / `knowledge_document_review` / `knowledge_document_slice`，
+**逐条偏差如下**（每个偏差都要写进 SQL 注释）：
+
+| 偏差 | 说明 |
+| --- | --- |
+| **砍掉 `app_id`** | minicoze 没有 app 域（阶段 9 才有），该列恒空 |
+| **保留 `status`** | coze 三套状态枚举不一致（DB `0/1/2`、跨域模型 `0/1/9`、thrift 另一套）→ **minicoze 只留一套** |
+| **保留 `format_type` 取值空间** | `0=Text / 1=Table / 2=Image / 3=Database`（**4 个值**，已核实）。M1~M5 只实现 `0`，**列与取值空间全保留**；`1=Table` 与阶段 7（NL2SQL）合并，`2=Image` 放 M6，`3=Database` 暂不实现 |
+| **`source_type` 新增 `3 = URL`** | coze 只有本地上传 / 自定义内容等；我们要支持"从 URL 抓取" |
+| **新增 `parse_engine` 列** | 记录用了哪个解析器（`builtin` / `mineru`），便于排查与重放 |
+| **向量不在 PG** | coze 用 Milvus，我们也一样（早期方案"pgvector"已废弃，见 §7.2） |
+| **保留 `sequence` 为 `numeric(20,5)`** | 对齐 coze（切片序号支持小数，便于插空） |
+| **不建原版的 `idx_uri` / `idx_sequence`** | 索引策略不同 |
+| **切片状态只留一套枚举** | 见下 |
+| **`review.type` → `file_extension`** | coze 那个 `type varchar(10)` 实际存的是文件扩展名，名字误导 |
+
+**切片状态枚举（唯一一套）**：`0 处理中 / 1 生效 / 2 失效`（+ 软删用 `deleted_at`）
+**文档状态枚举**（已核实 coze 内部/对外两套，我们只留一套）：
+内部 `Init=-1 / Uploading=0 / Chunking=4 / Enable=1 / Disable=2 / Deleted=3 / Failed=9`；
+对外 `DocumentStatus` 映射为 `Processing=0 / Enable=1 / Disable=2 / Deleted=3 / Resegment=4 / Refreshing=5 / Failed=9`
+（coze 把内部的 `-1/0/4` 全部对外暴露成 `Processing=0`，前端只认对外那套）
+
+**全局 DDL 约定**（详见 `PROJECT_OVERVIEW.md` §5.2，写 SQL 前必读）：
+- `unsigned` → `bigint`；`AUTO_INCREMENT` → `GENERATED BY DEFAULT AS IDENTITY`
+- `tinyint` → `smallint`；`mediumtext` → `text`；`JSON` → `jsonb`
+- 行内 `COMMENT` → `COMMENT ON` 语句
+- **软删统一 `deleted_at bigint 毫秒`**，禁用 GORM `.Delete()`，显式 `UPDATE deleted_at = ?`
+- 索引名加表名前缀（PG 索引名 schema 级唯一）
+- **不建外键约束**，引用完整性由应用层保证
+- 时间戳统一 bigint 毫秒
+
+---
+
+### 4.2 事件契约
+
+#### 4.2.1 Topic 与消费组
+
+```go
+// types/consts/consts.go
+MQTypeKey   = "MINICOZE_MQ_TYPE"      // nsq
+MQServer    = "MINICOZE_MQ_SERVER"    // nsqd:4150
+
+MQTopicKnowledge        = "minicoze_knowledge"
+MQConsumeGroupKnowledge = "cg_knowledge"
+```
+
+**M2 只建 1 个 topic。** coze 另有 `opencoze_search_resource`（知识库元数据同步给检索域）与
+`opencoze_search_app`（应用域），那属于 search 域/agent 域的东西 —— 等做到再建。
+M1~M5 期间知识库的创建/改名/删除**同步处理**即可。
+
+#### 4.2.2 EventType（5 保真 + 1 新增）
+
+```go
+type EventType string
+
+const (
+    // 保真：coze 原样 5 个
+    EventTypeIndexDocuments      EventType = "index_documents"        // 批量入口
+    EventTypeIndexDocument       EventType = "index_document"         // 单文档全流程
+    EventTypeIndexSlice          EventType = "index_slice"            // 单切片只写副本
+    EventTypeDeleteKnowledgeData EventType = "delete_knowledge_data"  // 按 SliceIDs 删副本
+    EventTypeDocumentReview      EventType = "document_review"        // 预切片/审核
+
+    // 新增：删知识库时清整个 collection
+    EventTypeDropKnowledge       EventType = "drop_knowledge"
+)
+```
+
+| event type | 触发时机（谁投） | 消费者干什么 | 实现里程碑 |
+| --- | --- | --- | --- |
+| `index_documents` | HTTP 创建文档成功后（同步链路最后一步），带完整 `Documents` | **fan-out** 成 N 条 `index_document` 逐条投 | M2 |
+| `index_document` | ① fan-out 出来 ② resegment 改切分策略后 | parse → chunk → embed → 写 Milvus/ES → 置状态 | M2 |
+| `index_slice` | 手工新增/修改切片后 | 只把该切片写进 Milvus/ES | M5 |
+| `delete_knowledge_data` | 删文档 / 删切片后（DB 已软删） | 按 `SliceIDs` 从 Milvus/ES 删 | M2 |
+| `document_review` | 发起预切片/审核后（每个 review 一条） | parse+chunk → 结果写 MinIO → 更新 review 行 | M6 |
+| `drop_knowledge` | 删知识库时（DB 已软删） | drop Milvus collection + 删 ES index + 清 MinIO 前缀 | M3 |
+
+> **`drop_knowledge` 是有意偏离 coze 的**：coze 删知识库是**全同步**的
+> （drop 物理表 → drop collection → 软删 DB），意味着 HTTP 会阻塞到 Milvus 清完，
+> 且中途失败会留下"DB 已删、collection 还在"的**不可恢复**残渣（DB 行都没了就没了清理线索）。
+> 我们改成异步，符合 D6 的删序原则，失败也能靠"正本 vs collection 列表对账"修复。
+
+#### 4.2.3 Payload 信封
+
+```go
+// domain/knowledge/entity/event.go
+type Event struct {
+    Type        EventType
+    Version     int          // 默认 1
+    KnowledgeID int64
+    Documents   []*Document  `json:"Documents,omitempty"`
+    Document    *Document
+    Slice       *Slice
+    SliceIDs    []int64
+    DocumentReview *Review
+}
+```
+
+| 设计点 | 决定 |
+| --- | --- |
+| **加显式 json tag（snake_case）** | 消息契约是**跨进程协议**，不应依赖 Go 字段名（重构字段名 = 破坏协议） |
+| **加 `Version`** | 消息契约必须能演进："只加字段不改语义"即可兼容；破坏性变更时按版本分发 |
+| **payload 不带 attempts / timestamp** | **NSQ 协议头已自带**（8B nanosecond 时间戳 + 2B attempts + 16B msgID），重复放是浪费 |
+| **id 类型：payload 用 `int64`** | ⚠️ 这是**有意的分层**：HTTP 层（前端可见）必须 string 化（雪花 ID 超 JS `MAX_SAFE_INTEGER`），MQ 层（生产者/消费者都是 Go）用 int64 无精度问题。**纪律：MQ payload 永不能直接透传给前端** |
+
+各事件的字段组合：
+
+| event type | 必填字段 |
+| --- | --- |
+| `index_documents` | `KnowledgeID` + `Documents[]` |
+| `index_document` | `KnowledgeID` + `Document` |
+| `index_slice` | `KnowledgeID` + `Slice` |
+| `delete_knowledge_data` | `KnowledgeID` + `SliceIDs[]` |
+| `document_review` | `Document` + `DocumentReview` |
+| `drop_knowledge` | `KnowledgeID` |
+
+子结构体的 json tag（coze 这几个**有** tag，照抄）：
+
+```go
+// —— HTTP 契约层：真实字段名（来源 idl/data/knowledge/document.thrift，已核对）——
+type ChunkStrategy struct {
+    Separator         string `json:"separator"`
+    MaxTokens         int    `json:"max_tokens"`            // ⚠️ 单位 = token（字段名本身就是证据）
+    RemoveExtraSpaces bool   `json:"remove_extra_spaces"`
+    RemoveUrlsEmails  bool   `json:"remove_urls_emails"`
+    ChunkType         int    `json:"chunk_type"`            // 0 Default / 1 Custom / 2 Level
+    CaptionType       int    `json:"caption_type"`           // 0 Auto / 1 Manual
+    Overlap           int    `json:"overlap"`
+    MaxLevel          int    `json:"max_level"`              // 按 Markdown 标题层级切的最大深度
+    SaveTitle         bool   `json:"save_title"`             // 标题是否写进切片内容
+}
+
+type ParsingStrategy struct {
+    ParsingType     int  `json:"parsing_type"`      // 0 FastParsing / 1 AccurateParsing
+    ImageExtraction bool `json:"image_extraction"`
+    TableExtraction bool `json:"table_extraction"`
+    ImageOCR        bool `json:"image_ocr"`
+}
+```
+
+**四条要点**：
+
+1. ⭐ **`MaxLevel` + `SaveTitle` 正好对上我们的「Markdown 标题优先」方案** —— 不需要新增字段，
+   只要把 `ChunkType` 的取值语义定清楚（`2 = Level` 就是按层级切）
+2. **`chunk_type=0`（Default）时后端会静默忽略其余所有切分字段**，套用内置默认策略
+   （coze 的默认是 `size=800` / `separator=\n` / `overlap=10`）。我们保留这个语义，
+   但把默认值换成 §D22 的标准档
+3. **`ParsingType` 的语义是 `Fast / Accurate`**，不是 `auto / text / ocr`。
+   `FastParsing` 会强行把 `image_extraction` / `table_extraction` / `image_ocr` 三个开关置 false
+4. ⚠️ **coze 在 IDL 层与 entity 层用了两套字段名**：IDL 是 `max_tokens` / `max_level`，
+   entity（落 jsonb 的）是 `chunk_size` / `max_depth`。**我们统一用 IDL 这套**（它是 HTTP 契约）
+
+#### 4.2.4 投递与重试语义
+
+**[保真] coze 的做法**：7 处投递全是**同步阻塞**（`Publish` 等响应），失败 `return err` → HTTP 500。
+因为投递点通常在 DB 写入**之后**，所以失败会留下"已落库、永不索引"的残留，且**无补偿**。
+
+**[我们的改进] 补偿扫描（用 PG 当任务队列）**：
+
+```
+每 60 秒：
+  SELECT id, knowledge_id, status FROM minicoze_knowledge_document
+  WHERE status IN (0, 4) AND deleted_at IS NULL AND updated_at < now() - interval '10 minutes'
+  → 对每条重新投递 index_document
+
+  SELECT id FROM minicoze_knowledge
+  WHERE status = 2 AND deleted_at IS NOT NULL AND updated_at < now() - interval '10 minutes'
+  → 重投 drop_knowledge
+```
+
+**为什么安全**：消费端是幂等的（见 I1/I3）。重复投递只浪费一点算力。
+
+**NSQ 的真实语义（已核实，和直觉不同）**：
+
+| 项 | 真实行为 |
+| --- | --- |
+| 重投延迟 | `min(Attempts × DefaultRequeueDelay, MaxRequeueDelay)` → **线性增长**，不是指数 |
+| 默认值 | `DefaultRequeueDelay=90s` / `MaxRequeueDelay=15min` / **`MaxAttempts=5`**（go-nsq 客户端默认） |
+| **死信队列** | ❌ **NSQ 根本没有 DLQ**。超过 MaxAttempts 后消息被**静默丢弃**，只触发客户端 callback |
+| attempts 归零 | **做不到**。`REQ` 不会重置 attempts |
+| 处理超时 | `--msg-timeout` 默认 **1m** → 超时自动 requeue |
+| 长任务 | 用 `TOUCH` 命令重置计时器 |
+| 消费者退避 | 失败时设 `RDY 0` 暂停消费，指数退避（`MaxBackoffDuration` 默认 2m） |
+
+**⚠️ 因此：`--msg-timeout` 必须调到 `10m`**（nsqd 启动参数）。
+`index_document` 含解析，很可能超过默认的 1 分钟。M6 接 MinerU 后天然变成"投递任务 + 轮询 task_id"模式，不会长占消息。
+
+**错误分类**（保真 coze）：
+
+```go
+switch event.Type {
+case ...:
+    // ...
+default:
+    return errno.ErrKnowledgeNonRetryableCode   // → 不 requeue，直接 ACK
+}
+```
+- **可重试**：网络抖动、MinerU 超时、Milvus 挂了、DB 死锁
+- **不可重试**：文件损坏、格式不支持、embedding 维度不符、知识库不存在
+- ⚠️ **不可重试时也必须把错误写进 PG**（`status=9` + `fail_reason`），否则用户只看到"处理中"却永远等不到
+
+#### 4.2.5 消费端必须维持的 6 条不变量（Invariants）
+
+**这一节规定"必须满足什么"，不规定"怎么写"。**
+
+| # | 不变量 |
+| --- | --- |
+| **I1** | **入口用 PG 状态机 CAS**，不用 Redis：<br>`UPDATE ... SET status=4, updated_at=now() WHERE id=? AND status IN (0,9) AND deleted_at IS NULL`<br>`affected_rows = 0` → 已有 worker 在处理 / 已完成 → 直接 ACK 跳过 |
+| **I2** | **处理前先检查正本可见性**（防幽灵复活）：若 `deleted_at IS NOT NULL` 则直接 ACK，**不要写向量**。因为 `delete_knowledge_data` 与 `index_document` **可能乱序**，不检查会导致「已删除文档的切片被重新写进 Milvus」的**永久幽灵** |
+| **I3** | **切片写入用 upsert**，配**部分唯一索引**：<br>`CREATE UNIQUE INDEX uk_..._doc_seq ON minicoze_knowledge_document_slice (document_id, sequence) WHERE deleted_at IS NULL;`<br>重切时"先软删旧的 → 再 upsert 新的"，天然幂等 |
+| **I4** | **写入顺序固定：正本 → 派生 → 状态**（= D5） |
+| **I5** | **解析产物必须落 MinIO**（key 建议 `knowledge/{kid}/document/{docID}/parsed.json` + `.md`）<br>→ 重投 / resegment 时直接取，**不再调一次 MinerU** |
+| **I6** | **区分可重试 / 不可重试错误**，且不可重试时也要写 `status=9` + `fail_reason` |
+
+> **为什么比 coze 的 Redis 缓存更好**：coze 用 Redis key `index_doc_cache:{kid}:{docID}` 存
+> `{ProcessingIDs, LastProcessedNumber, ParseUri}` 来补偿 MQ 不可靠。Redis 会丢（重启/淘汰），PG 不会。
+> 我们的 CAS + 补偿扫描覆盖了它的全部职责，且不引入第二份状态。
+
+### 4.3 检索链路
+
+#### 4.3.1 写入链路（异步）
+
+```mermaid
+sequenceDiagram
+    participant FE as 前端
+    participant API as Go API
+    participant PG as PostgreSQL(正本)
+    participant OSS as MinIO
+    participant MQ as NSQ
+    participant W as 索引 Worker
+    participant MU as MinerU
+    participant MV as Milvus
+    participant ES as Elasticsearch
+    participant RD as Redis
+
+    FE->>API: POST /knowledge/doc/upload (multipart)
+    API->>OSS: 存原件 → uri
+    API->>PG: 写文档行 (status=0 上传中)
+    API->>MQ: 投 index_documents
+    API-->>FE: 立即返回（前端显示"排队中"）
+    MQ->>W: 消费
+    W->>PG: status=4 切片中
+    W->>OSS: 取原件（或直接用 MinIO 解析产物缓存）
+    W->>MU: POST /tasks（M6 起）
+    MU-->>W: Markdown + middle JSON
+    W->>OSS: 存解析产物（重切时复用）
+    W->>PG: 写切片行 (status=0，拿 id)
+    W->>MV: 写向量 (PK = slice.id)
+    W->>ES: 写全文
+    W->>PG: 切片 status=1；文档 status=1 生效
+    W->>RD: 进度
+```
+
+#### 4.3.2 检索链路（同步，对话时调用）
+
+```
+用户问题
+  → query rewrite（多轮才做）
+  → 并行三路召回：
+      ① dense  : Milvus, COSINE, top 20
+      ② sparse : Milvus, IP,     top 20
+      ③ bm25   : ES, IK+BM25,    top 20
+  → min_score 在每路内部先过滤
+  → 应用层统一 RRF 融合 (k=60)
+  → 重排：P0 直接截断 top 5；M6 接 bge-reranker-base
+  → 组装上下文（带引用编号）+ 写 message.meta_info
+  → LLM 回答
+```
+
+**⚠️ 三个易踩的点**：
+1. **`min_score` 必须在每路内部先过滤**。RRF 输出的分数是 `1/(60+rank)` 量级（约 0.016），拿它跟 0.5 比毫无意义
+2. **不用 Milvus 内置 `hybrid_search`**（否则两级融合，指标混乱且看不到各路独立结果）。代价只是多一次网络往返（几 ms）
+3. **`min_score` 的默认值必须实测标定，不能照抄**。BGE 系模型余弦相似度普遍偏高（0.6~0.9 常见），照抄 coze 的 0.5 几乎不过滤
+
+#### 4.3.3 Milvus Collection 设计
+
+```
+collection: minicoze_<knowledge_id>          # 对齐 coze 的 opencoze_<knowledgeID>
+  id            INT64  (主键 = slice.id)
+  document_id   INT64
+  knowledge_id  INT64
+  creator_id    INT64
+  text_content  VARCHAR(8192)
+indexes:
+  dense_vector   FLOAT_VECTOR(1024) → HNSW (M=16, efConstruction=200) + COSINE
+  sparse_vector  SPARSE_FLOAT_VECTOR → SPARSE_INVERTED_INDEX + IP + inverted_index_algo=DAAT_MAXSCORE
+```
+
+**Milvus sparse 的硬约束（已核实官方文档）**：
+
+| 项 | 约束 |
+| --- | --- |
+| 维度 | **不用指定**（官方原文 "No need to specify the dimension"）。内部是 `map<uint32,float>`，占用 ∝ **非零元素个数** |
+| 度量 | **只有 `IP`**（+ `BM25` 仅用于内置全文检索）。官方理由：维度太高，L2/余弦无意义 |
+| 索引 | **只有 `SPARSE_INVERTED_INDEX`**；`SPARSE_WAND` 自 2.5.4 起废弃 → 用 `inverted_index_algo: "DAAT_WAND"` |
+| 不支持 | range search / grouping search / search iterator |
+| 数据要求 | **至少一个非零值**，且 index 必须非负 |
+| 请求上限 | 单次 RPC ≤ **64 MB** |
+| dense 对照 | `FLOAT_VECTOR` 维度范围 **2–32,768** |
+
+> "维度"在 sparse 语境下的真实含义 = **词表大小**（BGE-M3 是 250002）。
+> ⚠️ **不同 embedding 模型的 sparse 向量不能混在同一 collection**（词表不同 → token_id 语义不同），换模型必须重建索引。
+
+#### 4.3.4 embedding 接口（`infra/embedding`，M3 新建）
+
+```go
+type Embedder interface {
+    Embed(ctx context.Context, texts []string) ([]DenseVector, error)
+    EmbedHybrid(ctx context.Context, texts []string) ([]HybridVector, error)   // M5 起用
+}
+type HybridVector struct {
+    Dense  []float32
+    Sparse map[uint32]float32     // {token_id: weight}
+}
+```
+
+- **M3 只实现 `Embed`**（dense）；**M5 加 `EmbedHybrid`**
+- 本地服务用官方 `FlagEmbedding` 包一层 HTTP（**不能用 TEI**，它只吐 dense）：
+
+```python
+from FlagEmbedding import BGEM3FlagModel
+model = BGEM3FlagModel('BAAI/bge-m3', use_fp16=True)
+out = model.encode(texts, return_dense=True, return_sparse=True, max_length=512)
+```
+- 对外暴露 `/v1/embeddings`（OpenAI 兼容），**以后换云 API 只改 base_url**
+- **检索时 query 也要算 sparse** → 一次调用同时拿 dense_q 和 sparse_q（同一次 forward，零额外开销）
+
+**BGE-M3 事实**：569M 参数 / 权重 fp16 ≈ 1.14GB / 最大 8192 token / 1024 维 / 同时产出 dense+sparse+colbert。
+显存：权重 + 单批激活 ≈ **2.5~3.5 GB**（batch=8, 512 token）。
+**embedding 模型没有 KV cache**（不生成 token），显存占用是**常数**，不随库大小增长。
+
+#### 4.3.5 存储成本（10 万条切片）
+
+| 副本 | 开销 |
+| --- | --- |
+| Milvus dense (1024×fp32) | 400 MB |
+| Milvus sparse（约 50 非零） | 50 MB |
+| ES 全文索引 | 约原文 1~2 倍 |
+| **合计** | **~5 KB/切片**，绝对值极小 —— 不必为存储纠结三路 |
+
+### 4.4 Elasticsearch 配置（M4）
+
+**自建 Dockerfile**（IK 是社区插件，不在 Elastic 官方插件列表）：
+
+```dockerfile
+# docker/es-ik/Dockerfile
+ARG ES_VERSION=8.18.0
+FROM docker.elastic.co/elasticsearch/elasticsearch:${ES_VERSION}
+RUN bin/elasticsearch-plugin install --batch \
+      https://get.infini.cloud/elasticsearch/analysis-ik/${ES_VERSION}
+```
+
+**⚠️ 版本必须严格一致**（差最后一位都会在安装时校验失败）。已实测 `8.18.0` 这版 IK 存在。
+
+**分词器配置**（IK 官方推荐组合）：
+
+```json
+{
+  "settings": { "analysis": { "analyzer": {
+      "ik_index_analyzer":  { "type": "custom", "tokenizer": "ik_max_word" },
+      "ik_search_analyzer": { "type": "custom", "tokenizer": "ik_smart" }
+  }}},
+  "mappings": { "properties": {
+      "text_content": { "type": "text",
+        "analyzer": "ik_index_analyzer", "search_analyzer": "ik_search_analyzer" }
+  }}
+}
+```
+
+- **建索引用 `ik_max_word`**（细粒度，拆得最全）、**查询用 `ik_smart`**（粗粒度，避免噪声）
+- **不装 IK 的话，ES 默认分词器把中文按单字切 → 全文召回形同虚设**。（coze 的 compose 里没看到 IK 配置，这是它的缺陷，这里做得更好）
+
+**验证命令**：
+
+```powershell
+docker exec minicoze-es elasticsearch-plugin list        # 期望：analysis-ik
+'{"analyzer":"ik_max_word","text":"中华人民共和国国歌"}' | Set-Content -Encoding utf8 $env:TEMP\ik.json
+curl.exe -s -XPOST "http://localhost:9200/_analyze" -H "Content-Type: application/json" --data-binary "@$env:TEMP\ik.json"
+```
+
+**其它必抄的 coze 配置**：`xpack.security.enabled=false`、`discovery.type=single-node`、
+`cluster.routing.allocation.disk.watermark.low=99%`（否则 ES 会因磁盘水位变只读）。
+
+### 4.5 `message.meta_info` 契约
+
+`message` 表**已有 `meta_info` 列但完全没用**（实测确认）—— 这正是引用契约的落点，**零改表成本**。
+
+```json
+{
+  "v": 1,
+  "citations": [
+    { "index": 1, "knowledge_id": "...", "knowledge_name": "产品手册",
+      "doc_id": "...", "doc_name": "安装指南.md", "slice_id": "...",
+      "sequence": 12, "score": 0.87, "recall": ["dense","bm25"], "content": "..." }
+  ],
+  "retrieval": {
+    "strategy": "hybrid", "top_k": 5, "min_score": 0.5,
+    "knowledge_ids": ["..."], "candidates": 60, "cost_ms": 142,
+
+    "routes": {
+      "dense":  [{ "id": 123, "score": 0.87 }, { "id": 456, "score": 0.85 }],
+      "sparse": [{ "id": 789, "score": 12.4 }, { "id": 123, "score": 9.1  }],
+      "bm25":   [{ "id": 789, "score": 8.9  }, { "id": 321, "score": 7.2  }]
+    },
+    "fused": [{ "id": 789, "rrf": 0.032 }, { "id": 123, "rrf": 0.028 }],
+    "latency_ms": { "dense": 12, "sparse": 9, "bm25": 21, "fusion": 2 }
+  },
+  "llm":   { "model_id": "...", "temperature": 0.7 },
+  "usage": { "input_tokens": 1234, "output_tokens": 567 }
+}
+```
+
+**三条约束**：
+
+1. **`citations[].index` 必须与注入 LLM 的顺序一致**（否则引用编号对不上）
+2. **引用自包含**（`knowledge_name`/`doc_name`/`content` 一起存）—— 将来知识库改名/删除后仍能展示
+3. **`retrieval.routes` 存每路原始分数**（每路最多 20 条）—— ⭐ 这是**评估模块的原料**：没有它就只能算"最终答案好不好"，算不出"检索这层贡献了多少"、"各路消融对比"
+
+> 体积：3 路 × 20 条 × ~30 B ≈ **2 KB**，`meta_info` 是 text 列，完全可接受。
+> P0 **不做字符级 offset 高亮**。
+
+### 4.6 召回对比视图（M3 后端 / M5 前端）
+
+**同一个接口，两个用途**：① 调试召回质量 ② 作为评估模块的输入格式。
+
+```
+POST /api/knowledge/debug/retrieve
+{
+  "knowledge_ids": ["..."],
+  "query": "怎么退款",
+  "routes": ["dense","sparse","bm25"],     // 可单独开关 → 天然支持消融实验
+  "top_k": 20, "min_score": 0.5,
+  "fusion": "rrf", "rrf_k": 60,
+  "trace": true
+}
+
+Response:
+{
+  "routes": { "dense":[{slice_id,score,rank,content_preview}], "sparse":[...], "bm25":[...] },
+  "fused":  [{slice_id, rrf_score, ranks:{dense:1,bm25:3}}],
+  "stats":  { "overlap_matrix": {...}, "latency_ms": {...}, "candidates": 60 },
+  "trace_id": "..."
+}
+```
+
+**对齐点**：`routes` 的结构 = `meta_info.retrieval.routes` 的结构 = 评估指标计算器的输入结构。**一份结构，三处复用。**
+
+> coze 的"召回测试"**只存在于前端 devops 平台的 IDL 里，后端没实现**。我们实现它，这一块就比 coze 更完整。
+
+### 4.7 智能体评估的扩展性（前期只做两件事）
+
+评估（Evaluation）是后续的重要版块。**前期唯一要做的事 = 保证原料完整 + 锚点稳定**，而不是提前建评估表。
+
+#### 已就绪的资产（实测确认）
+
+| 资产 | 位置 | 对评估的价值 |
+| --- | --- | --- |
+| `run_record` 表 | conversation 域 | `ModelID`（模型快照）/ `ChatRequest`（请求快照）/ `Usage`（token）/ `FirstTokenAt`+`CompletedAt`（延迟）/ `Status`+`LastError`（成败归因）/ `Source`（区分 API/Web 流量）/ **`Ext`（空着的扩展位）** |
+| `message` 表 | conversation 域 | `MessageType` 已有 `function_call`/`tool_response`/`knowledge`/`answer`（**每个工具调用/响应都是独立消息行**）→ 天然就是轨迹的持久化形态；`ModelContent`（发给模型的原文）/ `Ext`（call_id + **cost_ms**）/ `ReasoningContent`（思维链） |
+| `message.meta_info` | conversation 域 | **空闲的落点**，留给 §4.5 的检索契约 |
+
+#### 两条纪律
+
+**纪律 A：评估数据集必须"自包含快照"，不能靠外键引用。**
+`eval_dataset_item` 存 input/expected_output 的**内容副本**，而不是"指向 message 123 的外键"——
+否则删掉某个会话，评估集就断了。`source_run_id`/`source_message_id` 只作为**可空的溯源线索**。
+
+**纪律 B：现在只保证"锚点稳定"，不建空结构。**
+`eval_result` 将来挂 `message_id`（在线评估）和 `run_id`（离线回放）—— 这两个 ID 现在就是稳定全局唯一的（雪花）。
+**空表比没表更误导**：一年后你才会知道真正要评什么，现在建的字段设计大概率全错。
+
+#### 评估阶段会建的表（现在不建）
+
+```
+eval_dataset        (评估数据集: name, description, agent_id, config)
+eval_dataset_item   (样本: dataset_id, input, expected_output, metadata)
+eval_run            (一次评估任务: dataset_id, agent_id, config, status, summary)
+eval_result         (单条结果: run_id, item_id, metrics json, judge_reason,
+                     source_run_id, source_message_id)
+feedback            (人工反馈: message_id, run_id, user_id, rating, comment, labels)
+```
+
+---
+
+## 5. 里程碑拆解
+
+**纪律：每个里程碑最多引入一个新中间件。** 这样出问题时定位范围最小。
+
+### M1 · 表 + MinIO + 同步链路
+
+| 项 | 内容 |
+| --- | --- |
+| **目标** | 4 张表落库；文档原件能上传到 MinIO 并落 PG；知识库/文档的 CRUD 接口可用 |
+| **新引入** | MinIO（1 个） |
+| **交付物** | ① `docker/init/08-knowledge.sql`<br>② `docker/docker-compose.yml` 加 minio 服务<br>③ `backend/infra/storage/`（接口 + `impl/minio`）<br>④ `idl/knowledge/knowledge.thrift` + 在 `idl/api.thrift` 注册<br>⑤ 跑 `gorm/gen` 生成 PO/Query、跑 `hz` 生成骨架<br>⑥ `backend/domain/knowledge/{entity,repository,service,internal/dal}`<br>⑦ `backend/application/knowledge/{init,<domain>}.go` + 在 `application.go` 装配<br>⑧ `api/handler/minicoze/knowledge_service.go`<br>⑨ 前端 `service/knowledge.ts` 对齐真实接口（注意 `spaceId` 要改 string） |
+| **不做** | 不做异步解析、不做向量、不做检索 |
+| **验收标准** | 上传一个 `.md` 文件 → MinIO 里有对象、PG 有 `knowledge_document` 行（`status=0`）→ 前端列表能看到该文档（状态"上传中"） |
+| **卡点** | `infra/storage` **不存在，要新建**（ROADMAP 说"已预留"是错的）；用户后端自写，assistant 提供接口设计与审查 |
+
+### M2 · NSQ + 异步解析/切片 worker
+
+| 项 | 内容 |
+| --- | --- |
+| **目标** | 上传后自动异步解析 + 切片，状态机推进；删除链路异步清副本 |
+| **新引入** | NSQ（1 个，3 容器） |
+| **交付物** | ① compose 加 `nsqlookupd` + `nsqd`（**`--msg-timeout=10m`**）+ `nsqadmin`<br>② `backend/infra/eventbus/`（接口 + `impl/nsq`）<br>③ `domain/knowledge/entity/event.go`（6 个 EventType）<br>④ `application/knowledge/init.go` 注册 consumer<br>⑤ 内置解析器（txt/md/csv/json）——**先不接 MinerU**<br>⑥ 切片实现（Markdown 标题 + 递归切，见 D11）<br>⑦ **补偿扫描** goroutine（D17）<br>⑧ 实现 I1~I6 六条不变量 |
+| **不做** | 不写向量、不写 ES —— 切片只落 PG + MinIO |
+| **验收标准** | 上传 `.md` → 文档从 `0 上传中` → `4 分片中` → `1 生效`；`knowledge_document_slice` 里有正确切分的切片；删文档 → 切片被软删 |
+| **卡点** | NSQ 无 DLQ、消息超时默认 1 分钟 → **必须调 `--msg-timeout`**；消费幂等靠 I1/I2/I3 |
+
+### M3 · Milvus + dense 召回 + embedding 服务
+
+| 项 | 内容 |
+| --- | --- |
+| **目标** | 切片向量化并写入 Milvus；对话时能按语义召回 |
+| **新引入** | Milvus + etcd（+ Attu 用于观测） |
+| **交付物** | ① compose 加 etcd / minio(已) / milvus / attu<br>② `backend/infra/embedding/`（`Embedder` 接口 + `impl/http` 走 OpenAI 兼容）<br>③ **本地 BGE-M3 HTTP 服务**（FlagEmbedding 封装，CPU 跑）<br>④ Milvus collection 管理（建/删/写/搜）<br>⑤ `index_document` 消费流程接上 embedding + Milvus 写入<br>⑥ `drop_knowledge` 事件处理（drop collection）<br>⑦ **召回调试接口 `POST /api/knowledge/debug/retrieve`**（先只支持 dense 路） |
+| **不做** | 不做稀疏、不做 ES、不做 rerank |
+| **验收标准** | 上传一篇文档 → Milvus（用 Attu 看）里有向量；调试接口问一句话能召回相关切片；`message.meta_info` 写入 `citations` |
+| **卡点** | sm_120 的 torch 版本（见 §3.3）；Milvus 的 etcd 依赖；collection 命名 `minicoze_<kid>` |
+
+### M4 · Elasticsearch + IK + BM25 召回
+
+| 项 | 内容 |
+| --- | --- |
+| **目标** | 全文索引与 BM25 召回；检索变成两路 + RRF |
+| **新引入** | Elasticsearch（+ IK 插件） |
+| **交付物** | ① `docker/es-ik/Dockerfile` + compose 配置（含 `ES_JAVA_OPTS`、`xpack.security.enabled=false`、disk watermark 99%）<br>② ES index 管理与写入（`_id = slice.id`）<br>③ BM25 召回实现<br>④ RRF 融合（两路）<br>⑤ 调试接口支持 `routes: ["dense","bm25"]` + `overlap_matrix` 统计 |
+| **不做** | 不做 sparse（Milvus 那路）、不做 cross-encoder 重排 |
+| **验收标准** | ES 里能搜到中文（IK 生效，不是按单字切）；调试接口并排显示 dense/bm25 两路结果 + 重叠度；对话召回质量比 M3 明显提升 |
+| **卡点** | 版本严格对齐（ES 8.18.0 ↔ IK 8.18.0）；`vm.max_map_count`；ES 内存必须显式限制 |
+
+### M5 · sparse 三路 + RRF + 召回对比视图 UI
+
+| 项 | 内容 |
+| --- | --- |
+| **目标** | 三路召回全部打通；可视化对比；实测各路贡献度 |
+| **新引入** | **无新中间件**（纯应用层）✅ |
+| **交付物** | ① embedding 服务支持 `return_sparse`；实现 `EmbedHybrid`<br>② Milvus collection 加 `sparse_vector` 字段与索引<br>③ `index_document` 同时写 dense + sparse<br>④ 三路统一 RRF 融合<br>⑤ `index_slice` 事件（手工编辑切片）<br>⑥ **前端召回对比视图**（挂在知识库详情页 tab）<br>⑦ 消融实验：只 dense / 只 bm25 / 两路 / 三路，记录指标 |
+| **验收标准** | 调试页并排显示三路 + 融合结果 + 重叠矩阵；能得出"融合比单路好多少"的实测结论 |
+| **卡点** | ⚠️ **sparse 与 BM25 功能高度重叠**（都是词袋级字面匹配）—— 不要期待"三路 > 两路"的显著提升。**真正拉开差距的是 chunk 质量 + rerank**。这一步的价值在**可观测性**与**理解多路融合** |
+
+### M6 · Rerank + MinerU + 图片/表格型尝鲜
+
+| 项 | 内容 |
+| --- | --- |
+| **目标** | 接交叉编码器精排；PDF/Word 解析；图片型/表格型知识库起步 |
+| **新引入** | MinerU（+ bge-reranker 模型服务） |
+| **交付物** | ① `infra/docparser/` 接口 + `impl/mineru`（HTTP，走 `/tasks` 异步）+ `impl/builtin`<br>② env 配置：`MINICOZE_DOCPARSER_ENDPOINT/BACKEND/TIMEOUT/EXTENSIONS`<br>③ 任务状态：task_id 存 document 行，404 就重投（**MinerU 任务状态只在进程内存，重启即丢**）<br>④ `document_review` 预切片链路（含 `review_id` 复用，见下）<br>⑤ `bge-reranker-base` 服务 + 精排接入<br>⑥ 图片型知识库（`format_type=2`）/ 表格型（与阶段 7 NL2SQL 合并） |
+| **验收标准** | 上传 PDF → MinerU 解析 → 切片 → 可检索；开启 rerank 后召回精度可量化提升 |
+| **卡点** | 显存：MinerU 4GB + reranker 1GB 与 embedding 争抢（见 §3.1）；MinerU 必须跑 `mineru-api` 而非 `mineru-sglang-server`；模型源可切 `MINERU_MODEL_SOURCE=modelscope` |
+
+**`review_id` 复用（D5 决策的落地）**：coze 前端会传 `review_id`，但它的后端 IDL 没这个字段 →
+**本仓预切片结果不被复用，正式索引会重新解析切片**。我们要修：上传接口的 `source_info` 加 `review_id`。
+**但必须加校验**：review 行的 `uri` 与 document 的 `uri` 要对得上（比对 hash 或 size），对不上就回退重新解析。
+
+---
+
+## 6. 接口清单（coze-studio 原版 36 个，已逐条核对）
+
+> **来源**：`idl/data/knowledge/knowledge_svc.thrift`（36 个路由注解）+ `backend/api/router/coze/api.go`（实际注册 36 条）。
+> **OSS 版就是这 36 个**；云端 coze 另有 `connector/*`、`web_url/*`、`opensearch/*`、
+> `volcano_dataset/*`、`document/batch_*`、`refresh_document` 等，OSS 未实现 —— 按需取舍。
+
+**⚠️ 五条与直觉不同的契约事实（已核实）**：
+
+1. 路径是 `/api/knowledge/**document**/create`，**不是** `doc/upload`；**全部是 POST**（连列表也是 POST）
+2. **上传不是 multipart** —— 文件先传到对象存储拿到 `tos_uri`，请求体 JSON 里传 `document_bases[].source_info.tos_uri`；
+   或者直接传 `source_info.custom_content`（纯文本粘贴）
+3. ID 在 JSON 边界一律 **string**（`space_id` 的 tag 就是 `json:"space_id,string"`）
+4. 统一响应壳 `{code, msg, data, BaseResp}`，但 `code` 类型不统一（见 §8 第 17 条）
+5. **`ListSlice` 的 `page_size` 是必填**
+
+### A) 知识库本体（6）
+
+| 方法 | HTTP | 路径 | 用途 | 关键入参 | 里程碑 |
+| --- | --- | --- | --- | --- | --- |
+| CreateDataset | POST | `/api/knowledge/create` | 创建知识库 | `name`, `description`, `space_id`, `icon_uri`, `format_type`, `project_id` | **M1** |
+| ListDataset | POST | `/api/knowledge/list` | 列表（分页/过滤/排序） | `filter`, `page`, `size`, `space_id`, `order_field`, `order_type` | **M1** |
+| DatasetDetail | POST | `/api/knowledge/detail` | 批量详情 | `dataset_ids[]`, `space_id` | **M1** |
+| UpdateDataset | POST | `/api/knowledge/update` | 改名 / 图标 / 描述 / **启停** | `dataset_id`, `name`, `icon_uri`, `description`, `status` | **M1** |
+| DeleteDataset | POST | `/api/knowledge/delete` | 删除（连带文档/切片/向量） | `dataset_id` | **M1** |
+| GetIconForDataset | POST | `/api/knowledge/icon/get` | 按 `format_type` 取默认图标 | `format_type` | M1（可选） |
+
+### B) 文档（12）
+
+| 方法 | HTTP | 路径 | 用途 | 关键入参 | 里程碑 |
+| --- | --- | --- | --- | --- | --- |
+| CreateDocument | POST | `/api/knowledge/document/create` | **上传/新建（触发异步解析+切片+向量化）** | `dataset_id`, `format_type`, `document_bases[]`, `chunk_strategy`, `parsing_strategy`, `is_append` | **M1** |
+| ListDocument | POST | `/api/knowledge/document/list` | 文档列表 | `dataset_id`, `document_ids[]`, `page`, `size` | **M1** |
+| DeleteDocument | POST | `/api/knowledge/document/delete` | 批量删 | `document_ids[]` | **M1** |
+| UpdateDocument | POST | `/api/knowledge/document/update` | 改名 / 改表结构 | `document_id`, `document_name`, `table_meta` | M1（仅改名） |
+| GetDocumentProgress | POST | `/api/knowledge/document/progress/get` | 索引进度（百分比 + 剩余秒） | `document_ids[]` | M2 |
+| Resegment | POST | `/api/knowledge/document/resegment` | 重新解析 + 切片 | `dataset_id`, `document_ids[]`, `chunk_strategy`, `parsing_strategy` | M2 |
+| ListPhoto | POST | `/api/knowledge/photo/list` | 图片文档列表 | `dataset_id`, `page`, `size`, `filter` | M6 |
+| PhotoDetail | POST | `/api/knowledge/photo/detail` | 图片文档详情 | `document_ids[]`, `dataset_id` | M6 |
+| UpdatePhotoCaption | POST | `/api/knowledge/photo/caption` | 手改图片描述 | `document_id`, `caption` | M6 |
+| ExtractPhotoCaption | POST | `/api/knowledge/photo/extract_caption` | AI 重新生成描述 | `document_id` | M6 |
+| GetTableSchema | POST | `/api/knowledge/table_schema/get` | 表格 schema + 预览数据 | `table_sheet`, `document_id`, `source_file` | M6 / 阶段 7 |
+| ValidateTableSchema | POST | `/api/knowledge/table_schema/validate` | 校验用户改的表结构 | `space_id`, `document_id`, `source_info`, `table_sheet` | M6 / 阶段 7 |
+
+### C) 切片（4）
+
+| 方法 | HTTP | 路径 | 用途 | 关键入参 | 里程碑 |
+| --- | --- | --- | --- | --- | --- |
+| ListSlice | POST | `/api/knowledge/slice/list` | 切片列表（`page_size` **必填**） | `document_id`(必填), `dataset_id`, `sequence`, `keyword`, `page_size` | **M2** |
+| CreateSlice | POST | `/api/knowledge/slice/create` | 手工新增切片（`sequence` 是插入位置） | `document_id`, `raw_text`, `sequence` | M5 |
+| UpdateSlice | POST | `/api/knowledge/slice/update` | 改切片内容（重置为未向量化并重跑） | `slice_id`, `raw_text` | M5 |
+| DeleteSlice | POST | `/api/knowledge/slice/delete` | 批量删切片（连带删向量） | `slice_ids[]` | M5 |
+
+> ⚠️ **切片启停（`status`）在 coze OSS 里缺失**（见 §8 第 18 条）。前端已有 toggle 交互，要做就自己加字段。
+
+### D) 预切片 review（3）
+
+| 方法 | HTTP | 路径 | 用途 | 里程碑 |
+| --- | --- | --- | --- | --- |
+| CreateDocumentReview | POST | `/api/knowledge/review/create` | 发起预切片（异步产 chunk 预览） | M6 |
+| MGetDocumentReview | POST | `/api/knowledge/review/mget` | 查预切片结果（返回 tos 预览地址） | M6 |
+| SaveDocumentReview | POST | `/api/knowledge/review/save` | 保存人工编辑后的切片树 | M6 |
+
+### E) OpenAPI（9）—— M1~M6 不做
+
+`/open_api/knowledge/document/{create,list,update}`、`/v1/datasets`（POST/GET/…）。
+走 `getUID(ctx, fromOpenAPI=true)`，与 `/api/*` 的 session uid **来源不同**，权限语义有差异。
+等 PAT / `api_key` 表就位（ROADMAP 阶段 11）后再接。
+
+### 我们额外要加的接口
+
+| 方法 | 路径 | 用途 | 里程碑 |
+| --- | --- | --- | --- |
+| POST | `/api/knowledge/debug/retrieve` | **召回对比视图**（coze 没有，见 §4.6） | M3 |
+
+### 文件上传：M1 的务实做法（与 coze 的差异）
+
+coze 是两段式：文件先传到 `files` 域拿 `tos_uri` → 再调 `document/create`。
+而 minicoze 的 `files` 域要等阶段 11，所以 **M1 这样落地**：
+
+1. **纯文本**走 `source_info.custom_content`（零依赖，且前端现在就是 TextArea 粘贴）—— **先做这条**
+2. **文件**在 M1 用 **multipart 扩展**（后端存 MinIO 后把 uri 填进 `tos_uri` 字段）
+3. 等阶段 11 的 `files` 域做好，再切成 coze 的两段式（接口形不变，只是 `tos_uri` 由前端先拿）
+
+### 前端要改的地方
+
+- `service/knowledge.ts` 的 `spaceId: number` / `space_id: number` → **string**（雪花精度）
+- 路径对齐：现在的 `/doc/upload`、`/doc/list` 等 → coze 的 `/document/create`、`/document/list`
+- 接口数从 10 个扩到 36 个 → 前端 service 分阶段跟，不必一次到位
+
+---
+
+## 7. 待办与遗留
+
+### 7.1 插件域收尾（阶段 5 尚未确认的项）
+
+| # | 事项 | 状态 |
+| --- | --- | --- |
+| 1 | `infra/oparser/impl/curl/curl.go` 第 356 行文案 `"is not unsupported yet"` 双重否定 → 应为 `"is not supported yet"`（实测导致探针里 `-G`/`-F` 两条断言挂掉） | ⬜ 未修 |
+| 2 | `service_impl.go` 的 `case entity.AuthTypeAPIKey:` 补 else 分支（不传 key = 沿用旧值）+ 删死代码 `default:` | ⬜ 未确认 |
+| 3 | 唯一约束映射（`ErrPluginDuplicateNameCode=500000004` 全仓未使用；`plugin_draft` 无 `(space_id,name)` 唯一索引 → 方案 A 加索引 / 方案 B 服务层查重；`plugin_tool` 两条唯一索引冲突要映射 `23505`；用 `pgconn.PgError` 判断，因为 `postgres.go:16` 未开 `TranslateError`） | ⬜ 未选 |
+| 4 | `domain/plugin/repository/repository.go:20`/`:23` 注释过期；`application/chat/chat.go:596-603`/`:627-634` 两条工具消息补 `Status: MessageStatusAvailable` | ⬜ 未修 |
+| 5 | `application/conversation/conversation.go:219` 的 `Ext: &messageDO.Ext` 空串处理（可选） | ⬜ 未修 |
+
+### 7.2 `ROADMAP.md` 需要修正的地方
+
+| # | 位置 | 问题 |
+| --- | --- | --- |
+| 1 | 阶段 5 描述 | 写的是"7 表双层三态 + OAuth"，实际实现是 **2 表**（`plugin_draft` + `plugin_tool`），已收工 |
+| 2 | 阶段 4 「当前待办 #1」 | `single_agent_version` / `single_agent_publish` + IDL Publish + handler **其实已完成** |
+| 3 | 阶段 4 表格 | `agent_tool_draft` / `agent_tool_version` 两表**实际不存在**（用 jsonb 弱引用替代了） |
+| 4 | §2 总览表 | 阶段 5 仍写"未开始" → 应改为"✅ 完成" |
+| 5 | 阶段 11 表格 | 写"`infra/storage` 接口已预留" —— **实测不存在（假信息）**，本阶段 M1 要新建 |
+| 6 | 阶段 6 描述 | 写"用 pgvector + PG tsvector 替代 Milvus + ES" → **已废弃**，改为 Milvus + ES + NSQ + MinIO + MinerU |
+| 7 | 阶段 11 | MinIO / MQ 已提前到阶段 6，要同步说明 |
+
+### 7.3 评估扩展性：已实测的 3 个结论
+
+| # | 结论 |
+| --- | --- |
+| 1 | ⚠️ **`outcome.Usage` 是覆盖赋值，不是累加**（`application/chat/chat.go:561-566`，位于 `for round := 0; round < defaultMaxToolRounds; round++` 循环内）→ **多轮 ReAct 时只记录最后一轮的 token**，成本评估会低估。**这是一个待修 bug** |
+| 2 | ✅ **`cost_ms` 已经落库**（`chat.go:623`，在 `tool_response` 的 `Ext` 里）—— 早前判断"没落库"是错的 |
+| 3 | `Run.ChatRequest`（`buildRunSnapshot`，`chat.go:394-421`）存的是**参数快照 + 历史消息的引用**（`message_id`/`run_id`），**不是内容快照** → replay 可行，但**依赖 message 行不被物理删** |
+
+### 7.4 其它已知遗留
+
+- IDE 在窄视口下四栏溢出（轨迹栏 `position:absolute` 浮层压叠）
+- `PersonaPanel.tsx:125` 的 `<Alert message>` 在 antd 6 已弃用
+- `/api/search` 后端路由缺失（前端已改为诚实失败态："全局搜索接口还没实现"）
+- `domain/user/service/user_impl.go` 的 `hmacSecret` 源码硬编码，应移入环境变量
+- `AssembleHistory` 无 token 预算裁剪（与 §D22 的预算方案相关，可在本阶段一并处理）
+
+---
+
+## 8. 已知的坑（踩过或已核实）
+
+| # | 坑 | 说明 |
+| --- | --- | --- |
+| 1 | **WSL2 默认只给一半内存** | 实测 15.5GB / 31.8GB。已写 `.wslconfig`，但**必须 `wsl --shutdown` 才生效** |
+| 2 | **RTX 5060 = sm_120** | PyTorch 必须 ≥2.7 + cu128，否则 `no kernel image is available` |
+| 3 | **NSQ 没有死信队列** | 超 MaxAttempts（默认 5）后消息被静默丢弃 → 靠补偿扫描兜底 |
+| 4 | **NSQ `attempts` 在协议头里，不在 payload** | 且 `REQ` 不会重置 attempts |
+| 5 | **NSQ `--msg-timeout` 默认 1 分钟** | 含解析的事件会超时 → 调到 10m |
+| 6 | **Milvus sparse 只支持 IP 度量** | 且不用指定维度、不支持 range search |
+| 7 | **sparse 与 BM25 功能高度重叠** | 都是词袋级字面匹配，三路相比两路边际收益递减 |
+| 8 | **ES 不装 IK 会把中文按单字切** | 全文召回形同虚设 |
+| 9 | **ES 默认 heap = 内存一半** | 不显式设 `ES_JAVA_OPTS` 能吃 12GB |
+| 10 | **Milvus 任务状态不持久**（MinerU 也是） | task_id 要存进 PG，404 就重投；**我们的 DB 才是真相** |
+| 11 | **MinerU 默认后端 `hybrid-auto-engine` 会 OOM** | 8GB 显存必须用 `-b pipeline` |
+| 12 | **MinerU 容器必须跑 `mineru-api`** | 不是 `mineru-sglang-server`（后者只有 `/generate`，调 `/file_parse` 报 404） |
+| 13 | **Milvus 删数据一致性** | Attu 只观测不改数据，否则正本与副本不一致 |
+| 14 | **雪花 ID 的 JSON 边界** | HTTP 层必须 string 化（`js_conv="str"`），MQ 层用 int64 —— 不要混淆 |
+| 15 | **coze `chunk_type=0` 会静默忽略其他切分字段** | 套用内置默认策略（`size=800` / `separator=\n` / `overlap=10`）。我们保留这个"默认档"语义，但把默认值换成 §D22 的标准档 |
+| 16 | **coze `ListDocument` 有权限副作用**（参考，别照抄） | 只要列表里出现**非本人创建**的文档就整体报权限错误，而不是过滤掉 |
+| 17 | **coze 的 `code` 类型不统一**（参考） | 多数响应 `code` 是 `i64`，`CreateDocumentResponse.code` 是 **`i32`** —— 我们统一一套 |
+| 18 | **coze 的切片启停接口在 OSS 里缺失** | `UpdateSliceRequest.status` 与 `SliceStatus.AuditFailed=1000` 只存在于云端 IDL；我们要做切片启停得自己加字段 |
+
+---
+
+## 9. 交接检查清单
+
+接手后开工前，请确认：
+
+- [ ] 已读本文档 §0 / §1 / §2（30 秒接手 + 硬边界 + 已锁定决策）
+- [ ] 已读 `ROADMAP.md` §4（贯穿全局的五个设计模式）与 `PROJECT_OVERVIEW.md` §3.1 / §5.2
+- [ ] `.wslconfig` 已生效（`docker info --format '{{.MemTotal}}'` ≈ 25.7e9）
+- [ ] 明确当前进度：**阶段 5 已收工，阶段 6 的 M1 尚未开始**
+- [ ] 明确分工：**后端由用户自己写**，assistant 做审查/实测/方案 + 前端
+- [ ] 知道 M1 的第一个动作是写 `docker/init/08-knowledge.sql`
+- [ ] 知道 DDL 全局约定（`PROJECT_OVERVIEW.md` §5.2）
+- [ ] 知道本阶段**保真优先**，不要自行"简化"功能
+
+**开工顺序建议**：
+
+```
+08-knowledge.sql            ← 4 张表，先跑通建表
+  → gorm/gen 生成 PO/Query
+  → idl/knowledge/*.thrift  ← 先写 M1 的 10 个接口
+  → hz 生成骨架
+  → domain/knowledge/       ← entity → repository → dal → service
+  → application/knowledge/  ← init + 装配
+  → handler 绑定
+  → 前端 service/knowledge.ts 对齐（spaceId 改 string）
+  → 端到端验收：上传 .md → MinIO + PG 可查
+```
