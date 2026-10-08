@@ -216,8 +216,10 @@ func runDo2Trajectory(runDO *entity.Run, model trajectoryModel, snapshot *runSna
 			Role:        string(messageDO.Role),
 			MessageType: string(messageDO.MessageType),
 			Content:     messageDO.Content,
-			Ext:         &messageDO.Ext,
 			CreatedAt:   messageDO.CreatedAt,
+		}
+		if messageDO.Ext != "" {
+			msg.Ext = &messageDO.Ext
 		}
 		if messageDO.ReasoningContent != "" {
 			reasoning := messageDO.ReasoningContent

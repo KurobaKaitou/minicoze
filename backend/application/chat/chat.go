@@ -560,10 +560,11 @@ func (s *ApplicationService) runReActLoop(ctx context.Context, send SendFunc, ru
 			}
 			if chunk.ResponseMeta != nil && chunk.ResponseMeta.Usage != nil {
 				u := chunk.ResponseMeta.Usage
-				outcome.Usage = &conversationEntity.Usage{
-					InputTokens:  int64(u.PromptTokens),
-					OutputTokens: int64(u.CompletionTokens),
+				if outcome.Usage != nil {
+					outcome.Usage = &conversationEntity.Usage{}
 				}
+				outcome.Usage.InputTokens += int64(u.PromptTokens)
+				outcome.Usage.OutputTokens += int64(u.CompletionTokens)
 			}
 		}
 		respReader.Close()

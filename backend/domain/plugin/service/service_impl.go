@@ -172,20 +172,22 @@ func (s *serviceImpl) UpdatePluginAuth(ctx context.Context, params UpdatePluginA
 	switch params.Type {
 	case entity.AuthTypeNone:
 	case entity.AuthTypeAPIKey:
-		if params.APIKey != nil {
-			apiKey := strings.TrimSpace(*params.APIKey)
-			if apiKey != "" {
-				pluginAuthDO.APIKey = apiKey
-				pluginAuthDO.KeyMasked = secret.MaskAPIKey(apiKey)
+		if params.APIKey == nil {
+			// 未传 key = 沿用已存的；没有旧值就明确报错，而不是静默清空
+			existAuth := pluginDO.Auth
+			if existAuth.Type != entity.AuthTypeAPIKey || existAuth.APIKey == "" {
+				return nil, errorx.New(errno.ErrPluginInvalidParamCode,
+					errorx.KV("msg", "api_key is required"))
 			}
+			pluginAuthDO.APIKey = existAuth.APIKey
+			pluginAuthDO.KeyMasked = existAuth.KeyMasked
+			break
 		}
-	default:
-		existAuth := pluginDO.Auth
-		if existAuth.Type != entity.AuthTypeAPIKey || existAuth.APIKey == "" {
-			return nil, errorx.New(errno.ErrPluginInvalidParamCode, errorx.KV("msg", "invalid auth type"))
+		// 传了值 → 覆盖；传空串 → 清空（零值）
+		if apiKey := strings.TrimSpace(*params.APIKey); apiKey != "" {
+			pluginAuthDO.APIKey = apiKey
+			pluginAuthDO.KeyMasked = secret.MaskAPIKey(apiKey)
 		}
-		pluginAuthDO.APIKey = existAuth.APIKey
-		pluginAuthDO.KeyMasked = existAuth.KeyMasked
 	}
 	if err := s.PluginRepo.UpdateAuth(ctx, pluginDO.ID, pluginAuthDO); err != nil {
 		return nil, err
