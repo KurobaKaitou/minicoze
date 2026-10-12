@@ -8,6 +8,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/application/base/appinfra"
 	"github.com/KurobaKaitou/minicoze/backend/application/chat"
 	"github.com/KurobaKaitou/minicoze/backend/application/conversation"
+	"github.com/KurobaKaitou/minicoze/backend/application/knowledge"
 	"github.com/KurobaKaitou/minicoze/backend/application/modelmgr"
 	"github.com/KurobaKaitou/minicoze/backend/application/plugin"
 	"github.com/KurobaKaitou/minicoze/backend/application/user"
@@ -22,6 +23,7 @@ type basicServices struct {
 	chatSVC         *chat.ApplicationService
 	agentSVC        *agent.ApplicationService
 	pluginSVC       *plugin.ApplicationService
+	knowledgeSVC    *knowledge.ApplicationService
 }
 
 func Init(ctx context.Context) (err error) {
@@ -48,6 +50,8 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 	conversationSVC, conversationDomain := conversation.InitService(ctx, infra.DB, infra.IDGenSVC, modelDomain, agentDomain)
 	// plugin
 	pluginSVC, pluginDomain := plugin.InitService(ctx, infra.DB, userDomain, modelDomain, infra.IDGenSVC, infra.Enc, infra.Parser, infra.Executor)
+	// knowledge
+	knowledgeSVC := knowledge.InitService(ctx, infra.DB, infra.Storage, infra.IDGenSVC, infra.Producer, infra.Consumer, infra.DocParser, userDomain)
 	// chat
 	chatSVC := chat.InitService(ctx, conversationDomain, modelDomain, agentDomain, pluginDomain, infra.Executor)
 	return &basicServices{
@@ -58,5 +62,6 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 		chatSVC:         chatSVC,
 		agentSVC:        agentSVC,
 		pluginSVC:       pluginSVC,
+		knowledgeSVC:    knowledgeSVC,
 	}, nil
 }

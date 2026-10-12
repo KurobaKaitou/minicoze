@@ -4,75 +4,69 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   App,
   Button,
-  Drawer,
   Empty,
   Flex,
   Form,
   Input,
-  InputNumber,
   Modal,
   Popconfirm,
   Spin,
   Table,
+  Tabs,
   Tag,
+  Tooltip,
   Typography,
+  Upload,
 } from 'antd';
 import type { TableProps } from 'antd';
 import {
   ArrowLeftOutlined,
   DeleteOutlined,
+  InboxOutlined,
   SearchOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
 import { PageHeader } from '@/components/PageHeader';
-import { knowledgeApi } from '@/service/knowledge';
+import { DOC_STATUS_TEXT, knowledgeApi } from '@/service/knowledge';
 import { formatTime } from '@/utils/format';
-import type { KnowledgeChunk, KnowledgeDoc, SearchHit } from '@/service/types';
+import type { DocumentInfo } from '@/service/types';
 
-const DOC_STATUS: Record<string, { label: string; color: string }> = {
-  queued: { label: '排队中', color: 'default' },
-  indexing: { label: '索引中', color: 'processing' },
-  completed: { label: '已完成', color: 'success' },
-  failed: { label: '失败', color: 'error' },
-};
+const PAGE_SIZE = 20;
+
+/** 字节数 → 人类可读（后端 size 是 number，不再是 mock 时代那种 "1.2MB" 字符串） */
+function formatBytes(n: number): string {
+  if (!n) return '-';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
 
 export function KnowledgeDetailPage() {
   const { knowledgeId } = useParams();
+  const kid = Number(knowledgeId);
   const queryClient = useQueryClient();
   const { message } = App.useApp();
 
+  const [page, setPage] = useState(1);
+  const [uploadVisible, setUploadVisible] = useState(false);
+
   const kbQuery = useQuery({
-    queryKey: ['knowledge', knowledgeId],
-    queryFn: () => knowledgeApi.detail(Number(knowledgeId)),
-    enabled: !!knowledgeId,
+    queryKey: ['knowledge', kid],
+    queryFn: () => knowledgeApi.detail(kid),
+    enabled: !!kid,
     retry: false,
   });
+
   const docsQuery = useQuery({
-    queryKey: ['knowledge-docs', knowledgeId],
-    queryFn: () => knowledgeApi.docs(Number(knowledgeId)),
-    enabled: !!knowledgeId,
+    queryKey: ['knowledge-docs', kid, page],
+    queryFn: () => knowledgeApi.docs(kid, { page, size: PAGE_SIZE }),
+    enabled: !!kid,
   });
 
-  const [uploadVisible, setUploadVisible] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-
-  const uploadMutation = useMutation({
-    mutationFn: knowledgeApi.uploadDoc,
+  const removeDocMutation = useMutation({
+    mutationFn: (documentId: number) => knowledgeApi.removeDoc(documentId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['knowledge-docs'] });
-      queryClient.invalidateQueries({ queryKey: ['knowledges'] });
-      queryClient.invalidateQueries({ queryKey: ['knowledge'] });
-      setUploadVisible(false);
-      message.success('上传成功，已完成分段与索引（mock 模拟）');
-    },
-    onError: (e) => message.error(e.message),
-  });
-
-  const deleteDocMutation = useMutation({
-    mutationFn: (docId: number) => knowledgeApi.removeDoc(docId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['knowledge-docs'] });
-      queryClient.invalidateQueries({ queryKey: ['knowledges'] });
       message.success('文档已删除');
     },
     onError: (e) => message.error(e.message),
@@ -98,35 +92,39 @@ export function KnowledgeDetailPage() {
   }
 
   const kb = kbQuery.data;
+  const docs = docsQuery.data?.items ?? [];
+  const total = docsQuery.data?.total ?? 0;
 
-  const columns: TableProps<KnowledgeDoc>['columns'] = [
-    { title: '文档', dataIndex: 'name', render: (v) => <b>{v}</b> },
-    { title: '分段数', dataIndex: 'chunk_count', width: 90 },
-    { title: '大小', dataIndex: 'size', width: 90 },
+  const columns: TableProps<DocumentInfo>['columns'] = [
+    { title: '文档', dataIndex: 'name', render: (v: string) => <b>{v}</b> },
+    { title: '切片数', dataIndex: 'slice_count', width: 90 },
+    { title: '大小', dataIndex: 'size', width: 100, render: formatBytes },
     {
       title: '状态',
       dataIndex: 'status',
       width: 110,
-      render: (s: string) => (
-        <Tag color={DOC_STATUS[s]?.color}>{DOC_STATUS[s]?.label ?? s}</Tag>
+      render: (s: DocumentInfo['status'], row) => (
+        <Tooltip title={s === 9 ? row.fail_reason : undefined}>
+          <Tag color={DOC_STATUS_TEXT[s]?.color}>{DOC_STATUS_TEXT[s]?.label ?? s}</Tag>
+        </Tooltip>
       ),
     },
     {
       title: '上传时间',
       dataIndex: 'created_at',
-      width: 140,
+      width: 160,
       render: formatTime,
     },
     {
       title: '操作',
       width: 90,
-      render: (_, r) => (
+      render: (_, row) => (
         <Popconfirm
           title="删除文档"
-          description="分段将一并删除"
+          description="切片将一并删除"
           okText="删除"
           okButtonProps={{ danger: true }}
-          onConfirm={() => deleteDocMutation.mutate(r.doc_id)}
+          onConfirm={() => removeDocMutation.mutate(row.document_id)}
         >
           <Button type="text" danger size="small" icon={<DeleteOutlined />} />
         </Popconfirm>
@@ -139,36 +137,27 @@ export function KnowledgeDetailPage() {
       <PageHeader
         title={
           <>
-            <Link
-              to="/library"
-              className="wf-header-back"
-              style={{ marginRight: 10 }}
-            >
+            <Link to="/library" className="wf-header-back" style={{ marginRight: 10 }}>
               <ArrowLeftOutlined />
             </Link>
             {kb.name}
           </>
         }
-        extraTitle={
-          <Tag style={{ marginLeft: 8 }}>
-            {kb.type === 'text' ? '文本' : '表格'}
-          </Tag>
-        }
-        subtitle={`${kb.description || '暂无描述'} · ${kb.doc_count} 文档 · ${kb.chunk_count} 分段`}
+        subtitle={`${kb.description || '暂无描述'} · 共 ${total} 个文档`}
         extra={
           <>
-            <Button
-              icon={<SearchOutlined />}
-              onClick={() => setSearchOpen(true)}
-            >
-              检索测试
-            </Button>
+            {/* 检索接口在 M3（Milvus + ES 接入后）才开放，这里先如实置灰 */}
+            <Tooltip title="M3 接入检索后开放">
+              <Button icon={<SearchOutlined />} disabled>
+                检索测试
+              </Button>
+            </Tooltip>
             <Button
               type="primary"
               icon={<UploadOutlined />}
               onClick={() => setUploadVisible(true)}
             >
-              上传文档
+              添加文档
             </Button>
           </>
         }
@@ -177,230 +166,216 @@ export function KnowledgeDetailPage() {
       <div className="table-card">
         <Table
           columns={columns}
-          dataSource={docsQuery.data ?? []}
-          rowKey="doc_id"
-          pagination={false}
+          dataSource={docs}
+          rowKey="document_id"
+          loading={docsQuery.isLoading}
           expandable={{
-            expandedRowRender: (doc) => <ChunkList docId={doc.doc_id} />,
+            expandedRowRender: (doc) => <SliceList documentId={doc.document_id} />,
+          }}
+          pagination={{
+            current: page,
+            pageSize: PAGE_SIZE,
+            total,
+            showSizeChanger: false,
+            onChange: setPage,
           }}
           locale={{
-            emptyText: <Empty description="还没有文档，点击右上角上传" />,
+            emptyText: <Empty description="还没有文档，点击右上角添加" />,
           }}
         />
       </div>
 
-      <Modal
-        title="上传文档（mock：粘贴文本内容）"
+      <AddDocumentModal
         open={uploadVisible}
-        onCancel={() => setUploadVisible(false)}
-        footer={null}
-        destroyOnHidden
-      >
-        <Form
-          layout="vertical"
-          onFinish={(values) => uploadMutation.mutate(values)}
-        >
-          <Form.Item name="name" label="文档名">
-            <Input placeholder="如：产品手册 v2.pdf" />
-          </Form.Item>
-          <Form.Item
-            name="content"
-            label="文本内容"
-            rules={[{ required: true, message: '请输入文档内容' }]}
-          >
-            <Input.TextArea
-              rows={8}
-              placeholder="粘贴文档全文，系统将自动分段并索引（模拟 pgvector 流程）"
-            />
-          </Form.Item>
-          <Button
-            type="primary"
-            htmlType="submit"
-            block
-            loading={uploadMutation.isPending}
-          >
-            上传并索引
-          </Button>
-        </Form>
-      </Modal>
-
-      <SearchDrawer
-        knowledgeId={kb.knowledge_id}
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
+        knowledgeId={kid}
+        onClose={() => setUploadVisible(false)}
+        onDone={() => {
+          setUploadVisible(false);
+          setPage(1);
+          queryClient.invalidateQueries({ queryKey: ['knowledge-docs'] });
+        }}
       />
     </div>
   );
 }
 
-/** 分段列表（懒加载） */
-function ChunkList({ docId }: { docId: number }) {
+/** 添加文档：两种模式（粘贴文本 / 上传文件），对应后端的两条 source 路径 */
+function AddDocumentModal({
+  open,
+  knowledgeId,
+  onClose,
+  onDone,
+}: {
+  open: boolean;
+  knowledgeId: number;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const { message } = App.useApp();
-  const queryClient = useQueryClient();
-  const { data: chunks = [], isLoading } = useQuery({
-    queryKey: ['knowledge-chunks', docId],
-    queryFn: () => knowledgeApi.chunks(docId),
-  });
 
-  const toggleMutation = useMutation({
-    mutationFn: (p: { chunkId: number; enabled: boolean }) =>
-      knowledgeApi.toggleChunk(p.chunkId, p.enabled),
+  // 模式一：粘贴文本 → 后端写入对象存储并建文档（source_type = 2 自定义文本）
+  const textMutation = useMutation({
+    mutationFn: (v: { name: string; content: string }) =>
+      knowledgeApi.createDoc({
+        knowledge_id: knowledgeId,
+        name: v.name,
+        file_extension: 'txt',
+        source_type: 2,
+        source: { custom_content: v.content },
+      }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['knowledge-chunks'] });
+      message.success('已创建，索引流程将在 M2 接入后自动推进');
+      onDone();
     },
     onError: (e) => message.error(e.message),
   });
 
-  if (isLoading) return <Spin />;
+  // 模式二：上传文件 → 两段式（先 uploadFile 拿 uri，再 createDoc）
+  const fileMutation = useMutation({
+    mutationFn: async (v: { file: File; name?: string }) => {
+      const uploaded = await knowledgeApi.uploadFile(knowledgeId, v.file);
+      return knowledgeApi.createDoc({
+        knowledge_id: knowledgeId,
+        name: v.name?.trim() || v.file.name,
+        file_extension: uploaded.file_extension,
+        source_type: 0,
+        source: { uri: uploaded.uri },
+      });
+    },
+    onSuccess: () => {
+      message.success('上传成功，索引流程将在 M2 接入后自动推进');
+      onDone();
+    },
+    onError: (e) => message.error(e.message),
+  });
 
   return (
-    <div
-      style={{
-        padding: '4px 0',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-      }}
-    >
-      {chunks.map((c: KnowledgeChunk) => (
-        <Flex key={c.chunk_id} align="flex-start" gap={12}>
+    <Modal title="添加文档" open={open} onCancel={onClose} footer={null} destroyOnHidden>
+      <Tabs
+        items={[
+          {
+            key: 'text',
+            label: '粘贴文本',
+            children: (
+              <Form
+                layout="vertical"
+                requiredMark={false}
+                onFinish={(v) => textMutation.mutate({ name: v.name, content: v.content })}
+              >
+                <Form.Item
+                  name="name"
+                  label="文档名"
+                  rules={[{ required: true, message: '请输入文档名' }]}
+                >
+                  <Input placeholder="如：产品手册" />
+                </Form.Item>
+                <Form.Item
+                  name="content"
+                  label="文本内容"
+                  rules={[{ required: true, message: '请输入文本内容' }]}
+                >
+                  <Input.TextArea rows={9} placeholder="粘贴文档全文" />
+                </Form.Item>
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  block
+                  loading={textMutation.isPending}
+                >
+                  创建
+                </Button>
+              </Form>
+            ),
+          },
+          {
+            key: 'file',
+            label: '上传文件',
+            children: (
+              <Form
+                layout="vertical"
+                requiredMark={false}
+                onFinish={(v) => {
+                  const file = v.file?.[0]?.originFileObj as File | undefined;
+                  if (!file) {
+                    message.warning('请先选择文件');
+                    return;
+                  }
+                  fileMutation.mutate({ file, name: v.name });
+                }}
+              >
+                <Form.Item
+                  name="file"
+                  valuePropName="fileList"
+                  getValueFromEvent={(e) => (Array.isArray(e) ? e : e?.fileList)}
+                  rules={[{ required: true, message: '请选择文件' }]}
+                >
+                  <Upload.Dragger beforeUpload={() => false} maxCount={1}>
+                    <p className="ant-upload-drag-icon">
+                      <InboxOutlined />
+                    </p>
+                    <p className="ant-upload-text">点击或拖拽文件到此处</p>
+                    <p className="ant-upload-hint">支持 .md / .txt / .csv / .json（PDF 在 M6）</p>
+                  </Upload.Dragger>
+                </Form.Item>
+                <Form.Item name="name" label="文档名（留空则用文件名）">
+                  <Input placeholder="选填" />
+                </Form.Item>
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  block
+                  loading={fileMutation.isPending}
+                >
+                  上传
+                </Button>
+              </Form>
+            ),
+          },
+        ]}
+      />
+    </Modal>
+  );
+}
+
+/**
+ * 切片列表（只读）。
+ * M1 表是空的（切片由 M2 的异步解析流程生成），所以这里最主要的状态是空态；
+ * 切片启停（status 改 2）在 M5 补齐接口后再加按钮。
+ */
+function SliceList({ documentId }: { documentId: number }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ['knowledge-slices', documentId],
+    queryFn: () => knowledgeApi.slices(documentId, { page: 1, size: 50 }),
+  });
+
+  if (isLoading) return <Spin />;
+
+  const items = data?.items ?? [];
+  if (items.length === 0) {
+    return (
+      <Empty
+        image={Empty.PRESENTED_IMAGE_SIMPLE}
+        description="暂无切片（M2 接入解析与切片后生成）"
+      />
+    );
+  }
+
+  return (
+    <div style={{ padding: '4px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {items.map((s) => (
+        <Flex key={s.slice_id} align="flex-start" gap={12}>
           <Typography.Paragraph
             type="secondary"
             style={{ flex: 1, margin: 0, fontSize: 12 }}
             ellipsis={{ rows: 2, expandable: true, symbol: '展开' }}
           >
-            {c.content}
+            {s.content}
           </Typography.Paragraph>
-          <Tag style={{ flexShrink: 0 }}>#{c.chunk_id}</Tag>
-          <Button
-            size="small"
-            type="text"
-            onClick={() =>
-              toggleMutation.mutate({
-                chunkId: c.chunk_id,
-                enabled: !c.enabled,
-              })
-            }
-          >
-            {c.enabled ? '禁用' : '启用'}
-          </Button>
+          {s.heading_path ? <Tag style={{ flexShrink: 0 }}>{s.heading_path}</Tag> : null}
+          <Tag style={{ flexShrink: 0 }}>#{s.slice_id}</Tag>
         </Flex>
       ))}
     </div>
-  );
-}
-
-/** 检索测试（hit testing） */
-function SearchDrawer({
-  knowledgeId,
-  open,
-  onClose,
-}: {
-  knowledgeId: number;
-  open: boolean;
-  onClose: () => void;
-}) {
-  const { message } = App.useApp();
-  const [query, setQuery] = useState('');
-  const [topK, setTopK] = useState(5);
-  const [minScore, setMinScore] = useState(0);
-  const [hits, setHits] = useState<SearchHit[] | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const search = async () => {
-    if (!query.trim()) {
-      message.warning('请输入查询语句');
-      return;
-    }
-    setLoading(true);
-    try {
-      const result = await knowledgeApi.search({
-        knowledge_id: knowledgeId,
-        query,
-        top_k: topK,
-        min_score: minScore / 100,
-      });
-      setHits(result);
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : '检索失败');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <Drawer
-      title="检索测试"
-      placement="right"
-      width={480}
-      open={open}
-      onClose={onClose}
-      destroyOnHidden
-    >
-      <Flex gap={8} style={{ marginBottom: 10 }}>
-        <Input
-          placeholder="输入查询语句，如：如何添加模型"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onPressEnter={search}
-        />
-        <Button type="primary" loading={loading} onClick={search}>
-          检索
-        </Button>
-      </Flex>
-      <Flex gap={16} style={{ marginBottom: 16 }}>
-        <span style={{ fontSize: 12, color: 'var(--mc-text-tertiary)' }}>
-          Top K：
-          <InputNumber
-            size="small"
-            min={1}
-            max={20}
-            value={topK}
-            onChange={(v) => setTopK(Number(v) || 5)}
-            style={{ width: 64, marginLeft: 4 }}
-          />
-        </span>
-        <span style={{ fontSize: 12, color: 'var(--mc-text-tertiary)' }}>
-          最小相关度 %：
-          <InputNumber
-            size="small"
-            min={0}
-            max={100}
-            value={minScore}
-            onChange={(v) => setMinScore(Number(v) || 0)}
-            style={{ width: 64, marginLeft: 4 }}
-          />
-        </span>
-      </Flex>
-
-      {hits === null ? (
-        <Empty
-          description="输入查询并检索，验证召回效果"
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-        />
-      ) : hits.length === 0 ? (
-        <Empty
-          description="没有命中任何分段"
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-        />
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {hits.map((hit) => (
-            <div key={hit.chunk_id} className="hit-card">
-              <Flex justify="space-between" style={{ marginBottom: 6 }}>
-                <Tag>{hit.doc_name}</Tag>
-                <Tag color="processing">
-                  相关度 {(hit.score * 100).toFixed(0)}%
-                </Tag>
-              </Flex>
-              <Typography.Paragraph style={{ margin: 0, fontSize: 13 }}>
-                {hit.content}
-              </Typography.Paragraph>
-            </div>
-          ))}
-        </div>
-      )}
-    </Drawer>
   );
 }
 

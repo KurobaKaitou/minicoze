@@ -4,6 +4,8 @@ include "./conversation/conversation.thrift"
 include "./chat/chat.thrift"
 include "./agent/agent.thrift"
 include "./plugin/plugin.thrift"
+include "./knowledge/knowledge.thrift"
+
 
 namespace go minicoze
 
@@ -21,4 +23,7 @@ service AgentService extends agent.AgentService {
 }
 
 service PluginService extends plugin.PluginService {
+}
+service KnowledgeService extends knowledge.KnowledgeService {
+
 }

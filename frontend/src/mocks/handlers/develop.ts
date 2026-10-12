@@ -116,17 +116,6 @@ function searchAll(keyword: string): SearchItem[] {
       });
     }
   }
-  for (const k of db.knowledges) {
-    if (match(k.name) || match(k.description)) {
-      items.push({
-        type: 'knowledge',
-        id: k.knowledge_id,
-        name: k.name,
-        description: k.description,
-        path: `/knowledge/${k.knowledge_id}`,
-      });
-    }
-  }
   for (const p of db.plugins) {
     if (match(p.name) || match(p.description)) {
       items.push({

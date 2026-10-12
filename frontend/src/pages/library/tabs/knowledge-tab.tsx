@@ -1,22 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  App,
-  Button,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Select,
-  Spin,
-  Tag,
-  Tooltip,
-  InputNumber,
-} from 'antd';
+import { App, Button, Form, Input, Modal, Popconfirm, Spin, Tag, Tooltip } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
-import { knowledgeApi } from '@/service/knowledge';
+import { FORMAT_TYPE_TEXT, knowledgeApi } from '@/service/knowledge';
 import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
 
@@ -25,12 +13,14 @@ export function KnowledgeTab() {
   const queryClient = useQueryClient();
   const { message } = App.useApp();
   const space = useSpaceStore((s) => s.currentSpace);
-  const spaceId = space?.space_id ?? 1;
+  // space_id 是雪花 ID：后端 JSON 边界是字符串，这里统一转成 string 再往下传
+  const spaceId = space?.space_id ? String(space.space_id) : '';
 
   const [createVisible, setCreateVisible] = useState(false);
   const { data: knowledges = [], isLoading } = useQuery({
     queryKey: ['knowledges', spaceId],
     queryFn: () => knowledgeApi.list(spaceId),
+    enabled: !!spaceId, // 没拿到当前空间时不发请求（否则会给后端发 space_id=""）
   });
 
   const createMutation = useMutation({
@@ -106,7 +96,7 @@ export function KnowledgeTab() {
                 <div className="bot-card-head">
                   <div className="bot-card-name">
                     <span className="bot-card-name-text">{kb.name}</span>
-                    <Tag>{kb.type === 'text' ? '文本' : '表格'}</Tag>
+                    <Tag>{FORMAT_TYPE_TEXT[kb.format_type]}</Tag>
                   </div>
                   <div className="bot-card-time">
                     更新于 {formatTime(kb.updated_at)}
@@ -120,9 +110,7 @@ export function KnowledgeTab() {
                 className="bot-card-foot"
                 onClick={(e) => e.stopPropagation()}
               >
-                <span>
-                  {kb.doc_count} 文档 · {kb.chunk_count} 分段
-                </span>
+                <span>创建于 {formatTime(kb.created_at)}</span>
                 <div className="bot-card-actions">
                   <Tooltip title="管理">
                     <Button
@@ -162,12 +150,7 @@ export function KnowledgeTab() {
               space_id: spaceId,
               name: values.name,
               description: values.description ?? '',
-              type: values.type ?? 'text',
-              segment_config: {
-                delimiter: values.delimiter ?? '',
-                max_length: Number(values.max_length) || 60,
-                overlap: Number(values.overlap) || 0,
-              },
+              format_type: 0, // M1 只支持文本型；表格/图片型在 M6
             })
           }
         >
@@ -178,28 +161,9 @@ export function KnowledgeTab() {
           >
             <Input placeholder="如：产品手册" />
           </Form.Item>
-          <Form.Item name="type" label="类型" initialValue="text">
-            <Select
-              options={[
-                { value: 'text', label: '文本（适合问答语料）' },
-                { value: 'table', label: '表格（适合结构化数据）' },
-              ]}
-            />
-          </Form.Item>
           <Form.Item name="description" label="描述">
             <Input.TextArea placeholder="一句话介绍用途（选填）" rows={2} />
           </Form.Item>
-          <div className="form-grid-2">
-            <Form.Item name="delimiter" label="分段分隔符（留空按长度）">
-              <Input placeholder="如 问：" />
-            </Form.Item>
-            <Form.Item name="max_length" label="最大分段长度" initialValue={60}>
-              <InputNumber min={20} max={500} style={{ width: '100%' }} />
-            </Form.Item>
-            <Form.Item name="overlap" label="分段重叠" initialValue={0}>
-              <InputNumber min={0} max={100} style={{ width: '100%' }} />
-            </Form.Item>
-          </div>
           <Button
             type="primary"
             htmlType="submit"

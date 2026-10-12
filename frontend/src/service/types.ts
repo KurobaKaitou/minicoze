@@ -407,52 +407,100 @@ export interface WorkflowRunNodeState {
 }
 
 // ---------- 知识库 ----------
+// 全部对齐 idl/knowledge/knowledge.thrift；枚举用 IDL 的 i32 取值（见该文件顶部的取值注释）
 
-export type KnowledgeType = 'text' | 'table';
-export type DocStatus = 'queued' | 'indexing' | 'completed' | 'failed';
+/** 知识库格式：0 文本 / 1 表格 / 2 图片 / 3 数据库（M1~M5 只用 0） */
+export type FormatType = 0 | 1 | 2 | 3;
+/** 知识库状态：0 初始化 / 1 生效 / 2 失效 */
+export type KnowledgeStatus = 0 | 1 | 2;
+/** 文档状态（对外）：0 处理中 / 1 生效 / 2 停用 / 3 已删 / 9 失败 */
+export type DocumentStatus = 0 | 1 | 2 | 3 | 9;
+/** 文档来源：0 本地上传 / 2 自定义文本 / 3 URL */
+export type SourceType = 0 | 2 | 3;
+/** 切片状态：0 处理中 / 1 生效 / 2 已停用 */
+export type SliceStatus = 0 | 1 | 2;
 
-/** 分段策略：自定义分隔符 / 最大分段长度 / 重叠 */
-export interface SegmentConfig {
-  delimiter: string;
-  max_length: number;
-  overlap: number;
-}
-
-export interface Knowledge {
+export interface KnowledgeInfo {
   knowledge_id: number;
-  space_id: number;
+  /** ⚠️ 雪花 ID：JSON 边界是字符串（IDL 里标了 js_conv），不要当 number 处理 */
+  space_id: string;
   name: string;
   description: string;
-  type: KnowledgeType;
-  segment_config: SegmentConfig;
-  doc_count: number;
-  chunk_count: number;
+  icon_uri: string;
+  format_type: FormatType;
+  status: KnowledgeStatus;
   created_at: number;
   updated_at: number;
 }
 
-export interface KnowledgeDoc {
-  doc_id: number;
+export interface DocumentInfo {
+  document_id: number;
   knowledge_id: number;
   name: string;
-  chunk_count: number;
-  status: DocStatus;
-  size: string;
+  file_extension: string;
+  document_type: number;
+  /** 对象存储 key；纯文本文档为空 */
+  uri: string;
+  size: number;
+  slice_count: number;
+  char_count: number;
+  source_type: SourceType;
+  status: DocumentStatus;
+  fail_reason: string;
+  parse_engine: string;
   created_at: number;
+  updated_at: number;
 }
 
-export interface KnowledgeChunk {
-  chunk_id: number;
-  doc_id: number;
+export interface SliceInfo {
+  slice_id: number;
+  document_id: number;
+  knowledge_id: number;
   content: string;
-  enabled: boolean;
+  heading_path: string;
+  sequence: number;
+  status: SliceStatus;
+  hit: number;
+  created_at: number;
+  updated_at: number;
 }
 
-export interface SearchHit {
-  chunk_id: number;
-  doc_name: string;
-  content: string;
-  score: number;
+/** 分页列表壳（对齐 IDL 的 DocumentListData / SliceListData） */
+export interface DocumentListData {
+  items: DocumentInfo[];
+  total: number;
+}
+
+export interface SliceListData {
+  items: SliceInfo[];
+  total: number;
+}
+
+/** 解析策略（可选；不传则由后端套默认档） */
+export interface ParsingStrategy {
+  parsing_type?: number;
+  image_extraction?: boolean;
+  table_extraction?: boolean;
+  image_ocr?: boolean;
+}
+
+/** 切片策略（可选；不传则由后端套默认档：400 token / 15% overlap / 按 Markdown 层级切） */
+export interface ChunkStrategy {
+  separator?: string;
+  max_tokens?: number;
+  remove_extra_spaces?: boolean;
+  remove_urls_emails?: boolean;
+  chunk_type?: number;
+  caption_type?: number;
+  overlap?: number;
+  max_level?: number;
+  save_title?: boolean;
+}
+
+/** 文档来源（二选一：先 uploadFile 拿 uri，或直接给纯文本） */
+export interface DocumentSource {
+  uri?: string;
+  custom_content?: string;
 }
 
 // ---------- 插件 ----------

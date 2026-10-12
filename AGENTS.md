@@ -14,8 +14,8 @@
 
 - 阶段 0~5 已完成（用户空间 / 模型 / 对话 / 智能体含三态发布 / 插件与工具）
 - **阶段 6（知识库）计划已定稿，代码尚未开始**
-- 下一步：`docs/knowledge/PLAN.md` §5 的 **M1** —— 第一个动作是写 `docker/init/08-knowledge.sql`
-- 工作区未提交改动：`PROJECT_OVERVIEW.md`、`ROADMAP.md`、`docs/`（纯文档更新）
+- 下一步：`docs/knowledge/PLAN.md` §5 的 **M1** —— `docker/init/08-knowledge.sql` **已落盘**（4 张表，语法已用 BEGIN/ROLLBACK 验证过，待你正式执行），接着跑 `gorm/gen` 生成 PO/Query
+- 工作区未提交改动：`AGENTS.md`、`docs/`、`ROADMAP.md`、`PROJECT_OVERVIEW.md`、`docker/init/08-knowledge.sql`（纯文档 + DDL，无代码改动）
 - 尚未生效的环境改动：`C:\Users\Kid\.wslconfig` 已写入（`memory=24GB`），**需 `wsl --shutdown` 才生效**
 
 ## 硬边界（不要违反）

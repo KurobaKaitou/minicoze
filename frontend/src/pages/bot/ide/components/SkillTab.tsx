@@ -65,7 +65,11 @@ export function SkillTab({ config, onChange }: Props) {
         enabled: !!spaceId,
       },
       { queryKey: ['workflows'], queryFn: () => workflowApi.list(1) },
-      { queryKey: ['knowledges'], queryFn: () => knowledgeApi.list(1) },
+      {
+        queryKey: ['knowledges', spaceId],
+        queryFn: () => knowledgeApi.list(spaceId),
+        enabled: !!spaceId,
+      },
       { queryKey: ['databases'], queryFn: () => databaseApi.list(1) },
     ],
   });
@@ -203,7 +207,7 @@ function mapResources(
         knowledge_id: number;
         name: string;
         description: string;
-        doc_count: number;
+        format_type: number;
       }[]
     | undefined,
   databases:
@@ -232,7 +236,7 @@ function mapResources(
       id: k.knowledge_id,
       name: k.name,
       description: k.description,
-      meta: `${k.doc_count} 文档`,
+      meta: ['文本', '表格', '图片', '数据库'][k.format_type] ?? '',
     })),
     database: (databases ?? []).map((d) => ({
       id: d.database_id,

@@ -1,7 +1,6 @@
 import { botHandlers } from './bot';
 import { developHandlers } from './develop';
 import { databaseHandlers } from './database';
-import { knowledgeHandlers } from './knowledge';
 import { miscHandlers } from './misc';
 import { modelHandlers } from './model';
 import { pluginHandlers } from './plugin';
@@ -15,7 +14,6 @@ export const handlers = [
   ...botHandlers,
   ...modelHandlers,
   ...workflowHandlers,
-  ...knowledgeHandlers,
   ...pluginHandlers,
   ...databaseHandlers,
   ...promptHandlers,

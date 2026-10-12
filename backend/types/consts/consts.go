@@ -28,6 +28,12 @@ const (
 
 const (
 	CtxLogIDKey = "log-id"
+
+	MQTypeKey = "MINICOZE_MQ_TYPE"   // nsq
+	MQServer  = "MINICOZE_MQ_SERVER" // 127.0.0.1:4150（后端直连 nsqd）
+
+	MQTopicKnowledge        = "minicoze_knowledge"
+	MQConsumeGroupKnowledge = "cg_knowledge"
 )
 
 const (

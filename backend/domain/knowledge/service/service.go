@@ -1,0 +1,77 @@
+package service
+
+import (
+	"context"
+	"io"
+	"time"
+
+	"github.com/KurobaKaitou/minicoze/backend/domain/knowledge/entity"
+)
+
+type CreateKnowledgeParams struct {
+	SpaceID     int64
+	Name        string
+	Description string
+	IconURI     string
+	FormatType  int32
+}
+
+type UpdateKnowledgeParams struct {
+	KnowledgeID int64
+	Name        *string
+	Description *string
+	IconURI     *string
+	Status      *int32
+}
+
+type CreateDocumentParams struct {
+	KnowledgeID     int64
+	Name            string
+	FileExtension   string
+	SourceType      int32
+	URI             string
+	CustomContent   string
+	ParsingStrategy *entity.ParsingStrategy
+	ChunkStrategy   *entity.ChunkStrategy
+}
+type UpdateDocumentParams struct {
+	DocumentID int64
+	Name       *string
+}
+
+type UploadResult struct {
+	URI           string
+	Size          int64
+	FileExtension string
+}
+type KnowledgeService interface {
+	CreateKnowledge(ctx context.Context, params CreateKnowledgeParams, userID int64) (*entity.Knowledge, error)
+
+	GetKnowledge(ctx context.Context, knowledgeID int64) (*entity.Knowledge, error)
+
+	ListKnowledge(ctx context.Context, spaceID int64, keyword string) ([]*entity.Knowledge, error)
+
+	UpdateKnowledge(ctx context.Context, params UpdateKnowledgeParams, userID int64) (*entity.Knowledge, error)
+
+	DeleteKnowledge(ctx context.Context, knowledgeID int64, userID int64) error
+
+	CreateDocument(ctx context.Context, params CreateDocumentParams, userID int64) (*entity.Document, error)
+
+	GetDocument(ctx context.Context, documentID int64) (*entity.Document, error)
+
+	ListDocument(ctx context.Context, knowledgeID int64, keyword string, page, size int) ([]*entity.Document, int64, error)
+
+	UpdateDocument(ctx context.Context, params UpdateDocumentParams, userID int64) (*entity.Document, error)
+
+	DeleteDocument(ctx context.Context, documentID, userID int64) error
+
+	UploadDocumentFile(ctx context.Context, knowledgeID, userID int64, fileName string, r io.Reader, size int64) (*UploadResult, error)
+
+	ListSlice(ctx context.Context, documentID int64, page, size int) ([]*entity.Slice, int64, error)
+
+	// HandleMessage 事件消费入口（在 application/knowledge/init.go 注册到 NSQ consumer）
+	HandleMessage(ctx context.Context, body []byte) error
+
+	// RunCompensator 补偿扫描（D17）：阻塞到 ctx 取消
+	RunCompensator(ctx context.Context, interval time.Duration)
+}

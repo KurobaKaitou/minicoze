@@ -45,7 +45,105 @@ services:
       retries: 10
     networks:
       - minicoze-net
+  minio:
+    # ⚠️ 官方镜像已不可用：MinIO 社区版自 2025-10 起 source-only（停止发布镜像与预编译二进制），
+    #    2026-02 仓库被归档，docker.io/minio/* 与 quay.io/minio/* 现已全部 404。
+    #    这里用社区 drop-in fork：同环境变量、同 `server` 命令、同 /data 磁盘格式，
+    #    且镜像内自带 mc（上面的 healthcheck 依赖它）。tag 列表见 hub.docker.com/r/pgsty/minio/tags
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    container_name: minicoze-minio
+    restart: always
+    env_file: *env_file
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minicoze}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minicoze123}
+    command: server /data --console-address ":9001"
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"      # S3 API（后端用）
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"  # 控制台（浏览器看对象）
+    volumes:
+      - ./data/minio:/data
+    healthcheck:
+      test: [ "CMD", "mc", "ready", "local" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - minicoze-net
 
+  minio-init:
+    # 官方 minio/mc 同样已消失，用同一 fork 的 mc（命令完全兼容）
+    image: pgsty/mc:RELEASE.2026-09-16T00-00-00Z
+    container_name: minicoze-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    env_file: *env_file
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD &&
+      mc mb --ignore-existing local/minicoze &&
+      echo 'bucket minicoze ready'
+      "
+    networks:
+      - minicoze-net
+
+  nsqlookupd:
+    image: nsqio/nsq:v1.2.1
+    container_name: minicoze-nsqlookupd
+    restart: always
+    command: /nsqlookupd
+    ports:
+      - "4160:4160"   # TCP
+      - "4161:4161"   # HTTP
+    healthcheck:
+      test: [ "CMD-SHELL", "nsqlookupd --version" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - minicoze-net
+
+  nsqd:
+    image: nsqio/nsq:v1.2.1
+    container_name: minicoze-nsqd
+    restart: always
+    # ⚠️ --msg-timeout=10m：默认只有 1 分钟，而 index_document 要跑「解析 + 切片」，
+    #    超时会被 nsqd 判定失败并重投 → 同一文档被处理两遍（还没到 M3，先把窗口放大）
+    # ⚠️ --broadcast-address=nsqd：报给 lookupd 的地址用容器名（nsqadmin 靠它找到 nsqd）
+    command: >
+      /nsqd
+      --lookupd-tcp-address=nsqlookupd:4160
+      --broadcast-address=nsqd
+      --msg-timeout=10m
+    ports:
+      - "4150:4150"   # TCP（后端直连这个）
+      - "4151:4151"   # HTTP（curl /stats 调试）
+    volumes:
+      - ./data/nsq:/data
+    depends_on:
+      nsqlookupd:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD-SHELL", "/nsqd --version" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - minicoze-net
+
+  nsqadmin:
+    image: nsqio/nsq:v1.2.1
+    container_name: minicoze-nsqadmin
+    restart: always
+    command: /nsqadmin --lookupd-http-address=nsqlookupd:4161
+    ports:
+      - "4171:4171"   # 浏览器看 topic / channel / 堆积 / 重投次数
+    depends_on:
+      nsqlookupd:
+        condition: service_healthy
+    networks:
+      - minicoze-net
 networks:
   minicoze-net:
     driver: bridge

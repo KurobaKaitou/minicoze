@@ -27,6 +27,7 @@ import (
 
 	agentEntity "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/entity"
 	conversationEntity "github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
+	knowledgeEntity "github.com/KurobaKaitou/minicoze/backend/domain/knowledge/entity"
 	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	pluginEntity "github.com/KurobaKaitou/minicoze/backend/domain/plugin/entity"
 	"github.com/joho/godotenv"
@@ -76,6 +77,15 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 		"plugin_tool": {
 			"schema": &pluginEntity.ToolSchema{},
 		},
+	},
+	"domain/knowledge/internal/dal/query": {
+		"knowledge": {},
+		"knowledge_document": {
+			"parse_rule": &knowledgeEntity.DocumentParseRule{},
+			"table_info": &[]knowledgeEntity.TableColumn{},
+		},
+		"knowledge_document_review": {},
+		"knowledge_document_slice":  {},
 	},
 }
 
