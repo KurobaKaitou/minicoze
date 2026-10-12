@@ -58,7 +58,7 @@ func (e *ContentError) Unwrap() error {
 }
 
 func ContentErr(err error) error {
-	if err != nil {
+	if err == nil {
 		return nil
 	}
 	return &ContentError{Err: err}

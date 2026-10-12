@@ -253,6 +253,10 @@ func (s *serviceImpl) parseDocument(ctx context.Context, docDO *entity.Document,
 		}
 		return "", "", err // 引擎侧的可重试错误（M6 的 MinerU 5xx / 超时）
 	}
+	if res == nil { // 引擎违约返回 (nil, nil)：当成不可重试的内容错误，别往下走
+		return "", "", nonRetryable(errorx.New(errno.ErrKnowledgeInvalidParamCode,
+			errorx.KV("msg", "parser returned empty result without error")))
+	}
 
 	// 落产物。写失败不影响本次索引（只是下次要重新解析一遍）
 	if err := s.Storage.PutObject(ctx, parsedKey,

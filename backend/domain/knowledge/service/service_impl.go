@@ -218,7 +218,7 @@ func (s *serviceImpl) UpdateDocument(ctx context.Context, params UpdateDocumentP
 	if params.DocumentID <= 0 {
 		return nil, errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "document id is required"))
 	}
-	documentDO, err := s.getOwnedKnowledge(ctx, params.DocumentID, userID)
+	documentDO, err := s.getOwnedDocument(ctx, params.DocumentID, userID)
 	if err != nil {
 		return nil, err
 	}
