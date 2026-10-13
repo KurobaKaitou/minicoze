@@ -116,7 +116,9 @@ export function AppsPage() {
                 </div>
                 <div className="bot-card-head">
                   <div className="bot-card-name">
-                    <span className="bot-card-name-text">{app.name}</span>
+                    <span className="bot-card-name-text" title={app.name}>
+                      {app.name}
+                    </span>
                     <Tag
                       color={app.status === 'published' ? 'success' : 'warning'}
                     >

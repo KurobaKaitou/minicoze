@@ -37,7 +37,7 @@ func nonRetryable(err error) error {
 	if err == nil {
 		return nil
 	}
-	return nonRetryableError{err: err}
+	return &nonRetryableError{err: err}
 }
 
 func isNonRetryable(err error) bool {

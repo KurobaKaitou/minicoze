@@ -201,7 +201,9 @@ function BotCard({
         </div>
         <div className="bot-card-head">
           <div className="bot-card-name">
-            <span className="bot-card-name-text">{bot.name}</span>
+            <span className="bot-card-name-text" title={bot.name}>
+              {bot.name}
+            </span>
             {/*
               发布状态不在草稿接口里，需要单独查历史；
               列表页不逐条打请求，统一显示「草稿」标签，详情页再展示真实版本。

@@ -16,9 +16,8 @@ services:
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      # PG18 镜像挂载点变了：挂 /var/lib/postgresql（不再是 .../data）
       - ./data/postgres:/var/lib/postgresql
-      - ./init:/docker-entrypoint-initdb.d:ro # 首次初始化（数据目录为空时）自动执行
+      - ./init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-minicoze} -d ${POSTGRES_DB:-minicoze}" ]
       interval: 5s
@@ -32,7 +31,6 @@ services:
     container_name: minicoze-redis
     restart: always
     env_file: *env_file
-    # 开启 AOF 持久化：重启容器不丢数据（会话、工作流断点都在这里）
     command: redis-server --appendonly yes
     ports:
       - "${REDIS_HOST_PORT:-6379}:6379"
@@ -46,10 +44,8 @@ services:
     networks:
       - minicoze-net
   minio:
-    # ⚠️ 官方镜像已不可用：MinIO 社区版自 2025-10 起 source-only（停止发布镜像与预编译二进制），
-    #    2026-02 仓库被归档，docker.io/minio/* 与 quay.io/minio/* 现已全部 404。
-    #    这里用社区 drop-in fork：同环境变量、同 `server` 命令、同 /data 磁盘格式，
-    #    且镜像内自带 mc（上面的 healthcheck 依赖它）。tag 列表见 hub.docker.com/r/pgsty/minio/tags
+    
+    
     image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
     container_name: minicoze-minio
     restart: always
@@ -59,8 +55,8 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minicoze123}
     command: server /data --console-address ":9001"
     ports:
-      - "${MINIO_API_PORT:-9000}:9000"      # S3 API（后端用）
-      - "${MINIO_CONSOLE_PORT:-9001}:9001"  # 控制台（浏览器看对象）
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
       - ./data/minio:/data
     healthcheck:
@@ -72,7 +68,6 @@ services:
       - minicoze-net
 
   minio-init:
-    # 官方 minio/mc 同样已消失，用同一 fork 的 mc（命令完全兼容）
     image: pgsty/mc:RELEASE.2026-09-16T00-00-00Z
     container_name: minicoze-minio-init
     depends_on:
@@ -83,7 +78,8 @@ services:
       /bin/sh -c "
       mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD &&
       mc mb --ignore-existing local/minicoze &&
-      echo 'bucket minicoze ready'
+      mc mb --ignore-existing local/milvus &&
+      echo 'buckets: minicoze + milvus ready'
       "
     networks:
       - minicoze-net
@@ -94,8 +90,8 @@ services:
     restart: always
     command: /nsqlookupd
     ports:
-      - "4160:4160"   # TCP
-      - "4161:4161"   # HTTP
+      - "4160:4160"
+      - "4161:4161"
     healthcheck:
       test: [ "CMD-SHELL", "nsqlookupd --version" ]
       interval: 5s
@@ -108,17 +104,14 @@ services:
     image: nsqio/nsq:v1.2.1
     container_name: minicoze-nsqd
     restart: always
-    # ⚠️ --msg-timeout=10m：默认只有 1 分钟，而 index_document 要跑「解析 + 切片」，
-    #    超时会被 nsqd 判定失败并重投 → 同一文档被处理两遍（还没到 M3，先把窗口放大）
-    # ⚠️ --broadcast-address=nsqd：报给 lookupd 的地址用容器名（nsqadmin 靠它找到 nsqd）
     command: >
       /nsqd
       --lookupd-tcp-address=nsqlookupd:4160
       --broadcast-address=nsqd
       --msg-timeout=10m
     ports:
-      - "4150:4150"   # TCP（后端直连这个）
-      - "4151:4151"   # HTTP（curl /stats 调试）
+      - "4150:4150"
+      - "4151:4151"
     volumes:
       - ./data/nsq:/data
     depends_on:
@@ -138,12 +131,112 @@ services:
     restart: always
     command: /nsqadmin --lookupd-http-address=nsqlookupd:4161
     ports:
-      - "4171:4171"   # 浏览器看 topic / channel / 堆积 / 重投次数
+      - "4171:4171"
     depends_on:
       nsqlookupd:
         condition: service_healthy
     networks:
       - minicoze-net
+
+  etcd:
+    container_name: minicoze-etcd
+    image: quay.io/coreos/etcd:v3.5.25
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    ports:
+      - "2379:2379"
+    volumes:
+      - ./data/etcd:/etcd
+    command: etcd -advertise-client-urls=http://etcd:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    healthcheck:
+      test: [ "CMD", "etcdctl", "endpoint", "health" ]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    networks:
+      - minicoze-net
+
+  milvus-volume-init:
+    image: milvusdb/milvus:v3.0.2
+    user: "0:0"
+    read_only: true
+    restart: "no"
+    entrypoint: [ "/bin/sh", "-c" ]
+    command:
+      - |
+        set -eu
+        uid="$$(id -u milvus)"
+        gid="$$(id -g milvus)"
+        marker="/var/lib/milvus/.milvus-volume-owner-$${uid}-$${gid}"
+        if [ ! -e "$${marker}" ]; then
+          echo "Preparing /var/lib/milvus for $${uid}:$${gid}"
+          chown -R "$${uid}:$${gid}" /var/lib/milvus
+          touch "$${marker}"
+          chown "$${uid}:$${gid}" "$${marker}"
+        fi
+    volumes:
+      - ./data/milvus:/var/lib/milvus
+    networks:
+      - minicoze-net
+
+  milvus:
+    image: milvusdb/milvus:v3.0.2
+    container_name: minicoze-milvus
+    command: [ "milvus", "run", "standalone" ]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+      MINIO_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minicoze}
+      MINIO_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minicoze}
+      MINIO_REGION: us-east-1
+      MINIO_BUCKET_NAME: milvus
+      MINIO_USE_SSL: "false"
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+    volumes:
+      - ./data/milvus:/var/lib/milvus
+    depends_on:
+      milvus-volume-init:
+        condition: service_completed_successfully
+      etcd:
+        condition: service_started
+      minio:
+        condition: service_started
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:9091/healthz" ]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 3
+    networks:
+      - minicoze-net
+
+  attu:
+    image: zilliz/attu:v3.0.0
+    container_name: minicoze-attu
+    restart: always
+    environment:
+      - MILVUS_ADDRESS=milvus:19530
+      # Attu v3 在 Docker 部署下 ATTU_AUTH_MODE 默认 local（要登录）→ 本地开发关掉，否则浏览器打开是 401
+      - ATTU_AUTH_MODE=none
+      # Attu v3 默认执行 SSRF 防护：它去探 http://milvus:9091 会被判"内网地址不允许"并刷警告
+      # （只影响集群能力探测，不影响基本观测；放行 docker 内网段即可）
+      - ATTU_SSRF_ALLOWLIST=172.16.0.0/12
+    volumes:
+      - ./data/attu:/data
+    ports:
+      - "8000:3000"
+    depends_on:
+      - milvus
+    networks:
+      - minicoze-net
+
 networks:
   minicoze-net:
     driver: bridge

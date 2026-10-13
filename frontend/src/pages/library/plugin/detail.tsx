@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -10,6 +10,7 @@ import {
   Space,
   Spin,
   Tag,
+  Typography,
 } from 'antd';
 import {
   ArrowLeftOutlined,
@@ -17,6 +18,8 @@ import {
   ExperimentOutlined,
   PlayCircleOutlined,
 } from '@ant-design/icons';
+import { EmptyState } from '@/components/EmptyState';
+import { Fact, FactBar } from '@/components/FactBar';
 import { PageHeader } from '@/components/PageHeader';
 import { pluginApi } from '@/service/plugin';
 import { useSpaceStore } from '@/stores/space';
@@ -97,25 +100,13 @@ export function PluginDetailPage() {
       <PageHeader
         title={
           <>
-            <Link to="/library" className="plugin-back">
+            <Link to="/library" className="page-back" title="返回资源库">
               <ArrowLeftOutlined />
             </Link>
             {plugin.name}
           </>
         }
-        extraTitle={
-          <Tag style={{ marginLeft: 8 }}>{SOURCE_LABEL[plugin.source]}</Tag>
-        }
-        subtitle={
-          <>
-            {plugin.description || '暂无描述'} · {plugin.tools.length} 个工具 ·{' '}
-            {plugin.base_url ? (
-              <span className="plugin-base-url">{plugin.base_url}</span>
-            ) : (
-              '未解析到服务地址'
-            )}
-          </>
-        }
+        subtitle={plugin.description || '暂无描述'}
         extra={
           <>
             <AuthEditor plugin={plugin} spaceId={spaceId} />
@@ -134,35 +125,50 @@ export function PluginDetailPage() {
         }
       />
 
-      {enabledTools.length === 0 ? (
-        <Empty
-          description="这个插件还没有可用的工具。重新导入 OpenAPI 文档，或手动添加工具。"
-          style={{ padding: '72px 0' }}
+      {/* 目录级信息进数据条：来源 / 工具数 / 鉴权 / 服务地址（可复制） */}
+      <FactBar>
+        <Fact label="来源" value={SOURCE_LABEL[plugin.source] ?? plugin.source} />
+        <Fact label="工具" value={plugin.tools.length} />
+        <Fact
+          label="鉴权"
+          value={
+            plugin.auth.type === 'api_key'
+              ? `API Key ${plugin.auth.key_masked ?? ''}`
+              : '免鉴权'
+          }
         />
+        <Fact
+          label="服务地址"
+          value={plugin.base_url || '未解析到服务地址'}
+          mono
+        />
+      </FactBar>
+
+      {enabledTools.length === 0 ? (
+        <EmptyState description="这个插件还没有可用的工具。重新导入 OpenAPI 文档，或手动创建工具。" />
       ) : (
         <div className="plugin-tool-list">
-          {enabledTools.map((tool) => (
-            <ToolCard
-              key={tool.tool_id}
-              tool={tool}
-              active={activeTool?.tool_id === tool.tool_id}
-              onToggle={() =>
-                setActiveTool((prev) =>
-                  prev?.tool_id === tool.tool_id ? null : tool,
-                )
-              }
-              onRun={() => setActiveTool(tool)}
-            />
-          ))}
+          {enabledTools.map((tool) => {
+            const running = activeTool?.tool_id === tool.tool_id;
+            return (
+              <Fragment key={tool.tool_id}>
+                <ToolCard
+                  tool={tool}
+                  active={running}
+                  onRun={() => setActiveTool(running ? null : tool)}
+                />
+                {/* 试运行就地展开在这张卡下方：改参数和看结果同处一屏，还用满页宽 */}
+                {running && (
+                  <ToolRunner
+                    plugin={plugin}
+                    tool={tool}
+                    onClose={() => setActiveTool(null)}
+                  />
+                )}
+              </Fragment>
+            );
+          })}
         </div>
-      )}
-
-      {activeTool && plugin.base_url && (
-        <ToolRunner
-          plugin={plugin}
-          tool={activeTool}
-          onClose={() => setActiveTool(null)}
-        />
       )}
     </div>
   );
@@ -172,15 +178,15 @@ export function PluginDetailPage() {
 function ToolCard({
   tool,
   active,
-  onToggle,
   onRun,
 }: {
   tool: PluginTool;
   active: boolean;
-  onToggle: () => void;
   onRun: () => void;
 }) {
   const params = tool.schema ?? [];
+  /** 「参数详情」只影响这张卡自己，不需要页面级状态 */
+  const [showParams, setShowParams] = useState(false);
 
   return (
     <div className={`plugin-tool${active ? ' plugin-tool-active' : ''}`}>
@@ -192,11 +198,20 @@ function ToolCard({
           </Tag>
         )}
         <div className="plugin-tool-actions">
-          <Button size="small" icon={<ExperimentOutlined />} onClick={onRun}>
-            试运行
+          <Button
+            size="small"
+            type={active ? 'primary' : 'default'}
+            icon={<ExperimentOutlined />}
+            onClick={onRun}
+          >
+            {active ? '收起试运行' : '试运行'}
           </Button>
-          <Button size="small" type="text" onClick={onToggle}>
-            {active ? '收起参数' : '参数详情'}
+          <Button
+            size="small"
+            type="text"
+            onClick={() => setShowParams((v) => !v)}
+          >
+            {showParams ? '收起参数' : '参数详情'}
           </Button>
         </div>
       </div>
@@ -209,7 +224,7 @@ function ToolCard({
         </div>
       )}
 
-      {active && (
+      {showParams && (
         <div className="plugin-params">
           {params.length === 0 ? (
             <div className="plugin-run-empty">
@@ -248,7 +263,8 @@ function ToolCard({
 /**
  * 试运行：按参数结构生成表单，把请求与响应并排回显。
  *
- * 只看响应无法判断是「参数拼错了」还是「服务端出错」，所以两侧都要给。
+ * 就地展开在所属工具卡片的下方：既不用翻到页面底部找结果，
+ * 也不必开抽屉把工具列表遮住 —— 「改参数」和「看结果」同处一屏。
  */
 function ToolRunner({
   plugin,
@@ -286,111 +302,125 @@ function ToolRunner({
   });
 
   const result = runMutation.data;
+  const endpoint = `${plugin.base_url ?? ''}${tool.sub_url ?? ''}`;
 
   return (
-    <div style={{ marginTop: 24 }}>
-        <div className="section-head" style={{ marginBottom: 12 }}>
-          <span style={{ fontWeight: 600 }}>
-            试运行 · {tool.name}
-            <span className="plugin-base-url">
-              {plugin.base_url}
-              {tool.sub_url}
-            </span>
-          </span>
-          <Space>
-            <Button size="small" onClick={onClose}>
-              关闭
-            </Button>
-            <Button
-              size="small"
-              type="primary"
-              icon={<PlayCircleOutlined />}
-              loading={runMutation.isPending}
-              onClick={() => runMutation.mutate()}
-            >
-              发送请求
-            </Button>
-          </Space>
-        </div>
-
-        <div className="plugin-run-grid">
-          <div className="plugin-run-block">
-            <div className="plugin-run-block-head">请求参数</div>
-            <div className="plugin-run-block-body">
-              {params.length === 0 ? (
-                <div className="plugin-run-empty">无参数，直接发送即可。</div>
-              ) : (
-                params.map((p) => (
-                  <div className="plugin-arg-row" key={`${p.in}-${p.name}`}>
-                    <span
-                      className={`plugin-arg-label${
-                        p.required ? ' plugin-arg-label-required' : ''
-                      }`}
-                      title={p.description}
-                    >
-                      {p.name}
-                    </span>
-                    <Input
-                      size="small"
-                      placeholder={placeholderFor(p)}
-                      value={args[p.name] ?? ''}
-                      onChange={(e) =>
-                        setArgs((prev) => ({ ...prev, [p.name]: e.target.value }))
-                      }
-                    />
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="plugin-run-block">
-            <div className="plugin-run-block-head">
-              <span>响应</span>
-              {result && (
-                <span
-                  className={`plugin-run-status${
-                    result.error || result.status >= 400
-                      ? ' plugin-run-status-bad'
-                      : ' plugin-run-status-ok'
-                  }`}
-                  style={{ marginLeft: 'auto' }}
-                >
-                  {result.error ? '失败' : `HTTP ${result.status}`}
-                </span>
-              )}
-              {result && (
-                <span style={{ color: 'var(--mc-text-tertiary)' }}>
-                  {result.cost_ms} ms
-                </span>
-              )}
-            </div>
-            <div className="plugin-run-block-body">
-              {!result ? (
-                <div className="plugin-run-empty">
-                  填好参数后点「发送请求」，这里会显示真实响应。
-                </div>
-              ) : result.error ? (
-                <pre className="plugin-run-code">{result.error}</pre>
-              ) : (
-                <pre className="plugin-run-code">{result.response}</pre>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {result?.request && (
-          <div className="plugin-run-block" style={{ marginTop: 16 }}>
-            <div className="plugin-run-block-head">实际发出的请求</div>
-            <div className="plugin-run-block-body">
-              <pre className="plugin-run-code">
-                {result.request.method} {result.request.url}
-                {result.request.body ? `\n\n${result.request.body}` : ''}
-              </pre>
-            </div>
-          </div>
-        )}
+    <section className="plugin-runner">
+      <div className="plugin-runner-head">
+        <span className="plugin-runner-title">
+          试运行
+          <span className="plugin-tool-name">{tool.name}</span>
+        </span>
+        <Space>
+          <Button size="small" onClick={onClose}>
+            收起
+          </Button>
+          <Button
+            size="small"
+            type="primary"
+            icon={<PlayCircleOutlined />}
+            loading={runMutation.isPending}
+            onClick={() => runMutation.mutate()}
+          >
+            发送请求
+          </Button>
+        </Space>
       </div>
+      <div className="plugin-runner-body">
+      {/* 服务地址是拼出来的，直接给可复制的完整 URL，省得对照两个片段拼 */}
+      <div className="plugin-endpoint-line">
+        {tool.method ? (
+          <Tag color={METHOD_TONE[tool.method.toLowerCase()] ?? 'default'}>
+            {tool.method.toUpperCase()}
+          </Tag>
+        ) : null}
+        <Typography.Text
+          className="plugin-endpoint-url"
+          copyable={{ text: endpoint, tooltips: ['复制完整地址', '已复制'] }}
+        >
+          {endpoint}
+        </Typography.Text>
+      </div>
+
+      <div className="plugin-run-grid">
+        <div className="plugin-run-block">
+          <div className="plugin-run-block-head">请求参数</div>
+          <div className="plugin-run-block-body">
+            {params.length === 0 ? (
+              <div className="plugin-run-empty">无参数，直接发送即可。</div>
+            ) : (
+              params.map((p) => (
+                <div className="plugin-arg-row" key={`${p.in}-${p.name}`}>
+                  <span
+                    className={`plugin-arg-label${
+                      p.required ? ' plugin-arg-label-required' : ''
+                    }`}
+                    title={p.description}
+                  >
+                    {p.name}
+                  </span>
+                  <Input
+                    size="small"
+                    placeholder={placeholderFor(p)}
+                    value={args[p.name] ?? ''}
+                    onChange={(e) =>
+                      setArgs((prev) => ({ ...prev, [p.name]: e.target.value }))
+                    }
+                  />
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="plugin-run-block">
+          <div className="plugin-run-block-head">
+            <span>响应</span>
+            {result && (
+              <span
+                className={`plugin-run-status${
+                  result.error || result.status >= 400
+                    ? ' plugin-run-status-bad'
+                    : ' plugin-run-status-ok'
+                }`}
+                style={{ marginLeft: 'auto' }}
+              >
+                {result.error ? '失败' : `HTTP ${result.status}`}
+              </span>
+            )}
+            {result && (
+              <span style={{ color: 'var(--mc-text-tertiary)' }}>
+                {result.cost_ms} ms
+              </span>
+            )}
+          </div>
+          <div className="plugin-run-block-body">
+            {!result ? (
+              <div className="plugin-run-empty">
+                填好参数后点「发送请求」，这里会显示真实响应。
+              </div>
+            ) : result.error ? (
+              <pre className="plugin-run-code">{result.error}</pre>
+            ) : (
+              <pre className="plugin-run-code">{result.response}</pre>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {result?.request && (
+        <div className="plugin-run-block" style={{ marginTop: 16 }}>
+          <div className="plugin-run-block-head">实际发出的请求</div>
+          <div className="plugin-run-block-body">
+            <pre className="plugin-run-code">
+              {result.request.method} {result.request.url}
+              {result.request.body ? `\n\n${result.request.body}` : ''}
+            </pre>
+          </div>
+        </div>
+      )}
+      </div>
+    </section>
   );
 }
 

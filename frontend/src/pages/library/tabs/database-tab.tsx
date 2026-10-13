@@ -105,7 +105,9 @@ export function DatabaseTab() {
                 </div>
                 <div className="bot-card-head">
                   <div className="bot-card-name">
-                    <span className="bot-card-name-text">{t.name}</span>
+                    <span className="bot-card-name-text" title={t.name}>
+                      {t.name}
+                    </span>
                     <Tag>{t.fields.length} 字段</Tag>
                   </div>
                   <div className="bot-card-time">

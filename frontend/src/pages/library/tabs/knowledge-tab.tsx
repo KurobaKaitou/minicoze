@@ -95,7 +95,9 @@ export function KnowledgeTab() {
                 </div>
                 <div className="bot-card-head">
                   <div className="bot-card-name">
-                    <span className="bot-card-name-text">{kb.name}</span>
+                    <span className="bot-card-name-text" title={kb.name}>
+                      {kb.name}
+                    </span>
                     <Tag>{FORMAT_TYPE_TEXT[kb.format_type]}</Tag>
                   </div>
                   <div className="bot-card-time">

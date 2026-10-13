@@ -106,7 +106,9 @@ export function PromptTab() {
                 </div>
                 <div className="bot-card-head">
                   <div className="bot-card-name">
-                    <span className="bot-card-name-text">{p.name}</span>
+                    <span className="bot-card-name-text" title={p.name}>
+                      {p.name}
+                    </span>
                   </div>
                   <div className="bot-card-time">
                     更新于 {formatTime(p.updated_at)}

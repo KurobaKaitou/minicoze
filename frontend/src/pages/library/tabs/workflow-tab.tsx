@@ -181,7 +181,9 @@ function WorkflowCard({
         </div>
         <div className="bot-card-head">
           <div className="bot-card-name">
-            <span className="bot-card-name-text">{wf.name}</span>
+            <span className="bot-card-name-text" title={wf.name}>
+              {wf.name}
+            </span>
             <Tag color={wf.status === 'published' ? 'success' : 'warning'}>
               {wf.status === 'published' ? '已发布' : '草稿'}
             </Tag>

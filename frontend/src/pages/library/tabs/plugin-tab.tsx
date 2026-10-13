@@ -124,7 +124,9 @@ export function PluginTab() {
                 </div>
                 <div className="bot-card-head">
                   <div className="bot-card-name">
-                    <span className="bot-card-name-text">{p.name}</span>
+                    <span className="bot-card-name-text" title={p.name}>
+                      {p.name}
+                    </span>
                     <Tag>{SOURCE_LABEL[p.source]}</Tag>
                   </div>
                   <div className="bot-card-time">

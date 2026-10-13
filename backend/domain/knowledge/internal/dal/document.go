@@ -130,18 +130,6 @@ func documentDo2Po(documentDO *entity.Document) *model.KnowledgeDocument {
 	}
 }
 
-// StartChunking 抢文档的处理权（PLAN.md 不变量 I1 的 CAS），返回是否抢到。
-//
-// 抢得到的三种情况：
-//   - status=0 上传中：正常首投
-//   - status=9 失败：允许被重新投递重试（补偿扫描不扫 9，否则坏文件每轮都被重跑一次）
-//   - status=4 分片中 且 updated_at 早于 staleBefore：上一个 worker 死了，租约过期
-//
-// 抢不到：status=4 且刚更新过（有 worker 正在处理）/ 已完成（1/2/3）
-//
-// 为什么不用 Redis 做这把锁（coze 用 Redis 缓存 ProcessingIDs 来补偿 MQ 的不可靠）：
-// Redis 会丢（重启 / 淘汰），PG 不会；而且这条 SQL 把「抢锁 + 推进状态」一次做完，
-// 不存在两次往返之间的窗口。
 func (dao *DocumentDAO) StartChunking(ctx context.Context, documentID int64, staleBefore int64) (bool, error) {
 	d := dao.query.KnowledgeDocument
 	info, err := d.WithContext(ctx).
@@ -166,10 +154,6 @@ func (dao *DocumentDAO) StartChunking(ctx context.Context, documentID int64, sta
 	return info.RowsAffected == 1, nil
 }
 
-// FinishChunking 索引成功：回填统计 + 置 status=1。
-//
-// 这是 I4「正本 → 派生 → 状态」的最后一步：切片已经落库了才置 1；
-// 反过来做会出现「状态说好了、数据还没落」的窗口。
 func (dao *DocumentDAO) FinishChunking(ctx context.Context, documentID int64, parseEngine string, sliceCount, charCount int64) error {
 	_, err := dao.query.KnowledgeDocument.WithContext(ctx).
 		Where(dao.query.KnowledgeDocument.ID.Eq(documentID)).
@@ -187,11 +171,8 @@ func (dao *DocumentDAO) FinishChunking(ctx context.Context, documentID int64, pa
 	return nil
 }
 
-// maxFailReasonRunes 失败原因是要给人看的，别把整段堆栈塞进 DB。
-// 按 rune 截断（按字节截会切碎 UTF-8，PG 会直接报错）。
 const maxFailReasonRunes = 1000
 
-// MarkFailed 索引失败（不可重试的内容/格式问题）：置 status=9 + fail_reason（I6）
 func (dao *DocumentDAO) MarkFailed(ctx context.Context, documentID int64, reason string) error {
 	if runes := []rune(reason); len(runes) > maxFailReasonRunes {
 		reason = string(runes[:maxFailReasonRunes])
@@ -209,9 +190,6 @@ func (dao *DocumentDAO) MarkFailed(ctx context.Context, documentID int64, reason
 	return nil
 }
 
-// ListStale 补偿扫描用：status 卡在 0/4 且 updated_at 早于 staleBefore 的文档。
-//
-// 只扫这两个状态：9（失败）是终态，重复投递只会让坏文件每轮都被重跑一次。
 func (dao *DocumentDAO) ListStale(ctx context.Context, staleBefore int64, limit int) ([]*entity.Document, error) {
 	if limit <= 0 {
 		limit = 100

@@ -1,39 +1,56 @@
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {useState} from 'react';
+import {Link, useParams} from 'react-router-dom';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import type {TableProps} from 'antd';
 import {
+  Alert,
   App,
   Button,
   Empty,
-  Flex,
   Form,
   Input,
+  InputNumber,
   Modal,
+  Pagination,
   Popconfirm,
+  Segmented,
+  Select,
+  Space,
   Spin,
+  Switch,
   Table,
   Tabs,
   Tag,
   Tooltip,
-  Typography,
   Upload,
 } from 'antd';
-import type { TableProps } from 'antd';
 import {
   ArrowLeftOutlined,
+  ArrowRightOutlined,
+  CopyOutlined,
   DeleteOutlined,
+  EditOutlined,
   InboxOutlined,
   SearchOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
-import { PageHeader } from '@/components/PageHeader';
-import { DOC_STATUS_TEXT, knowledgeApi } from '@/service/knowledge';
-import { formatTime } from '@/utils/format';
-import type { DocumentInfo } from '@/service/types';
+import {PageHeader} from '@/components/PageHeader';
+import {Fact, FactBar} from '@/components/FactBar';
+import {EmptyState} from '@/components/EmptyState';
+import {DOC_STATUS_TEXT, FORMAT_TYPE_TEXT, knowledgeApi,} from '@/service/knowledge';
+import {formatTime} from '@/utils/format';
+import type {ChunkStrategy, DocumentInfo, KnowledgeStatus, SliceInfo,} from '@/service/types';
+import './knowledge.css';
 
 const PAGE_SIZE = 20;
 
-/** 字节数 → 人类可读（后端 size 是 number，不再是 mock 时代那种 "1.2MB" 字符串） */
+const KB_STATUS_TEXT: Record<KnowledgeStatus, string> = {
+  0: '初始化',
+  1: '生效',
+  2: '已失效',
+};
+
+/** 字节数 → 人类可读 */
 function formatBytes(n: number): string {
   if (!n) return '-';
   if (n < 1024) return `${n} B`;
@@ -42,13 +59,14 @@ function formatBytes(n: number): string {
 }
 
 export function KnowledgeDetailPage() {
-  const { knowledgeId } = useParams();
+  const {knowledgeId} = useParams();
   const kid = Number(knowledgeId);
   const queryClient = useQueryClient();
-  const { message } = App.useApp();
+  const {message} = App.useApp();
 
   const [page, setPage] = useState(1);
-  const [uploadVisible, setUploadVisible] = useState(false);
+  const [addTab, setAddTab] = useState<'text' | 'file' | null>(null);
+  const [renaming, setRenaming] = useState<DocumentInfo | null>(null);
 
   const kbQuery = useQuery({
     queryKey: ['knowledge', kid],
@@ -59,15 +77,36 @@ export function KnowledgeDetailPage() {
 
   const docsQuery = useQuery({
     queryKey: ['knowledge-docs', kid, page],
-    queryFn: () => knowledgeApi.docs(kid, { page, size: PAGE_SIZE }),
+    queryFn: () => knowledgeApi.docs(kid, {page, size: PAGE_SIZE}),
     enabled: !!kid,
+    /*
+     * M2 起解析/切片是异步的：文档会在 处理中(0) → 生效(1) 之间自行推进，
+     * 而后端目前没有进度接口。只在「本页有处理中的文档」时轮询 ——
+     * 平时不打扰，处理中时不用人手点刷新。
+     */
+    refetchInterval: (query) => {
+      const items = query.state.data?.items ?? [];
+      return items.some((d) => d.status === 0) ? 3000 : false;
+    },
   });
 
   const removeDocMutation = useMutation({
     mutationFn: (documentId: number) => knowledgeApi.removeDoc(documentId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['knowledge-docs'] });
+      queryClient.invalidateQueries({queryKey: ['knowledge-docs']});
+      queryClient.invalidateQueries({queryKey: ['knowledge', kid]});
       message.success('文档已删除');
+    },
+    onError: (e) => message.error(e.message),
+  });
+
+  const renameMutation = useMutation({
+    mutationFn: (v: { documentId: number; name: string }) =>
+      knowledgeApi.updateDoc({document_id: v.documentId, name: v.name}),
+    onSuccess: () => {
+      queryClient.invalidateQueries({queryKey: ['knowledge-docs']});
+      setRenaming(null);
+      message.success('已重命名');
     },
     onError: (e) => message.error(e.message),
   });
@@ -75,7 +114,7 @@ export function KnowledgeDetailPage() {
   if (kbQuery.isLoading) {
     return (
       <div className="page-loading">
-        <Spin size="large" />
+        <Spin size="large"/>
       </div>
     );
   }
@@ -94,40 +133,94 @@ export function KnowledgeDetailPage() {
   const kb = kbQuery.data;
   const docs = docsQuery.data?.items ?? [];
   const total = docsQuery.data?.total ?? 0;
+  const processing = docs.filter((d) => d.status === 0).length;
+  const failed = docs.filter((d) => d.status === 9).length;
 
   const columns: TableProps<DocumentInfo>['columns'] = [
-    { title: '文档', dataIndex: 'name', render: (v: string) => <b>{v}</b> },
-    { title: '切片数', dataIndex: 'slice_count', width: 90 },
-    { title: '大小', dataIndex: 'size', width: 100, render: formatBytes },
     {
-      title: '状态',
-      dataIndex: 'status',
-      width: 110,
-      render: (s: DocumentInfo['status'], row) => (
-        <Tooltip title={s === 9 ? row.fail_reason : undefined}>
-          <Tag color={DOC_STATUS_TEXT[s]?.color}>{DOC_STATUS_TEXT[s]?.label ?? s}</Tag>
-        </Tooltip>
+      title: '文档',
+      dataIndex: 'name',
+      render: (_, row) => (
+        <div className="kb-doc-name" title={row.name}>
+          <span className="kb-doc-name-text">{row.name}</span>
+          {/* 名字里已经带扩展名就不再重复贴一个（"original.txt + txt" 太吵） */}
+          {row.file_extension &&
+          !row.name.toLowerCase().endsWith(`.${row.file_extension.toLowerCase()}`) ? (
+            <span className="kb-ext">{row.file_extension}</span>
+          ) : null}
+        </div>
       ),
     },
     {
-      title: '上传时间',
-      dataIndex: 'created_at',
-      width: 160,
+      title: '切片',
+      dataIndex: 'slice_count',
+      width: 80,
+      render: (v: number) => (v ? v : <span className="text-tertiary">-</span>),
+    },
+    {
+      title: '字数',
+      dataIndex: 'char_count',
+      width: 90,
+      render: (v: number) => (v ? v.toLocaleString() : <span className="text-tertiary">-</span>),
+    },
+    {
+      title: '大小',
+      dataIndex: 'size',
+      width: 90,
+      render: (v: number) => formatBytes(v),
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      width: 190,
+      render: (s: DocumentInfo['status'], row) => {
+        const meta = DOC_STATUS_TEXT[s];
+        return (
+          <Space size={6}>
+            <Tag color={meta?.color}>{meta?.label ?? s}</Tag>
+            {/* 失败原因直接给出来：只显示「失败」等于没说 */}
+            {s === 9 && row.fail_reason ? (
+              <span className="kb-fail-reason" title={row.fail_reason}>
+                {row.fail_reason}
+              </span>
+            ) : null}
+          </Space>
+        );
+      },
+    },
+    {
+      title: '更新于',
+      dataIndex: 'updated_at',
+      width: 130,
       render: formatTime,
     },
     {
       title: '操作',
-      width: 90,
+      width: 96,
       render: (_, row) => (
-        <Popconfirm
-          title="删除文档"
-          description="切片将一并删除"
-          okText="删除"
-          okButtonProps={{ danger: true }}
-          onConfirm={() => removeDocMutation.mutate(row.document_id)}
-        >
-          <Button type="text" danger size="small" icon={<DeleteOutlined />} />
-        </Popconfirm>
+        <Space size={0}>
+          <Tooltip title="重命名">
+            <Button
+              type="text"
+              size="small"
+              icon={<EditOutlined/>}
+              onClick={() => setRenaming(row)}
+            />
+          </Tooltip>
+          <Popconfirm
+            title="删除文档"
+            description={
+              row.slice_count
+                ? `该文档的 ${row.slice_count} 个切片会一并删除，确定？`
+                : '该文档会被删除，确定？'
+            }
+            okText="删除"
+            okButtonProps={{danger: true}}
+            onConfirm={() => removeDocMutation.mutate(row.document_id)}
+          >
+            <Button type="text" danger size="small" icon={<DeleteOutlined/>}/>
+          </Popconfirm>
+        </Space>
       ),
     },
   ];
@@ -137,31 +230,71 @@ export function KnowledgeDetailPage() {
       <PageHeader
         title={
           <>
-            <Link to="/library" className="wf-header-back" style={{ marginRight: 10 }}>
-              <ArrowLeftOutlined />
+            <Link to="/library" className="page-back" title="返回资源库">
+              <ArrowLeftOutlined/>
             </Link>
             {kb.name}
           </>
         }
-        subtitle={`${kb.description || '暂无描述'} · 共 ${total} 个文档`}
+        subtitle={kb.description || '暂无描述'}
         extra={
           <>
-            {/* 检索接口在 M3（Milvus + ES 接入后）才开放，这里先如实置灰 */}
-            <Tooltip title="M3 接入检索后开放">
-              <Button icon={<SearchOutlined />} disabled>
+            {/* 检索链路在 M3（Milvus + embedding）之后才有，这里如实置灰 */}
+            <Tooltip title="M3 接入向量检索后开放">
+              <Button icon={<SearchOutlined/>} disabled>
                 检索测试
               </Button>
             </Tooltip>
             <Button
               type="primary"
-              icon={<UploadOutlined />}
-              onClick={() => setUploadVisible(true)}
+              icon={<UploadOutlined/>}
+              onClick={() => setAddTab('text')}
             >
               添加文档
             </Button>
           </>
         }
       />
+
+      <FactBar>
+        <Fact label="格式" value={FORMAT_TYPE_TEXT[kb.format_type]}/>
+        <Fact label="文档" value={total}/>
+        <Fact
+          label="知识库状态"
+          value={KB_STATUS_TEXT[kb.status] ?? kb.status}
+        />
+        <Fact label="更新于" value={formatTime(kb.updated_at)}/>
+      </FactBar>
+
+      {docsQuery.isError ? (
+        <Alert
+          type="error"
+          showIcon
+          style={{marginBottom: 16}}
+          message="文档列表加载失败"
+          description={(docsQuery.error as Error)?.message}
+          action={
+            <Button size="small" onClick={() => docsQuery.refetch()}>
+              重试
+            </Button>
+          }
+        />
+      ) : null}
+
+      {/* 处理中/失败都值得报一声：异步链路看不见就等于不存在 */}
+      {processing > 0 || failed > 0 ? (
+        <div className="kb-progress-line">
+          {processing > 0 ? (
+            <>
+              <Spin size="small"/>
+              <span>本页还有 {processing} 个文档在解析切片中，状态会自动刷新</span>
+            </>
+          ) : null}
+          {failed > 0 ? (
+            <span className="text-danger">失败 {failed} 个，原因见状态列</span>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="table-card">
         <Table
@@ -170,50 +303,167 @@ export function KnowledgeDetailPage() {
           rowKey="document_id"
           loading={docsQuery.isLoading}
           expandable={{
-            expandedRowRender: (doc) => <SliceList documentId={doc.document_id} />,
+            expandedRowRender: (doc) => <DocChunks documentId={doc.document_id}/>,
           }}
           pagination={{
             current: page,
             pageSize: PAGE_SIZE,
             total,
             showSizeChanger: false,
+            // 只有一页时不给分页器：2 个文档配个「‹ 1 ›」纯属噪音
+            hideOnSinglePage: true,
             onChange: setPage,
           }}
           locale={{
-            emptyText: <Empty description="还没有文档，点击右上角添加" />,
+            emptyText: (
+              <EmptyState description="还没有文档。粘贴一段文本或上传文件，解析与切片会自动跑完。">
+                <Space>
+                  <Button onClick={() => setAddTab('text')}>粘贴文本</Button>
+                  <Button type="primary" onClick={() => setAddTab('file')}>
+                    上传文件
+                  </Button>
+                </Space>
+              </EmptyState>
+            ),
           }}
         />
       </div>
 
       <AddDocumentModal
-        open={uploadVisible}
+        tab={addTab}
         knowledgeId={kid}
-        onClose={() => setUploadVisible(false)}
+        onClose={() => setAddTab(null)}
         onDone={() => {
-          setUploadVisible(false);
+          setAddTab(null);
           setPage(1);
-          queryClient.invalidateQueries({ queryKey: ['knowledge-docs'] });
+          queryClient.invalidateQueries({queryKey: ['knowledge-docs']});
         }}
       />
+
+      <Modal
+        title="重命名文档"
+        open={!!renaming}
+        onCancel={() => setRenaming(null)}
+        footer={null}
+        destroyOnHidden
+      >
+        <Form
+          layout="vertical"
+          requiredMark={false}
+          initialValues={{name: renaming?.name}}
+          onFinish={(v) =>
+            renaming &&
+            renameMutation.mutate({documentId: renaming.document_id, name: v.name})
+          }
+        >
+          <Form.Item
+            name="name"
+            label="文档名"
+            rules={[{required: true, message: '请输入文档名'}]}
+          >
+            <Input autoFocus/>
+          </Form.Item>
+          <Button
+            type="primary"
+            htmlType="submit"
+            block
+            loading={renameMutation.isPending}
+          >
+            保存
+          </Button>
+        </Form>
+      </Modal>
     </div>
   );
 }
 
-/** 添加文档：两种模式（粘贴文本 / 上传文件），对应后端的两条 source 路径 */
+/* ================================================================
+ * 添加文档：粘贴文本 / 上传文件 + 切分策略
+ * ================================================================ */
+
+/**
+ * 切分策略的表单状态。
+ *
+ * 默认值刻意与后端 `entity.DefaultChunkStrategy()` 对齐
+ * （400 token / 重叠 15% / 按标题层级切到 3 级 / 标题写进切片），
+ * 这样「什么都不改」和「不传策略」得到的结果一致。
+ */
+interface StrategyState {
+  mode: 'level' | 'separator';
+  maxTokens: number;
+  /** 重叠比例，0~90（是百分比，不是 token 数） */
+  overlap: number;
+  maxLevel: number;
+  saveTitle: boolean;
+  removeExtraSpaces: boolean;
+  removeUrlsEmails: boolean;
+  separatorPreset: 'blank' | 'line' | 'custom';
+  separatorText: string;
+}
+
+const DEFAULT_STRATEGY: StrategyState = {
+  mode: 'level',
+  maxTokens: 400,
+  overlap: 15,
+  maxLevel: 3,
+  saveTitle: true,
+  removeExtraSpaces: false,
+  removeUrlsEmails: false,
+  separatorPreset: 'blank',
+  separatorText: '',
+};
+
+/**
+ * 表单状态 → 后端 ChunkStrategy。
+ *
+ * chunk_type 的取值语义（见后端实体注释）：
+ *   0 Default / 1 Custom（按 separator 切）/ 2 Level（按 Markdown 标题层级切）
+ * 后端把 0 和 2 都当作「按标题层级」，这里显式传 2，不依赖 0 的隐式行为。
+ */
+function toChunkStrategy(s: StrategyState): ChunkStrategy {
+  if (s.mode === 'separator') {
+    const separator =
+      s.separatorPreset === 'blank'
+        ? '\n\n'
+        : s.separatorPreset === 'line'
+          ? '\n'
+          : s.separatorText;
+    return {
+      chunk_type: 1,
+      separator,
+      max_tokens: s.maxTokens,
+      overlap: s.overlap,
+      remove_extra_spaces: s.removeExtraSpaces,
+      remove_urls_emails: s.removeUrlsEmails,
+    };
+  }
+  return {
+    chunk_type: 2,
+    max_tokens: s.maxTokens,
+    overlap: s.overlap,
+    max_level: s.maxLevel,
+    save_title: s.saveTitle,
+    remove_extra_spaces: s.removeExtraSpaces,
+    remove_urls_emails: s.removeUrlsEmails,
+  };
+}
+
 function AddDocumentModal({
-  open,
-  knowledgeId,
-  onClose,
-  onDone,
-}: {
-  open: boolean;
+                            tab,
+                            knowledgeId,
+                            onClose,
+                            onDone,
+                          }: {
+  /** null = 关闭 */
+  tab: 'text' | 'file' | null;
   knowledgeId: number;
   onClose: () => void;
   onDone: () => void;
 }) {
-  const { message } = App.useApp();
+  const {message} = App.useApp();
+  const [strategy, setStrategy] = useState<StrategyState>(DEFAULT_STRATEGY);
 
-  // 模式一：粘贴文本 → 后端写入对象存储并建文档（source_type = 2 自定义文本）
+  // 模式一：粘贴文本 → source_type = 2（后端写入对象存储并建文档）
   const textMutation = useMutation({
     mutationFn: (v: { name: string; content: string }) =>
       knowledgeApi.createDoc({
@@ -221,10 +471,11 @@ function AddDocumentModal({
         name: v.name,
         file_extension: 'txt',
         source_type: 2,
-        source: { custom_content: v.content },
+        source: {custom_content: v.content},
+        chunk_strategy: toChunkStrategy(strategy),
       }),
     onSuccess: () => {
-      message.success('已创建，索引流程将在 M2 接入后自动推进');
+      message.success('已创建，正在解析切片');
       onDone();
     },
     onError: (e) => message.error(e.message),
@@ -239,19 +490,28 @@ function AddDocumentModal({
         name: v.name?.trim() || v.file.name,
         file_extension: uploaded.file_extension,
         source_type: 0,
-        source: { uri: uploaded.uri },
+        source: {uri: uploaded.uri},
+        chunk_strategy: toChunkStrategy(strategy),
       });
     },
     onSuccess: () => {
-      message.success('上传成功，索引流程将在 M2 接入后自动推进');
+      message.success('已上传，正在解析切片');
       onDone();
     },
     onError: (e) => message.error(e.message),
   });
 
   return (
-    <Modal title="添加文档" open={open} onCancel={onClose} footer={null} destroyOnHidden>
+    <Modal
+      title="添加文档"
+      open={tab !== null}
+      onCancel={onClose}
+      footer={null}
+      destroyOnHidden
+      width={620}
+    >
       <Tabs
+        defaultActiveKey={tab ?? 'text'}
         items={[
           {
             key: 'text',
@@ -260,21 +520,26 @@ function AddDocumentModal({
               <Form
                 layout="vertical"
                 requiredMark={false}
-                onFinish={(v) => textMutation.mutate({ name: v.name, content: v.content })}
+                onFinish={(v) =>
+                  textMutation.mutate({name: v.name, content: v.content})
+                }
               >
                 <Form.Item
                   name="name"
                   label="文档名"
-                  rules={[{ required: true, message: '请输入文档名' }]}
+                  rules={[{required: true, message: '请输入文档名'}]}
                 >
-                  <Input placeholder="如：产品手册" />
+                  <Input placeholder="如：退款政策"/>
                 </Form.Item>
                 <Form.Item
                   name="content"
                   label="文本内容"
-                  rules={[{ required: true, message: '请输入文本内容' }]}
+                  rules={[{required: true, message: '请输入文本内容'}]}
                 >
-                  <Input.TextArea rows={9} placeholder="粘贴文档全文" />
+                  <Input.TextArea
+                    rows={8}
+                    placeholder="粘贴文档全文。支持 Markdown：# 标题会被当作切分边界"
+                  />
                 </Form.Item>
                 <Button
                   type="primary"
@@ -282,7 +547,7 @@ function AddDocumentModal({
                   block
                   loading={textMutation.isPending}
                 >
-                  创建
+                  创建并开始切片
                 </Button>
               </Form>
             ),
@@ -300,25 +565,27 @@ function AddDocumentModal({
                     message.warning('请先选择文件');
                     return;
                   }
-                  fileMutation.mutate({ file, name: v.name });
+                  fileMutation.mutate({file, name: v.name});
                 }}
               >
                 <Form.Item
                   name="file"
                   valuePropName="fileList"
                   getValueFromEvent={(e) => (Array.isArray(e) ? e : e?.fileList)}
-                  rules={[{ required: true, message: '请选择文件' }]}
+                  rules={[{required: true, message: '请选择文件'}]}
                 >
                   <Upload.Dragger beforeUpload={() => false} maxCount={1}>
                     <p className="ant-upload-drag-icon">
-                      <InboxOutlined />
+                      <InboxOutlined/>
                     </p>
                     <p className="ant-upload-text">点击或拖拽文件到此处</p>
-                    <p className="ant-upload-hint">支持 .md / .txt / .csv / .json（PDF 在 M6）</p>
+                    <p className="ant-upload-hint">
+                      .md / .txt / .csv / .json —— PDF 与 Office 文档在 M6（MinerU）
+                    </p>
                   </Upload.Dragger>
                 </Form.Item>
-                <Form.Item name="name" label="文档名（留空则用文件名）">
-                  <Input placeholder="选填" />
+                <Form.Item name="name" label="文档名">
+                  <Input placeholder="留空则用文件名"/>
                 </Form.Item>
                 <Button
                   type="primary"
@@ -326,56 +593,406 @@ function AddDocumentModal({
                   block
                   loading={fileMutation.isPending}
                 >
-                  上传
+                  上传并开始切片
                 </Button>
               </Form>
             ),
           },
         ]}
       />
+
+      <ChunkStrategyPanel value={strategy} onChange={setStrategy}/>
     </Modal>
   );
 }
 
-/**
- * 切片列表（只读）。
- * M1 表是空的（切片由 M2 的异步解析流程生成），所以这里最主要的状态是空态；
- * 切片启停（status 改 2）在 M5 补齐接口后再加按钮。
- */
-function SliceList({ documentId }: { documentId: number }) {
-  const { data, isLoading } = useQuery({
-    queryKey: ['knowledge-slices', documentId],
-    queryFn: () => knowledgeApi.slices(documentId, { page: 1, size: 50 }),
-  });
-
-  if (isLoading) return <Spin />;
-
-  const items = data?.items ?? [];
-  if (items.length === 0) {
-    return (
-      <Empty
-        image={Empty.PRESENTED_IMAGE_SIMPLE}
-        description="暂无切片（M2 接入解析与切片后生成）"
-      />
-    );
-  }
+/** 切分策略：默认折叠在「高级设置」里，避免一屏参数劝退 */
+function ChunkStrategyPanel({
+                              value,
+                              onChange,
+                            }: {
+  value: StrategyState;
+  onChange: (v: StrategyState) => void;
+}) {
+  const set = <K extends keyof StrategyState>(key: K, v: StrategyState[K]) =>
+    onChange({...value, [key]: v});
 
   return (
-    <div style={{ padding: '4px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {items.map((s) => (
-        <Flex key={s.slice_id} align="flex-start" gap={12}>
-          <Typography.Paragraph
-            type="secondary"
-            style={{ flex: 1, margin: 0, fontSize: 12 }}
-            ellipsis={{ rows: 2, expandable: true, symbol: '展开' }}
-          >
-            {s.content}
-          </Typography.Paragraph>
-          {s.heading_path ? <Tag style={{ flexShrink: 0 }}>{s.heading_path}</Tag> : null}
-          <Tag style={{ flexShrink: 0 }}>#{s.slice_id}</Tag>
-        </Flex>
-      ))}
+    <details className="kb-strategy">
+      <summary className="kb-strategy-summary">切分策略（高级）</summary>
+      <div className="kb-strategy-body">
+        <p className="kb-strategy-hint">
+          改这里会影响切出来的切片大小。标题层级是推荐的切法：先按 Markdown
+          标题分段，超长的段再按 空行 → 换行 → 句号 → 逗号 逐级切。
+        </p>
+
+        <Form layout="vertical" requiredMark={false}>
+          <Form.Item label="切分方式">
+            <Segmented
+              value={value.mode}
+              onChange={(v) => set('mode', v as StrategyState['mode'])}
+              options={[
+                {value: 'level', label: '按标题层级'},
+                {value: 'separator', label: '按分隔符'},
+              ]}
+            />
+          </Form.Item>
+
+          {value.mode === 'separator' ? (
+            <>
+              <Form.Item label="分隔符">
+                <Select
+                  value={value.separatorPreset}
+                  onChange={(v) => set('separatorPreset', v)}
+                  options={[
+                    {value: 'blank', label: '空行（\\n\\n）'},
+                    {value: 'line', label: '换行（\\n）'},
+                    {value: 'custom', label: '自定义文本'},
+                  ]}
+                />
+              </Form.Item>
+              {value.separatorPreset === 'custom' ? (
+                <Form.Item label="自定义分隔符">
+                  <Input
+                    value={value.separatorText}
+                    onChange={(e) => set('separatorText', e.target.value)}
+                    placeholder="如：### 或 第"
+                  />
+                </Form.Item>
+              ) : null}
+            </>
+          ) : (
+            <Form.Item label="按标题切到第几级">
+              <Space size={8} align="center">
+                <InputNumber
+                  min={1}
+                  max={6}
+                  value={value.maxLevel}
+                  onChange={(v) => set('maxLevel', v ?? 3)}
+                  style={{width: 120}}
+                />
+                <span className="kb-strategy-inline-hint">
+                  更深的标题留在正文里，不当作边界
+                </span>
+              </Space>
+            </Form.Item>
+          )}
+
+          <div className="kb-strategy-grid">
+            <Form.Item label="单块 token 上限">
+              <InputNumber
+                min={50}
+                max={4000}
+                step={50}
+                value={value.maxTokens}
+                onChange={(v) => set('maxTokens', v ?? 400)}
+                style={{width: '100%'}}
+              />
+            </Form.Item>
+            <Form.Item label="块间重叠比例（%）">
+              <InputNumber
+                min={0}
+                max={90}
+                value={value.overlap}
+                onChange={(v) => set('overlap', v ?? 0)}
+                style={{width: '100%'}}
+              />
+            </Form.Item>
+          </div>
+
+          {value.mode === 'level' ? (
+            <Form.Item label="标题写进切片内容">
+              <Space size={8} align="center">
+                <Switch
+                  checked={value.saveTitle}
+                  onChange={(v) => set('saveTitle', v)}
+                />
+                <span className="kb-strategy-inline-hint">
+                  关掉后切片里只有正文，标题仍会记在切片路径上
+                </span>
+              </Space>
+            </Form.Item>
+          ) : null}
+
+          <Form.Item label="文本清洗">
+            <Space direction="vertical" size={8} align="start">
+              <Space size={8} align="center">
+                <Switch
+                  checked={value.removeExtraSpaces}
+                  onChange={(v) => set('removeExtraSpaces', v)}
+                />
+                <span className="kb-strategy-inline-hint">
+                  压缩多余空行与连续空格
+                </span>
+              </Space>
+              <Space size={8} align="center">
+                <Switch
+                  checked={value.removeUrlsEmails}
+                  onChange={(v) => set('removeUrlsEmails', v)}
+                />
+                <span className="kb-strategy-inline-hint">
+                  删掉正文里的 URL 与邮箱
+                </span>
+              </Space>
+            </Space>
+          </Form.Item>
+        </Form>
+      </div>
+    </details>
+  );
+}
+
+/* ================================================================
+ * 分段列表（文档行的展开区）+ 分段阅读弹窗
+ *
+ * 分工：列表只给两行预览负责「扫」，全文一律在弹窗里「读」。
+ * 这是 Dify / RAGFlow 的同一套做法，也是长文档下唯一看得下去的方式。
+ * ================================================================ */
+
+const CHUNK_PAGE_SIZE = 10;
+
+function DocChunks({documentId}: { documentId: number }) {
+  /** 列表分页（弹窗关闭时生效） */
+  const [page, setPage] = useState(1);
+  /**
+   * 弹窗里正在读的那条，用**全局序号**（0 起）表示：
+   * 读到第 11 条时列表自然跟着翻到第 2 页，列表与阅读位置永远一致。
+   */
+  const [reading, setReading] = useState<number | null>(null);
+
+  const fetchPage =
+    reading === null ? page : Math.floor(reading / CHUNK_PAGE_SIZE) + 1;
+  const {data, isLoading, isError, error} = useQuery({
+    // pageSize 也进 key：换每页条数时旧缓存不会串到新分页上
+    queryKey: ['knowledge-chunks', documentId, fetchPage, CHUNK_PAGE_SIZE],
+    queryFn: () =>
+      knowledgeApi.slices(documentId, {
+        page: fetchPage,
+        size: CHUNK_PAGE_SIZE,
+      }),
+  });
+
+  const items = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const readingSlice =
+    reading === null ? null : (items[reading % CHUNK_PAGE_SIZE] ?? null);
+
+  return (
+    <div className="kb-chunks">
+      {isLoading ? <Spin size="small"/> : null}
+
+      {isError ? (
+        <span className="text-danger">
+          分段加载失败：{(error as Error)?.message}
+        </span>
+      ) : null}
+
+      {!isLoading && !isError && items.length === 0 ? (
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description="还没有分段。文档还在解析中，或文本里没有可索引的内容。"
+        />
+      ) : null}
+
+      {items.map((s, i) => {
+        const globalIndex = (fetchPage - 1) * CHUNK_PAGE_SIZE + i;
+        return (
+          <ChunkRow
+            key={s.slice_id}
+            slice={s}
+            active={reading === globalIndex}
+            onOpen={() => setReading(globalIndex)}
+          />
+        );
+      })}
+
+      {total > CHUNK_PAGE_SIZE ? (
+        <div className="kb-chunks-pager">
+          <Pagination
+            size="small"
+            current={fetchPage}
+            pageSize={CHUNK_PAGE_SIZE}
+            total={total}
+            showSizeChanger={false}
+            onChange={(p) => {
+              setPage(p);
+              setReading(null); // 手动翻页 = 回到「扫」的模式
+            }}
+          />
+        </div>
+      ) : null}
+
+      <SliceReader
+        open={reading !== null}
+        slice={readingSlice}
+        loading={isLoading}
+        index={reading}
+        total={total}
+        onClose={() => setReading(null)}
+        onPrev={() => setReading((v) => (v === null || v <= 0 ? v : v - 1))}
+        onNext={() =>
+          setReading((v) => (v === null || v >= total - 1 ? v : v + 1))
+        }
+      />
     </div>
+  );
+}
+
+/** 一条分段的预览行：整行可点，也支持键盘（Tab 聚焦后 Enter / 空格打开） */
+function ChunkRow({
+                    slice,
+                    active,
+                    onOpen,
+                  }: {
+  slice: SliceInfo;
+  active: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <div
+      className={active ? 'kb-chunk kb-chunk-active' : 'kb-chunk'}
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+    >
+      <span className="kb-chunk-seq">#{slice.sequence}</span>
+      <div className="kb-chunk-body">
+        {slice.heading_path ? (
+          <div className="kb-chunk-path" title={slice.heading_path}>
+            {slice.heading_path.replace(/ > /g, ' › ')}
+          </div>
+        ) : null}
+        <p className="kb-chunk-text">{slice.content}</p>
+      </div>
+      <span className="kb-chunk-meta">
+        {slice.status !== 1
+          ? `${slice.status === 0 ? '处理中' : '已停用'} · `
+          : ''}
+        {slice.hit > 0 ? `命中 ${slice.hit} · ` : ''}
+        {slice.content.length} 字
+      </span>
+    </div>
+  );
+}
+
+/**
+ * 分段阅读弹窗：居中、只读、可上下翻。
+ * 长内容时它是唯一的读法 —— 列表里那两行永远只是索引。
+ */
+function SliceReader({
+                       open,
+                       slice,
+                       loading,
+                       index,
+                       total,
+                       onClose,
+                       onPrev,
+                       onNext,
+                     }: {
+  open: boolean;
+  /** null = 正在加载目标分页 */
+  slice: SliceInfo | null;
+  loading: boolean;
+  index: number | null;
+  total: number;
+  onClose: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+}) {
+  const {message} = App.useApp();
+
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      message.success('已复制分段全文');
+    } catch {
+      message.error('浏览器拒绝了剪贴板访问');
+    }
+  };
+
+  const pos = index === null ? 0 : index + 1;
+
+  return (
+    <Modal
+      open={open}
+      onCancel={onClose}
+      centered
+      width={800}
+      destroyOnHidden
+      styles={{body: {padding: 0}}}
+      title={slice ? `分段 #${slice.sequence}` : '分段'}
+      footer={
+        <div className="kb-reader-foot">
+          <Button
+            icon={<CopyOutlined/>}
+            disabled={!slice}
+            onClick={() => slice && copy(slice.content)}
+          >
+            复制全文
+          </Button>
+          <div className="kb-reader-nav">
+            <Button
+              icon={<ArrowLeftOutlined/>}
+              disabled={index === null || index <= 0}
+              onClick={onPrev}
+            >
+              上一条
+            </Button>
+            <span className="kb-reader-pos">
+              {pos} / {total}
+            </span>
+            <Button
+              disabled={index === null || index >= total - 1}
+              onClick={onNext}
+            >
+              下一条
+              <ArrowRightOutlined/>
+            </Button>
+          </div>
+        </div>
+      }
+    >
+      {slice ? (
+        <div className="kb-reader">
+          {/* 路径与元信息固定在顶部：读长内容时不用滚到底才知道这是哪一段 */}
+          <div className="kb-reader-head">
+            {slice.heading_path ? (
+              <div className="kb-reader-path">
+                {slice.heading_path.replace(/ > /g, ' › ')}
+              </div>
+            ) : null}
+            <div className="kb-reader-meta">
+              <span>{slice.content.length} 字</span>
+              <span>命中 {slice.hit} 次</span>
+              <span>
+                {slice.status === 1
+                  ? '生效'
+                  : slice.status === 0
+                    ? '处理中'
+                    : '已停用'}
+              </span>
+              <span>slice_id {slice.slice_id}</span>
+            </div>
+          </div>
+          {/* 只滚正文这一段 */}
+          <div className="kb-reader-scroll">
+            <div className="kb-reader-body">{slice.content}</div>
+          </div>
+        </div>
+      ) : loading ? (
+        <div className="kb-reader-loading">
+          <Spin/>
+        </div>
+      ) : (
+        <span className="text-danger">分段加载失败，请关掉重试</span>
+      )}
+    </Modal>
   );
 }
 

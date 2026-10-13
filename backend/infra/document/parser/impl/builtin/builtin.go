@@ -38,7 +38,7 @@ func (p *impl) CanParse(ext string) bool {
 	}
 }
 
-func (p *impl) Parse(ctx context.Context, req *parser.Request) (*parser.Result, error) {
+func (p *impl) Parse(_ context.Context, req *parser.Request) (*parser.Result, error) {
 	text, err := decode(req.Content)
 	if err != nil {
 		return nil, err
@@ -104,7 +104,7 @@ func jsonToMarkdown(text string) string {
 	if err := json.Unmarshal([]byte(text), &v); err != nil {
 		return text
 	}
-	b, err := json.MarshalIndent(v, "", " ")
+	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return text
 	}

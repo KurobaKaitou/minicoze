@@ -103,7 +103,9 @@ function TemplateCard({
         </div>
         <div className="bot-card-head">
           <div className="bot-card-name">
-            <span className="bot-card-name-text">{tpl.name}</span>
+            <span className="bot-card-name-text" title={tpl.name}>
+              {tpl.name}
+            </span>
             <Tag>{tpl.category}</Tag>
           </div>
         </div>

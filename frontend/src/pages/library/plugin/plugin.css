@@ -8,17 +8,6 @@
  * 全部沿用 --mc-* token，不引入新颜色；圆角与主色跟全局一致。
  */
 
-/* ---------- 详情页：返回箭头与标题 ---------- */
-
-.plugin-back {
-  margin-right: 10px;
-  color: var(--mc-text-secondary);
-}
-
-.plugin-back:hover {
-  color: var(--mc-primary);
-}
-
 /* 标题右侧的服务基址：等宽，因为它是可复制粘贴的地址 */
 .plugin-base-url {
   font-family: 'SF Mono', Menlo, Consolas, monospace;
@@ -104,7 +93,7 @@
 
 
 /* 窄屏下参数表改两行：名称+类型+位置一行，说明占满下一行 */
-@media (max-width: 720px) {
+@media (width <= 720px) {
   .plugin-param-row {
     grid-template-columns: minmax(0, 2fr) 56px 64px;
   }
@@ -156,7 +145,7 @@
 }
 
 /* 窄窗口下左右分栏改上下，避免等宽文本被挤到频繁换行 */
-@media (max-width: 900px) {
+@media (width <= 900px) {
   .plugin-run-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -249,4 +238,60 @@
 .plugin-code-input textarea {
   font-family: 'SF Mono', Menlo, Consolas, monospace !important;
   font-size: 12px;
+}
+
+/* ---------- 试运行抽屉：端点行 ---------- */
+
+/* 抽屉头下方先给「要调哪个地址」：它是这一屏的前提，不是装饰 */
+.plugin-endpoint-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--mc-border);
+  min-width: 0;
+}
+
+/* 完整 URL 可直接复制：等宽 + 允许断行，别把抽屉撑破 */
+.plugin-endpoint-url.ant-typography {
+  min-width: 0;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+  word-break: break-all;
+}
+
+/* ---------- 试运行面板（就地展开在工具卡下方） ---------- */
+
+.plugin-runner {
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  background: var(--mc-bg-container);
+  overflow: hidden;
+}
+
+/* 面板头：说清「在对哪个工具发请求」，并把发送键放在参数旁边 */
+.plugin-runner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--mc-border);
+  background: var(--mc-fill-quaternary);
+}
+
+.plugin-runner-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mc-text-secondary);
+}
+
+.plugin-runner-body {
+  padding: 14px;
 }

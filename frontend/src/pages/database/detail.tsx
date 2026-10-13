@@ -22,9 +22,13 @@ import {
   DeleteOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
+import { EmptyState } from '@/components/EmptyState';
+import { Fact, FactBar } from '@/components/FactBar';
 import { PageHeader } from '@/components/PageHeader';
 import { databaseApi } from '@/service/database';
 import type { DatabaseTable } from '@/service/types';
+import { formatTime } from '@/utils/format';
+import './database.css';
 
 export function DatabaseDetailPage() {
   const { databaseId } = useParams();
@@ -78,25 +82,34 @@ export function DatabaseDetailPage() {
   const table = tableQuery.data;
 
   const columns: TableProps<Record<string, unknown>>['columns'] = [
+    // 行号：行是按 row_index 寻址的，给它一个可见编号，编辑/删除时对得上
+    {
+      title: '',
+      width: 52,
+      render: (_, _r, index) => <span className="db-row-no">#{index + 1}</span>,
+    },
     ...table.fields.map((f) => ({
+      // 列头分两级：字段名是主体，类型是注解（所以字号与颜色都弱一档）
       title: (
-        <span>
-          {f.name} <Tag style={{ marginLeft: 4 }}>{f.type}</Tag>
+        <span className="db-col-head">
+          <span className="db-col-name" title={f.name}>
+            {f.name}
+          </span>
+          <span className="db-col-type">
+            {f.type}
+            {f.required ? ' · 必填' : ''}
+          </span>
         </span>
       ),
       dataIndex: f.name,
       render: (v: unknown) => (v === undefined || v === null ? '-' : String(v)),
     })),
     {
-      title: '操作',
-      width: 130,
+      title: '',
+      width: 110,
       render: (_, _r, index) => (
-        <>
-          <Button
-            size="small"
-            type="text"
-            onClick={() => setRowModal({ index })}
-          >
+        <div className="db-row-actions">
+          <Button size="small" type="text" onClick={() => setRowModal({ index })}>
             编辑
           </Button>
           <Popconfirm
@@ -115,7 +128,7 @@ export function DatabaseDetailPage() {
           >
             <Button size="small" type="text" danger icon={<DeleteOutlined />} />
           </Popconfirm>
-        </>
+        </div>
       ),
     },
   ];
@@ -125,17 +138,13 @@ export function DatabaseDetailPage() {
       <PageHeader
         title={
           <>
-            <Link
-              to="/library"
-              className="wf-header-back"
-              style={{ marginRight: 10 }}
-            >
+            <Link to="/library" className="page-back" title="返回资源库">
               <ArrowLeftOutlined />
             </Link>
             {table.name}
           </>
         }
-        subtitle={`${table.description || '暂无描述'} · ${table.fields.length} 字段 · ${table.rows.length} 行`}
+        subtitle={table.description || '暂无描述'}
         extra={
           <>
             <Button onClick={() => setFieldsModal(true)}>管理字段</Button>
@@ -156,13 +165,41 @@ export function DatabaseDetailPage() {
         }
       />
 
+      {/* 目录级信息进数据条：字段 / 记录 / 创建 / 更新 */}
+      <FactBar>
+        <Fact label="字段" value={table.fields.length} />
+        <Fact label="记录" value={table.rows.length} />
+        <Fact label="创建于" value={formatTime(table.created_at)} />
+        <Fact label="更新于" value={formatTime(table.updated_at)} />
+      </FactBar>
+
       <div className="table-card">
         <Table
           columns={columns}
           dataSource={table.rows}
           rowKey={(_, i) => String(i)}
-          pagination={false}
-          locale={{ emptyText: <Empty description="还没有记录" /> }}
+          pagination={{
+            pageSize: 20,
+            size: 'small',
+            showSizeChanger: false,
+            hideOnSinglePage: true,
+          }}
+          locale={{
+            emptyText: (
+              <EmptyState description="还没有记录。字段定义定好后，加第一行数据。">
+                <div className="db-empty-actions">
+                  <Button onClick={() => setFieldsModal(true)}>管理字段</Button>
+                  <Button
+                    type="primary"
+                    icon={<PlusOutlined />}
+                    onClick={() => setRowModal('insert')}
+                  >
+                    添加记录
+                  </Button>
+                </div>
+              </EmptyState>
+            ),
+          }}
         />
       </div>
 

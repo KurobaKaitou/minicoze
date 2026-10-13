@@ -62,11 +62,11 @@
 | PostgreSQL 18 | **唯一正本（source of truth）** | ✅ 已有 |
 | Redis 8 | 易失缓存（进度条、解析结果短期缓存） | ✅ 已有 |
 | MinIO | 文档原件 + MinerU 解析产物 + **Milvus 的底层存储**（一实例复用）。⚠️ 官方镜像已消失，改用社区 fork `pgsty/minio` + `pgsty/mc`（见 §8 第 19 条） | ⬜ M1 |
-| Milvus + etcd | 向量索引副本（etcd 是 Milvus 自身依赖，不是我们的组件） | ⬜ M3 |
+| Milvus + etcd | 向量索引副本（etcd 是 Milvus 自身依赖，不是我们的组件）。**服务端 3.0.2**（比 coze 的 2.5.10 新） | ✅ M3 已起容器 |
 | Elasticsearch + IK | 全文索引副本（BM25） | ⬜ M4 |
 | NSQ | 事件总线（nsqlookupd + nsqd + nsqadmin 三容器） | ⬜ M2 |
 | MinerU | PDF/DOCX/PPTX/XLSX → Markdown 解析服务（自托管） | ⬜ M6 |
-| Attu | Milvus 可视化（`zilliz/attu`，版本对齐 Milvus 2.5.x） | ⬜ M3 |
+| Attu | Milvus 可视化（`zilliz/attu:v3.0.0`，**v3 只支持 Milvus 2.6+/3.x**）。⚠️ Docker 下要设 `ATTU_AUTH_MODE=none`（否则 401）+ `ATTU_SSRF_ALLOWLIST=172.16.0.0/12`（否则探 9091 被 SSRF 拦） | ✅ M3 已起容器 |
 
 > **纪律：Attu 只用于观测，改数据一律走接口。** 否则会出现"正本与副本不一致"，极难排查。
 > **纪律：每个里程碑最多引入一个新中间件**，便于定位问题。
@@ -395,7 +395,7 @@ default:
 
 | # | 不变量 |
 | --- | --- |
-| **I1** | **入口用 PG 状态机 CAS**，不用 Redis：<br>`UPDATE ... SET status=4, updated_at=now() WHERE id=? AND status IN (0,9) AND deleted_at IS NULL`<br>`affected_rows = 0` → 已有 worker 在处理 / 已完成 → 直接 ACK 跳过 |
+| **I1** | **入口用 PG 状态机 CAS**（带租约），不用 Redis：<br>`UPDATE ... SET status=4, updated_at=now() WHERE id=? AND (status IN (0,9) OR (status=4 AND updated_at < now()-15min)) AND deleted_at IS NULL`<br>`affected_rows = 0` → 已有 worker 在处理 / 已完成 → 直接 ACK 跳过<br>⚠️ **租约必须 > nsqd 的 `--msg-timeout`（10m），取 15min**。原因：补偿扫描专门负责"捞出卡在 4 的文档重投"，如果 CAS 只认 `status IN (0,9)`，重投进来的消息同样过不了 CAS → **卡死的文档永远救不回来**（这正是 coze 用 Redis `ProcessingIDs` 想解决的问题）。加了租约后的三种走向：`0/9` 正常抢到；`4 且刚更新过` 让位（有 worker 在跑）；`4 且已过期` 接管重跑 |
 | **I2** | **处理前先检查正本可见性**（防幽灵复活）：若 `deleted_at IS NOT NULL` 则直接 ACK，**不要写向量**。因为 `delete_knowledge_data` 与 `index_document` **可能乱序**，不检查会导致「已删除文档的切片被重新写进 Milvus」的**永久幽灵** |
 | **I3** | **切片写入用 upsert**，配**部分唯一索引**：<br>`CREATE UNIQUE INDEX uk_..._doc_seq ON minicoze_knowledge_document_slice (document_id, sequence) WHERE deleted_at IS NULL;`<br>重切时"先软删旧的 → 再 upsert 新的"，天然幂等 |
 | **I4** | **写入顺序固定：正本 → 派生 → 状态**（= D5） |
@@ -905,6 +905,9 @@ coze 是两段式：文件先传到 `files` 域拿 `tos_uri` → 再调 `documen
 | 20 | **gorm/gen 分页必须用 `FindByPage`，不要手写「count + find」两次查询** | 手写两次查询时条件极易不一致（典型症状：`total` 带了 keyword 过滤、列表却没带 → 搜索结果的分页数完全错乱）。`FindByPage(offset, limit)` 内部用**同一个 DO 对象**做 find 与 count，条件天然一致，还带末页优化（`size < limit` 时直接推出 total，省一次 count）。另外两点事实：gen 的 `Do` 方法是**值接收者**（每次调用返回新对象），所以链式调用**不会互相污染**，不存在"要重新起链"这回事；`Count()` 前它会显式 `Offset(-1).Limit(-1)` 清掉分页 |
 | 21 | **`deleted_at` 是 `bigint` 毫秒，但生成模型里是 `gorm.DeletedAt`（= `sql.NullTime`）—— 类型不匹配** | 已实测两个故障：① 任何地方调 gen 的 `Delete()`（gorm 软删）→ 会把时间戳串写进 bigint 列 → `ERROR: invalid input syntax for type bigint: "2026-10-12 15:08:00.805" (SQLSTATE 22P02)`；② `Unscoped()` **读整行** → `sql: Scan error ... storing driver.Value type int64 into type *time.Time`。**根因是我们加戏**：coze 原版 `deleted_at` 是 `datetime(3)`，只有 `created_at/updated_at` 是 bigint 毫秒（`opencoze_latest_schema.hcl:1571~1589`）。**已决定不改 DDL**，规避纪律：软删一律用 `Updates(map[string]any{"deleted_at": time.Now().UnixMilli()})`，**禁用 `Delete()`**；需要含已软删的行时只 `Select(ID).Scan(&[]int64)`，**不要读整行** |
 | 22 | **删文档收集 `sliceIDs` 必须「先查后删」** | 软删之后默认作用域（`deleted_at IS NULL`）就查不到切片了 —— 实测：软删前查 ID = `[1 2]`，软删后 scoped 查 = `[]` → 事件等于没发 → 向量永久残留。顺序对齐 coze（`knowledge.go:429` 先 `GetDocumentSliceIDs` → `:435` 再 `DeleteDocuments`）。取 ID 用 `Unscoped().Select(ID).Scan(&[]int64)`：带上已软删的切片 ID = 给「历史上丢失的删除事件」免费补一刀（重复删幂等），只查单列又顺带绕开第 21 条的扫描问题。⚠️ `delete_knowledge_data` **没有补偿扫描**（文档行已软删，PG 里看不出副本删没删），所以这一次投递要尽量查全；投递失败则 `return err`（口径同 `CreateDocument`） |
+| 23 | **`overlap` 的单位是「百分比」，不是 token 数**（coze 语义，易踩） | 证据：coze 前端 `features/segment-strategys/segment-strategy/custom/index.tsx` 里 `OVERLAP_MAX = 90 / OVERLAP_MIN = 0`，而 `SEGMENT_MIN/MAX = 100/5000` 是 `max_tokens` 的范围 —— 一个是比例、一个是尺寸。⚠️ 所以 `DefaultChunkStrategy()` 必须写 `Overlap: 15`（=15%），**不是 60**：写成 60 会被当成 60% 重叠，实测同一个 780 字小节从 3 片膨胀到 4 片，每片 400 token 里有 240 token 是重复内容（切片数/存储/检索噪声全翻倍）。切片器内部换算：`overlapTokens = MaxTokens × Overlap / 100`（400 × 15% = 60 token） |
+| 24 | **`errors.As` 的「指针目标」必须配「指针错误」** | `nonRetryableError` 若用值接收者且 `nonRetryable()` 返回**值**，而 `isNonRetryable` 用 `var target *nonRetryableError` 去 `errors.As` → **恒为 false**（值不能赋给指针，实测确认）。后果链很隐蔽：坏文件（.pdf / 空文件 / 无 uri）→ `handleIndexDocument` 里的判定失效 → **不写 `status=9`/`fail_reason`** → 消息被 NSQ 重投 5 次后静默丢弃 → 补偿扫描 15 分钟后重投 → 再失败 → **每 15 分钟空转一次、永不停止**，而文档永远停在"分片中"。修法：`nonRetryable()` 返回 `&nonRetryableError{...}`。纪律：自定义错误类型一律用指针（定义与返回都用指针），`errors.As` 的目标类型与之一致 |
+| 25 | **Milvus 客户端选型：`milvus-sdk-go` 已废弃，但 `client/v2` 对 3.0.2 服务端完全可用（已实测）** | 三个模块现状（2026-10 查 goproxy）：`github.com/milvus-io/milvus-sdk-go/v2` 停更（最新 v2.4.2）；**`github.com/milvus-io/milvus/client/v2` 仍活跃维护（最新 v2.6.5，coze 用的也是这个包）**；`.../client/v3` 才刚出 v3.0.0。DeepWiki / 部分文档说"3.0 必须用 client/v3"——**实测推翻**：`client/v2@v2.6.5` 对 **Milvus 3.0.2** 跑通了「连接 → 建 collection（dense 1024 + sparse）→ 建索引 → 插入（含 sparse 词权重）→ load → dense 检索 → **sparse 检索** → 按表达式删 → drop」全流程。**两个 API 坑**：① 一个 collection 有多个向量字段时 `Search` 必须 `.WithANNSField("dense")`，否则服务端报 `multiple anns_fields exist, please specify a anns_field in search_params`；② **插入 sparse 没有 `WithSparseVectorColumn`**，要走 `WithColumns(column.NewColumnSparseVectors(name, []entity.SparseEmbedding{...}))`（column 包路径 `client/v2/column`），而 sparse 向量本身用 `entity.NewSliceSparseEmbedding(positions []uint32, values []float32)`（**返回两个值**）。索引：dense `index.NewHNSWIndex(entity.COSINE, 16, 200)`、sparse `index.NewSparseInvertedIndex(entity.IP, 0.2)` |
 
 ---
 
