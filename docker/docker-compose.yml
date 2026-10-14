@@ -260,6 +260,27 @@ services:
     networks:
       - minicoze-net
 
+  elasticsearch:
+    build:
+      context: ./es-ik
+    container_name: minicoze-elasticsearch
+    restart: always
+    environment:
+      ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+    ports:
+      - "9200:9200"
+    volumes:
+      - ./data/elasticsearch:/usr/share/elasticsearch/data
+      - ./es-ik/elasticsearch.yml:/usr/share/elasticsearch/config/elasticsearch.yml:ro
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health >/dev/null || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      start_period: 90s
+      retries: 12
+    networks:
+      - minicoze-net
+
 networks:
   minicoze-net:
     driver: bridge
