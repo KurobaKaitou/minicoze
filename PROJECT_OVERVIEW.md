@@ -12,7 +12,7 @@
 | 维度 | 内容 |
 | --- | --- |
 | 形态 | Monorepo：`idl`（契约）→ `backend`（Go 服务）→ `frontend`（React SPA） |
-| 后端 | Go 1.25 · CloudWeGo **Hertz** v0.10 · **GORM + gorm/gen** · PostgreSQL 18(**pgvector**) · Redis 8 · **eino**(LLM 编排) |
+| 后端 | Go 1.25 · CloudWeGo **Hertz** v0.10 · **GORM + gorm/gen** · PostgreSQL 18（pgvector 扩展已启用但未用于向量） · Redis 8 · **eino**(LLM 编排) · 阶段 6 起新增 **Milvus / NSQ / MinIO**（M4 加 Elasticsearch） |
 | 前端 | React 18 · TypeScript 5.6 · Vite 5 · **Ant Design 6** · `@ant-design/x` · **FlowGram**(工作流画布) · Zustand · TanStack Query · MSW |
 | 契约 | Thrift IDL（`idl/*.thrift`）→ `hz` 生成 Hertz handler / model / router |
 | 通信 | REST + 统一响应壳 `{ code, msg, data }`，`code=0` 成功；对话走 **SSE** 流式 |
@@ -337,7 +337,8 @@ type AppDependencies struct {
 | `run_record` | conversation | `status` 字符串枚举；`chat_request`/`usage` jsonb |
 | `message` | conversation | `section_id` + `run_id`；`reasoning_content` |
 
-`01-extensions.sql` 启用 **pgvector**（为 M4 知识库 embedding 预留）。
+`01-extensions.sql` 启用 **pgvector** 扩展，但**阶段 6 起向量不用它**：
+向量存 **Milvus**、全文检索用 **Elasticsearch + IK**（M4），设计见 PLAN §2.2。pgvector 保留不用。
 
 ### 5.2 全局 DDL 约定（与原版 coze-studio 的差异，写在 SQL 注释里）
 
@@ -354,9 +355,10 @@ type AppDependencies struct {
 
 ## 6. 当前进度与未完事项
 
-> **状态时标**（2026-09-29）：阶段 0~5 已完成；**阶段 6（知识库）计划已定稿，代码尚未开始**。
+> **状态时标**（2026-10-14）：阶段 0~5 已完成；**阶段 6（知识库）进行中 —— M1 / M2 / M3
+> 均已端到端验收，下一步 M4（Elasticsearch 8.18 + IK + BM25 + 两路 RRF）**。
 > 分阶段进度以 **`ROADMAP.md`** 为准；阶段 6 的详细设计 / 事件契约 / 里程碑拆解见
-> **[`docs/knowledge/PLAN.md`](docs/knowledge/PLAN.md)**（交接级文档，自包含）。
+> **[`docs/knowledge/PLAN.md`](docs/knowledge/PLAN.md)**（交接级文档，自包含；收尾状态见其 §7.5）。
 
 ### 已完成（按 git 历史）
 

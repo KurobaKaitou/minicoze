@@ -44,8 +44,6 @@ services:
     networks:
       - minicoze-net
   minio:
-    
-    
     image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
     container_name: minicoze-minio
     restart: always
@@ -234,6 +232,31 @@ services:
       - "8000:3000"
     depends_on:
       - milvus
+    networks:
+      - minicoze-net
+
+  embedding:
+    build:
+      context: ./embedding
+    container_name: minicoze-embedding
+    restart: always
+    environment:
+      HF_HOME: /data/hf
+      # 国内直连 HuggingFace 常常不通；能直连就删掉这行（或改成 https://huggingface.co）
+      HF_ENDPOINT: ${HF_ENDPOINT:-https://hf-mirror.com}
+      EMB_MODEL: ${EMB_MODEL:-BAAI/bge-m3}
+      EMB_MAX_LENGTH: "1024"
+      EMB_BATCH_SIZE: "8"
+    ports:
+      - "8090:8090"                  # 避开 Attu 8000 / MinerU 8080
+    volumes:
+      - ./data/embedding:/data/hf    # 模型缓存（~2.3GB）：重建镜像/重启都不重下
+    healthcheck:
+      test: [ "CMD-SHELL", "python -c \"import json,urllib.request,sys; d=json.load(urllib.request.urlopen('http://127.0.0.1:8090/healthz')); sys.exit(0 if d.get('loaded') else 1)\"" ]
+      interval: 30s
+      start_period: 300s             # 首次要下模型，给足时间
+      timeout: 10s
+      retries: 5
     networks:
       - minicoze-net
 

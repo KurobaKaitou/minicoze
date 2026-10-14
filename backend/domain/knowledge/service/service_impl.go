@@ -10,8 +10,10 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/knowledge/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/knowledge/repository"
 	"github.com/KurobaKaitou/minicoze/backend/infra/document/parser"
+	"github.com/KurobaKaitou/minicoze/backend/infra/embedding"
 	"github.com/KurobaKaitou/minicoze/backend/infra/eventbus"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen"
+	"github.com/KurobaKaitou/minicoze/backend/infra/milvus"
 	"github.com/KurobaKaitou/minicoze/backend/infra/storage"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/types/consts"
@@ -33,6 +35,8 @@ type Components struct {
 	IDGen         idgen.IDGenerator
 	Producer      eventbus.Producer
 	DocParser     parser.Manager
+	Embedder      embedding.Embedder
+	VectorStore   milvus.VectorStore
 }
 
 type serviceImpl struct {

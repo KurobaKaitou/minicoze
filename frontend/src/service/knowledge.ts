@@ -1,6 +1,7 @@
 import { get, post, request } from './http';
 import type {
   ChunkStrategy,
+  DebugRetrieveData,
   DocumentInfo,
   DocumentListData,
   DocumentSource,
@@ -20,14 +21,37 @@ export const FORMAT_TYPE_TEXT: Record<FormatType, string> = {
   3: '数据库',
 };
 
-/** 文档状态 → 展示文案与颜色（对齐 IDL 的对外状态：内部 -1/0/4 已由后端压成 0） */
+/**
+ * 文档状态 → 展示文案与颜色。
+ *
+ * ⚠️ 4 / -1 是后端的**内部**状态（Chunking / Init）：契约上应该压成 0，
+ * 但列表接口目前直接返回了它们 —— 这里一并映射成「处理中」，UI 上不出现裸数字。
+ */
 export const DOC_STATUS_TEXT: Record<DocumentStatus, { label: string; color: string }> = {
   0: { label: '处理中', color: 'processing' },
+  [-1]: { label: '处理中', color: 'processing' },
   1: { label: '已生效', color: 'success' },
   2: { label: '已停用', color: 'default' },
   3: { label: '已删除', color: 'default' },
+  4: { label: '处理中', color: 'processing' },
   9: { label: '失败', color: 'error' },
 };
+
+/** 取状态的展示元信息：契约外的值也不让它变成裸数字 */
+export function docStatusMeta(status: number): { label: string; color: string } {
+  const meta = (DOC_STATUS_TEXT as Record<number, { label: string; color: string } | undefined>)[
+    status
+  ];
+  return meta ?? { label: `未知状态（${status}）`, color: 'default' };
+}
+
+/**
+ * 是否「还没落定」—— 列表要不要轮询看它。
+ * 含后端尚未对外映射的内部状态：4 Chunking / -1 Init。
+ */
+export function isDocPending(status: number): boolean {
+  return status === 0 || status === 4 || status === -1;
+}
 
 export const knowledgeApi = {
   // ---------- 知识库 ----------
@@ -113,4 +137,17 @@ export const knowledgeApi = {
     if (params?.size) q.set('size', String(params.size));
     return get<SliceListData>(`/knowledge/slice/list?${q.toString()}`);
   },
+
+  // ---------- 检索测试（M3：dense 一路；M4 起多路 + RRF 融合） ----------
+
+  /**
+   * 走完整检索链路：向量化 → 向量检索 → 回 PG 取正文。
+   * 返回各路命中 + 融合结果 + 各阶段耗时，供「检索测试」抽屉展示。
+   */
+  debugRetrieve: (payload: {
+    knowledge_id: number;
+    query: string;
+    top_k?: number;
+    routes?: string[];
+  }) => post<DebugRetrieveData>('/knowledge/debug/retrieve', payload),
 };

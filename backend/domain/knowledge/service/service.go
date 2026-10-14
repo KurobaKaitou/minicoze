@@ -44,6 +44,29 @@ type UploadResult struct {
 	Size          int64
 	FileExtension string
 }
+
+type DebugRetrieveParams struct {
+	KnowledgeID int64
+	Query       string
+	TopK        int32
+	Routes      []string
+}
+
+type RetrieveHit struct {
+	SliceID        int64
+	DocumentID     int64
+	Score          float32
+	ContentPreview string
+	Content        string
+}
+
+type DebugRetrieveResult struct {
+	Query     string
+	TopK      int32
+	Routes    map[string][]*RetrieveHit // key = "dense"（M5 加 "sparse" / "bm25"）
+	Fused     []*RetrieveHit            // M3 = dense 原样；M5 = RRF 融合
+	TimingsMs map[string]int64
+}
 type KnowledgeService interface {
 	CreateKnowledge(ctx context.Context, params CreateKnowledgeParams, userID int64) (*entity.Knowledge, error)
 
@@ -69,9 +92,9 @@ type KnowledgeService interface {
 
 	ListSlice(ctx context.Context, documentID int64, page, size int) ([]*entity.Slice, int64, error)
 
-	// HandleMessage 事件消费入口（在 application/knowledge/init.go 注册到 NSQ consumer）
 	HandleMessage(ctx context.Context, body []byte) error
 
-	// RunCompensator 补偿扫描（D17）：阻塞到 ctx 取消
 	RunCompensator(ctx context.Context, interval time.Duration)
+
+	DebugRetrieve(ctx context.Context, params DebugRetrieveParams) (*DebugRetrieveResult, error)
 }

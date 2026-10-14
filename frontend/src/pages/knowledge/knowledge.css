@@ -1,0 +1,818 @@
+/**
+ * 知识库详情页样式。
+ *
+ * 这一页只有两件事要讲清楚：
+ *   1. 每个文档「进来没有 / 切到什么程度 / 有没有失败」—— 状态优先，所以状态列有颜色、失败给原因
+ *   2. 切片长什么样 —— 序号是可寻址的坐标，正文是内容，两者靠排版区分而不是靠颜色
+ *
+ * 颜色只用 --mc-* token 与 antd 语义色，不引入新色。
+ */
+
+/* ---------- 文档名单元格 ---------- */
+
+.kb-doc-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/*
+ * 文档名列：给它一个上限宽度。
+ * 长文件名在 auto 表格布局里会顶宽整列并挤压其他列 ——
+ * min-width:0 只能救 flex 子项，救不了表格的 min-content 计算，必须给 max-width。
+ */
+.kb-doc-name-text {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+/* 扩展名是标识符：等宽 + 弱化，不抢文档名 */
+.kb-ext {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--mc-text-tertiary);
+  text-transform: lowercase;
+}
+
+/* 状态单元格：标签一行、失败原因另起一行（原因两行封顶，全文在 Tooltip 里） */
+.kb-status-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kb-fail-reason {
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mc-error);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------- 展开区：分段列表（只负责「扫」） ----------
+   密度优先：无缩进、无外框、无内边距，分组只靠 8px 行距（对齐 Dify 的分段列表）。
+   负 margin 把行拉回表格列的左边缘，悬停底色仍留一点呼吸空间。 */
+.kb-chunks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.kb-chunk {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 -6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.kb-chunk:hover {
+  background: var(--mc-fill-quaternary);
+}
+
+/* 正在弹窗里读的那一条：翻页/翻上一条时也能看出自己在哪 */
+.kb-chunk-active {
+  background: var(--mc-primary-bg);
+}
+
+/* 序号是坐标：等宽、固定列宽，不上色 */
+.kb-chunk-seq {
+  flex-shrink: 0;
+  width: 40px;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--mc-text-tertiary);
+}
+
+.kb-chunk-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.kb-chunk-path {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--mc-text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 列表里只给两行预览，全文一律交给阅读弹窗 */
+.kb-chunk-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--mc-text-secondary);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.kb-chunk-meta {
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--mc-text-tertiary);
+  white-space: nowrap;
+}
+
+.kb-chunks-pager {
+  display: flex;
+  justify-content: center;
+}
+
+/* ---------- 分段阅读弹窗（只负责「读」） ---------- */
+
+/*
+ * 结构：路径与元信息固定在顶部（不随正文滚走），只有正文区滚动。
+ * 正文列宽按可读性定，不跟着弹窗宽度走 —— 一行 70~76 个字符最舒服。
+ */
+.kb-reader {
+  display: flex;
+  flex-direction: column;
+  height: min(68vh, 680px);
+}
+
+.kb-reader-head {
+  flex-shrink: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--mc-border);
+}
+
+.kb-reader-path {
+  max-width: 76ch;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--mc-text-secondary);
+}
+
+.kb-reader-meta {
+  max-width: 76ch;
+  margin: 6px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+.kb-reader-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 0;
+}
+
+.kb-reader-body {
+  max-width: 90ch;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--mc-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 弹窗脚：左边复制、右边翻条 */
+.kb-reader-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.kb-reader-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kb-reader-pos {
+  min-width: 64px;
+  text-align: center;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+/* ---------- 处理中 / 失败提示行 ---------- */
+
+.kb-progress-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+/* ---------- 添加文档弹窗：切分策略 ---------- */
+
+/*
+ * 用原生 <details>：默认收起。加个文档不该先面对一屏参数；
+ * 展开后补一条分隔线，收起时它就是一行可点的标题。
+ */
+.kb-strategy {
+  margin-top: 4px;
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+.kb-strategy-summary {
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mc-text-secondary);
+  cursor: pointer;
+}
+
+.kb-strategy[open] .kb-strategy-summary {
+  border-bottom: 1px solid var(--mc-border);
+}
+
+.kb-strategy-body {
+  padding: 12px 14px 0;
+}
+
+.kb-strategy-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 16px;
+}
+
+.kb-strategy-hint {
+  margin-bottom: 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--mc-text-tertiary);
+}
+
+/* 跟在控件右侧的一句说明（外层是 Space 时，间距交给 Space） */
+.kb-strategy-inline-hint {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+/* 弹窗里等目标分页加载时的占位 */
+.kb-reader-loading {
+  display: flex;
+  justify-content: center;
+  padding: 40px 0;
+}
+
+/* ---------- 召回测试（知识库详情的 Tab） ----------
+ * 结构照成熟产品：页头（标题+说明）→ 左「测试设置」栏 → 右「命中结果」卡片列表；
+ * 详情与并排对比走弹窗。视觉语言参考 Dify 的 score.tsx / result-item.tsx。
+ */
+
+.kb-tabs .ant-tabs-nav {
+  margin-bottom: 16px;
+}
+
+.kb-rs-head {
+  margin: 0;
+}
+
+.kb-rs-title {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mc-text);
+}
+
+.kb-rs-sub {
+  max-width: 72ch;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--mc-text-tertiary);
+}
+
+/* 主体：左设置 + 右结果 */
+/* 上下结构：设置卡在上、命中结果在下 */
+.kb-rs {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.kb-rs-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  background: var(--mc-bg-container);
+}
+
+/* 参数一行排开：检索方式 / 返回条数 —— 右侧留给耗时与主按钮 */
+.kb-rs-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+/* 用复合选择器提权：.kb-rs-field 的 column 方向不能反压这条 */
+.kb-rs-field.kb-rs-field-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kb-rs-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.kb-rs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kb-rs-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mc-text-secondary);
+  white-space: nowrap;
+}
+
+/* 只有一路时它不是控件，是一句说明 —— 不装作能选 */
+.kb-rs-static {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--mc-text-tertiary);
+}
+
+.kb-rs-history {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kb-rs-history button {
+  max-width: 220px;
+  overflow: hidden;
+  padding: 2px 8px;
+  border: 1px solid var(--mc-border);
+  border-radius: 3px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.kb-rs-history button:hover {
+  border-color: var(--mc-primary);
+  color: var(--mc-primary);
+}
+
+.kb-rs-timings {
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+  white-space: nowrap;
+}
+
+/* ---------- 结果栏 ---------- */
+
+.kb-rs-result {
+  min-width: 0;
+}
+
+.kb-rs-result-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.kb-rs-result-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mc-text);
+}
+
+.kb-rs-hint {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+.kb-rs-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 结果卡片：扁平 —— 1px 描边、整卡可点；hover 只换描边与底色，不做悬浮/阴影 */
+.kb-rs-card {
+  padding: 12px 14px;
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  background: var(--mc-bg-container);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.kb-rs-card:hover {
+  border-color: var(--mc-primary);
+  background: var(--mc-fill-quaternary);
+}
+
+.kb-rs-card-picked {
+  border-color: var(--mc-primary);
+  background: var(--mc-primary-bg);
+}
+
+.kb-rs-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+/* Chunk #N 徽标 */
+.kb-rs-chip {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--mc-fill-tertiary);
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--mc-text-secondary);
+}
+
+.kb-rs-doc {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kb-rs-order {
+  flex-shrink: 0;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+}
+
+.kb-rs-dot {
+  color: var(--mc-text-tertiary);
+}
+
+/* SCORE 比分条：条内填充宽度 = 分数（Dify 的做法） */
+.kb-rs-score {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid var(--mc-border);
+  border-radius: 3px;
+  overflow: hidden;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+}
+
+.kb-rs-score-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-right: 1.5px solid var(--mc-primary);
+  background: var(--mc-primary-bg);
+}
+
+.kb-rs-score-label {
+  position: relative;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--mc-text-tertiary);
+}
+
+.kb-rs-score-value {
+  position: relative;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--mc-text);
+}
+
+.kb-rs-pick {
+  flex-shrink: 0;
+}
+
+/* 卡片里的正文：markdown 渲染，两行封顶 */
+.kb-rs-card-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--mc-text-secondary);
+}
+
+/* markdown 默认样式太重，压到卡片密度 */
+.kb-rs-md > :first-child {
+  margin-top: 0;
+}
+
+.kb-rs-md > :last-child {
+  margin-bottom: 0;
+}
+
+.kb-rs-md p {
+  margin: 0 0 6px;
+}
+
+.kb-rs-md h1,
+.kb-rs-md h2,
+.kb-rs-md h3,
+.kb-rs-md h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mc-text);
+}
+
+.kb-rs-md ul,
+.kb-rs-md ol {
+  margin: 0 0 6px;
+  padding-left: 20px;
+}
+
+.kb-rs-md code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--mc-fill-tertiary);
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.kb-rs-md pre {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  border-radius: 3px;
+  background: var(--mc-fill-quaternary);
+  overflow: auto;
+}
+
+.kb-rs-md pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.kb-rs-md table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.kb-rs-md th,
+.kb-rs-md td {
+  padding: 4px 6px;
+  border: 1px solid var(--mc-border);
+}
+
+.kb-rs-md blockquote {
+  margin: 0 0 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--mc-border);
+  color: var(--mc-text-tertiary);
+}
+
+/* ---------- 对比托盘 ---------- */
+
+.kb-rs-tray {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--mc-border);
+  border-radius: 4px;
+}
+
+.kb-rs-tray-info {
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+}
+
+.kb-rs-tray-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kb-rs-tray-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--mc-primary);
+  border-radius: 3px;
+  background: var(--mc-primary-bg);
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: var(--mc-primary);
+  cursor: pointer;
+}
+
+.kb-rs-tray-chip:hover {
+  border-color: var(--mc-error);
+  color: var(--mc-error);
+}
+
+.kb-rs-tray-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* ---------- 空态 ---------- */
+
+.kb-rs-empty {
+  padding: 48px 24px;
+  border: 1px dashed var(--mc-border);
+  border-radius: 4px;
+  text-align: center;
+}
+
+.kb-rs-empty-title {
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mc-text);
+}
+
+.kb-rs-empty-desc {
+  max-width: 44ch;
+  margin: 0 auto;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--mc-text-tertiary);
+}
+
+/* ---------- 详情弹窗 ---------- */
+
+.kb-rs-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kb-rs-detail-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+}
+
+.kb-rs-detail-score {
+  margin-left: auto;
+}
+
+.kb-rs-path {
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+}
+
+.kb-rs-detail-body {
+  max-height: 54vh;
+  overflow: auto;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--mc-text);
+}
+
+/* ---------- 并排对比弹窗 ---------- */
+
+.kb-rs-cmp {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.kb-rs-cmp-col {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kb-rs-cmp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kb-rs-cmp-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+.kb-rs-cmp-meta .kb-rs-score {
+  margin-left: 0;
+}
+
+.kb-rs-cmp-body {
+  flex: 1;
+  max-height: 52vh;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: var(--mc-fill-quaternary);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--mc-text-secondary);
+}
+
+/* 窄屏（<900px）：参数换行、主按钮独占一行、对比列改成上下堆叠 */
+@media (max-width: 900px) {
+  .kb-rs-setup {
+    padding: 12px;
+  }
+
+  .kb-rs-controls {
+    gap: 8px 12px;
+  }
+
+  .kb-rs-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+
+  .kb-rs-card-head {
+    row-gap: 6px;
+  }
+
+  /* 换行后比分条不再靠右顶出去 */
+  .kb-rs-score {
+    margin-left: 0;
+  }
+
+  .kb-rs-tray {
+    flex-wrap: wrap;
+  }
+
+  .kb-rs-tray-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+
+  .kb-rs-cmp {
+    flex-direction: column;
+  }
+}

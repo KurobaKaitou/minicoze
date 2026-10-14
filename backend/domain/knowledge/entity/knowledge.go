@@ -6,6 +6,9 @@ const (
 	KnowledgeStatusInitialization KnowledgeStatus = 0 // 初始化
 	KnowledgeStatusEffective      KnowledgeStatus = 1 // 生效
 	KnowledgeStatusInvalid        KnowledgeStatus = 2 // 失效
+	// KnowledgeStatusDropped 副本已清：drop_knowledge 消费成功后置成它。
+	// 用途：让补偿扫描只捞 status=2 的行 —— 不清掉就会被每 15 分钟重投一次、永不停
+	KnowledgeStatusDropped KnowledgeStatus = 3
 )
 
 type FormatType int16

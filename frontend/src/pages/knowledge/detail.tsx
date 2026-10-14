@@ -31,15 +31,15 @@ import {
   DeleteOutlined,
   EditOutlined,
   InboxOutlined,
-  SearchOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
 import {PageHeader} from '@/components/PageHeader';
 import {Fact, FactBar} from '@/components/FactBar';
 import {EmptyState} from '@/components/EmptyState';
-import {DOC_STATUS_TEXT, FORMAT_TYPE_TEXT, knowledgeApi,} from '@/service/knowledge';
+import {FORMAT_TYPE_TEXT, docStatusMeta, isDocPending, knowledgeApi} from '@/service/knowledge';
 import {formatTime} from '@/utils/format';
-import type {ChunkStrategy, DocumentInfo, KnowledgeStatus, SliceInfo,} from '@/service/types';
+import type {ChunkStrategy, DocumentInfo, KnowledgeStatus, SliceInfo} from '@/service/types';
+import {RetrievePanel} from './RetrievePanel';
 import './knowledge.css';
 
 const PAGE_SIZE = 20;
@@ -67,6 +67,7 @@ export function KnowledgeDetailPage() {
   const [page, setPage] = useState(1);
   const [addTab, setAddTab] = useState<'text' | 'file' | null>(null);
   const [renaming, setRenaming] = useState<DocumentInfo | null>(null);
+  const [tab, setTab] = useState<'docs' | 'retrieve'>('docs');
 
   const kbQuery = useQuery({
     queryKey: ['knowledge', kid],
@@ -86,7 +87,7 @@ export function KnowledgeDetailPage() {
      */
     refetchInterval: (query) => {
       const items = query.state.data?.items ?? [];
-      return items.some((d) => d.status === 0) ? 3000 : false;
+      return items.some((d) => isDocPending(d.status)) ? 3000 : false;
     },
   });
 
@@ -133,13 +134,14 @@ export function KnowledgeDetailPage() {
   const kb = kbQuery.data;
   const docs = docsQuery.data?.items ?? [];
   const total = docsQuery.data?.total ?? 0;
-  const processing = docs.filter((d) => d.status === 0).length;
+  const processing = docs.filter((d) => isDocPending(d.status)).length;
   const failed = docs.filter((d) => d.status === 9).length;
 
   const columns: TableProps<DocumentInfo>['columns'] = [
     {
       title: '文档',
       dataIndex: 'name',
+      width: 300,
       render: (_, row) => (
         <div className="kb-doc-name" title={row.name}>
           <span className="kb-doc-name-text">{row.name}</span>
@@ -172,19 +174,21 @@ export function KnowledgeDetailPage() {
     {
       title: '状态',
       dataIndex: 'status',
-      width: 190,
+      width: 210,
       render: (s: DocumentInfo['status'], row) => {
-        const meta = DOC_STATUS_TEXT[s];
+        const meta = docStatusMeta(s);
         return (
-          <Space size={6}>
-            <Tag color={meta?.color}>{meta?.label ?? s}</Tag>
-            {/* 失败原因直接给出来：只显示「失败」等于没说 */}
+          <div className="kb-status-cell">
+            <Tag color={meta.color} style={{marginInlineEnd: 0}}>
+              {meta.label}
+            </Tag>
+            {/* 失败原因整条给出来：只显示「失败」等于没说（超两行才折叠，悬停看全） */}
             {s === 9 && row.fail_reason ? (
-              <span className="kb-fail-reason" title={row.fail_reason}>
-                {row.fail_reason}
-              </span>
+              <Tooltip title={row.fail_reason} placement="bottomLeft">
+                <div className="kb-fail-reason">{row.fail_reason}</div>
+              </Tooltip>
             ) : null}
-          </Space>
+          </div>
         );
       },
     },
@@ -239,12 +243,6 @@ export function KnowledgeDetailPage() {
         subtitle={kb.description || '暂无描述'}
         extra={
           <>
-            {/* 检索链路在 M3（Milvus + embedding）之后才有，这里如实置灰 */}
-            <Tooltip title="M3 接入向量检索后开放">
-              <Button icon={<SearchOutlined/>} disabled>
-                检索测试
-              </Button>
-            </Tooltip>
             <Button
               type="primary"
               icon={<UploadOutlined/>}
@@ -281,53 +279,77 @@ export function KnowledgeDetailPage() {
         />
       ) : null}
 
-      {/* 处理中/失败都值得报一声：异步链路看不见就等于不存在 */}
-      {processing > 0 || failed > 0 ? (
-        <div className="kb-progress-line">
-          {processing > 0 ? (
-            <>
-              <Spin size="small"/>
-              <span>本页还有 {processing} 个文档在解析切片中，状态会自动刷新</span>
-            </>
-          ) : null}
-          {failed > 0 ? (
-            <span className="text-danger">失败 {failed} 个，原因见状态列</span>
-          ) : null}
-        </div>
-      ) : null}
+      {/*
+       * 「文档」和「召回测试」都是这个知识库的工具，平级放成 Tab：
+       * 召回测试要占整页宽度（左结果列表 + 右详情/并排对比），塞在表格上方只会又挤又难看。
+       */}
+      <Tabs
+        className="kb-tabs"
+        activeKey={tab}
+        onChange={(k) => setTab(k as 'docs' | 'retrieve')}
+        items={[
+          {
+            key: 'docs',
+            label: '文档',
+            children: (
+              <>
+                {/* 处理中/失败都值得报一声：异步链路看不见就等于不存在 */}
+                {processing > 0 || failed > 0 ? (
+                  <div className="kb-progress-line">
+                    {processing > 0 ? (
+                      <>
+                        <Spin size="small"/>
+                        <span>本页还有 {processing} 个文档在解析切片中，状态会自动刷新</span>
+                      </>
+                    ) : null}
+                    {failed > 0 ? (
+                      <span className="text-danger">失败 {failed} 个，原因见状态列</span>
+                    ) : null}
+                  </div>
+                ) : null}
 
-      <div className="table-card">
-        <Table
-          columns={columns}
-          dataSource={docs}
-          rowKey="document_id"
-          loading={docsQuery.isLoading}
-          expandable={{
-            expandedRowRender: (doc) => <DocChunks documentId={doc.document_id}/>,
-          }}
-          pagination={{
-            current: page,
-            pageSize: PAGE_SIZE,
-            total,
-            showSizeChanger: false,
-            // 只有一页时不给分页器：2 个文档配个「‹ 1 ›」纯属噪音
-            hideOnSinglePage: true,
-            onChange: setPage,
-          }}
-          locale={{
-            emptyText: (
-              <EmptyState description="还没有文档。粘贴一段文本或上传文件，解析与切片会自动跑完。">
-                <Space>
-                  <Button onClick={() => setAddTab('text')}>粘贴文本</Button>
-                  <Button type="primary" onClick={() => setAddTab('file')}>
-                    上传文件
-                  </Button>
-                </Space>
-              </EmptyState>
+                <div className="table-card">
+                  <Table
+                    columns={columns}
+                    dataSource={docs}
+                    rowKey="document_id"
+                    loading={docsQuery.isLoading}
+                    expandable={{
+                      expandedRowRender: (doc) => <DocChunks documentId={doc.document_id}/>,
+                    }}
+                    pagination={{
+                      current: page,
+                      pageSize: PAGE_SIZE,
+                      total,
+                      showSizeChanger: false,
+                      // 只有一页时不给分页器：2 个文档配个「‹ 1 ›」纯属噪音
+                      hideOnSinglePage: true,
+                      onChange: setPage,
+                    }}
+                    locale={{
+                      emptyText: (
+                        <EmptyState description="还没有文档。粘贴一段文本或上传文件，解析与切片会自动跑完。">
+                          <Space>
+                            <Button onClick={() => setAddTab('text')}>粘贴文本</Button>
+                            <Button type="primary" onClick={() => setAddTab('file')}>
+                              上传文件
+                            </Button>
+                          </Space>
+                        </EmptyState>
+                      ),
+                    }}
+                  />
+                </div>
+              </>
             ),
-          }}
-        />
-      </div>
+          },
+          {
+            key: 'retrieve',
+            label: '召回测试',
+            children: <RetrievePanel knowledgeId={kid}/>,
+          },
+        ]}
+      />
 
       <AddDocumentModal
         tab={addTab}

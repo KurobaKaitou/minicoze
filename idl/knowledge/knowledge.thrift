@@ -241,14 +241,33 @@ struct ListSliceResponse {
     3: required SliceListData data
 }
 
-// ============================================================
-// UploadDocumentFile 是全域唯一的例外:
-//   body 是 multipart/form-data(字段名 file),thrift 无法表达二进制 body,
-//   故此处用 EmptyData 占位;hz 仍会生成路由与 handler 骨架,
-//   真正的参数在 handler 里这样取:
-//     fileHeader, err := c.FormFile("file")        // 文件
-//     knowledgeID   := c.Query("knowledge_id")     // 其余从 query 取
-// ============================================================
+struct DebugRetrieveRequest {
+    1: required i64 knowledge_id
+    2: required string query
+    3: optional i32 top_k
+    4: optional list<string> routes
+}
+
+struct DebugRetrieveHit {
+    1: required i64 slice_id
+    2: required i64 document_id
+    3: required double score
+    4: optional string content_preview
+    5: optional string content
+}
+
+struct DebugRetrieveResponse {
+    1: required i32 code
+    2: optional DebugRetrieveData data
+}
+struct DebugRetrieveData {
+    1: string query
+    2: i32 top_k
+    3: map<string, list<DebugRetrieveHit>> routes
+    4: list<DebugRetrieveHit> fused
+    5: map<string, i64> timings_ms
+}
+
 service KnowledgeService {
     CreateKnowledgeResponse CreateKnowledge(1: CreateKnowledgeRequest request) (api.post = "/api/knowledge/create")
 
@@ -271,4 +290,6 @@ service KnowledgeService {
     UploadDocumentFileResponse UploadDocumentFile(1: EmptyData request) (api.post = "/api/knowledge/document/upload")
 
     ListSliceResponse ListSlice(1: ListSliceRequest request) (api.get = "/api/knowledge/slice/list")
+
+    DebugRetrieveResponse DebugRetrieve(1: DebugRetrieveRequest request) (api.post = "/api/knowledge/debug/retrieve")
 }

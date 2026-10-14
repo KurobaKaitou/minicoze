@@ -85,3 +85,13 @@ func _listsliceMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _debugMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _debugretrieveMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}

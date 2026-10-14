@@ -99,7 +99,7 @@ func (i *impl) embedBatch(ctx context.Context, texts []string) ([][]float32, err
 	if err != nil {
 		return nil, fmt.Errorf("call embedding service(%s) failed,err=%w", i.addr, err)
 	}
-	defer func() { _ = resp.Body.Close }()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("embedding service returned %d", resp.StatusCode)
@@ -110,6 +110,9 @@ func (i *impl) embedBatch(ctx context.Context, texts []string) ([][]float32, err
 		return nil, fmt.Errorf("decode embedding response failed,err=%w", err)
 	}
 	if parsed.Error != nil {
+		return nil, fmt.Errorf("embedding service error: %s", parsed.Error.Message)
+	}
+	if len(parsed.Data) != len(texts) {
 		return nil, fmt.Errorf("embedding count mismatch: want %d, got %d", len(texts), len(parsed.Data))
 	}
 	out := make([][]float32, len(texts))
@@ -118,7 +121,7 @@ func (i *impl) embedBatch(ctx context.Context, texts []string) ([][]float32, err
 			return nil, fmt.Errorf("embedding index %d out of range", d.Index)
 		}
 		if i.dim > 0 && len(d.Embedding) != i.dim {
-			return nil, fmt.Errorf("embedding dim mismatch: want %d, got %d", i.dim, d.Index)
+			return nil, fmt.Errorf("embedding dim mismatch: want %d, got %d", i.dim, len(d.Embedding))
 		}
 		out[d.Index] = d.Embedding
 	}

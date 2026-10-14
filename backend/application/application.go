@@ -51,7 +51,7 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 	// plugin
 	pluginSVC, pluginDomain := plugin.InitService(ctx, infra.DB, userDomain, modelDomain, infra.IDGenSVC, infra.Enc, infra.Parser, infra.Executor)
 	// knowledge
-	knowledgeSVC := knowledge.InitService(ctx, infra.DB, infra.Storage, infra.IDGenSVC, infra.Producer, infra.Consumer, infra.DocParser, userDomain)
+	knowledgeSVC := knowledge.InitService(ctx, infra.DB, infra.Storage, infra.IDGenSVC, infra.Producer, infra.Consumer, infra.DocParser, infra.Embedder, infra.VectorStore, userDomain)
 	// chat
 	chatSVC := chat.InitService(ctx, conversationDomain, modelDomain, agentDomain, pluginDomain, infra.Executor)
 	return &basicServices{

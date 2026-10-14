@@ -25,6 +25,32 @@ type KnowledgeDAO struct {
 	query *query.Query
 }
 
+func (dao *KnowledgeDAO) MarkDropped(ctx context.Context, knowledgeID int64) error {
+	if _, err := dao.query.Knowledge.WithContext(ctx).Unscoped().
+		Where(dao.query.Knowledge.ID.Eq(knowledgeID)).
+		UpdateSimple(dao.query.Knowledge.Status.Value(int16(entity.KnowledgeStatusDropped))); err != nil {
+		return fmt.Errorf("mark knowledge dropped: %w", err)
+	}
+	return nil
+}
+
+func (dao *KnowledgeDAO) ListDropped(ctx context.Context, staleBefore int64, limit int) ([]int64, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	k := dao.query.Knowledge
+	ids := make([]int64, 0)
+	if err := k.WithContext(ctx).Unscoped().
+		Where(k.Status.Eq(int16(entity.KnowledgeStatusInvalid)), k.DeletedAt.IsNotNull(), k.UpdatedAt.Lt(staleBefore)).
+		Order(k.UpdatedAt.Asc()).
+		Limit(limit).
+		Select(k.ID).
+		Scan(&ids); err != nil {
+		return nil, fmt.Errorf("list dropped knowledge: %w", err)
+	}
+	return ids, nil
+}
+
 func (dao *KnowledgeDAO) Create(ctx context.Context, knowledgeDO *entity.Knowledge) error {
 	knowledgePO := knowledgeDo2Po(knowledgeDO)
 	if err := dao.query.Knowledge.WithContext(ctx).Create(knowledgePO); err != nil {
@@ -91,7 +117,7 @@ func (dao *KnowledgeDAO) Delete(ctx context.Context, knowledgeID int64) error {
 		}
 		if _, err := tx.Knowledge.WithContext(ctx).
 			Where(tx.Knowledge.ID.Eq(knowledgeID)).
-			Updates(map[string]interface{}{"deleted_at": now}); err != nil {
+			Updates(map[string]interface{}{"deleted_at": now, "status": int16(entity.KnowledgeStatusInvalid)}); err != nil {
 			return fmt.Errorf("delete knowledge: %w", err)
 		}
 		return nil

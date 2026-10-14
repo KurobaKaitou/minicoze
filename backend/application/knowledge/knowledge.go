@@ -10,6 +10,7 @@ import (
 	knowledgeService "github.com/KurobaKaitou/minicoze/backend/domain/knowledge/service"
 	userService "github.com/KurobaKaitou/minicoze/backend/domain/user/service"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/ptr"
 )
 
 var ApplicationSVC = &ApplicationService{}
@@ -228,6 +229,42 @@ func (s *ApplicationService) ListSlice(ctx context.Context, req *knowledge.ListS
 	}, nil
 }
 
+func (s *ApplicationService) DebugRetrieve(ctx context.Context, req *knowledge.DebugRetrieveRequest) (resp *knowledge.DebugRetrieveResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+
+	knowledgeDO, err := s.DomainSVC.GetKnowledge(ctx, req.GetKnowledgeID())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, knowledgeDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	result, err := s.DomainSVC.DebugRetrieve(ctx, knowledgeService.DebugRetrieveParams{
+		KnowledgeID: req.GetKnowledgeID(),
+		Query:       req.GetQuery(),
+		TopK:        req.GetTopK(),
+		Routes:      req.GetRoutes(),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	routes := make(map[string][]*knowledge.DebugRetrieveHit, len(result.Routes))
+	for name, hits := range result.Routes {
+		routes[name] = slices.Transform(hits, retrieveHitDo2To)
+	}
+	return &knowledge.DebugRetrieveResponse{
+		Code: 0,
+		Data: &knowledge.DebugRetrieveData{
+			Query:     result.Query,
+			TopK:      result.TopK,
+			Routes:    routes,
+			Fused:     slices.Transform(result.Fused, retrieveHitDo2To),
+			TimingsMs: result.TimingsMs,
+		},
+	}, nil
+}
+
 func knowledgeDo2To(knowledgeDO *entity.Knowledge) *knowledge.KnowledgeInfo {
 	return &knowledge.KnowledgeInfo{
 		KnowledgeID: knowledgeDO.ID,
@@ -243,6 +280,10 @@ func knowledgeDo2To(knowledgeDO *entity.Knowledge) *knowledge.KnowledgeInfo {
 }
 
 func documentDo2To(documentDO *entity.Document) *knowledge.DocumentInfo {
+	status := documentDO.Status
+	if status == entity.DocumentStatusInit || status == entity.DocumentStatusChunking {
+		status = entity.DocumentStatusUploading
+	}
 	return &knowledge.DocumentInfo{
 		DocumentID:    documentDO.ID,
 		KnowledgeID:   documentDO.KnowledgeID,
@@ -254,7 +295,7 @@ func documentDo2To(documentDO *entity.Document) *knowledge.DocumentInfo {
 		SliceCount:    documentDO.SliceCount,
 		CharCount:     documentDO.CharCount,
 		SourceType:    int32(documentDO.SourceType),
-		Status:        int32(documentDO.Status),
+		Status:        int32(status),
 		FailReason:    documentDO.FailReason,
 		ParseEngine:   documentDO.ParseEngine,
 		CreatedAt:     documentDO.CreatedAt,
@@ -274,5 +315,16 @@ func sliceDo2To(sliceDO *entity.Slice) *knowledge.SliceInfo {
 		Hit:         sliceDO.Hit,
 		CreatedAt:   sliceDO.CreatedAt,
 		UpdatedAt:   sliceDO.UpdatedAt,
+	}
+}
+
+func retrieveHitDo2To(retrieveHitDO *knowledgeService.RetrieveHit) *knowledge.DebugRetrieveHit {
+	preview := retrieveHitDO.ContentPreview
+	return &knowledge.DebugRetrieveHit{
+		SliceID:        retrieveHitDO.SliceID,
+		DocumentID:     retrieveHitDO.DocumentID,
+		Score:          float64(retrieveHitDO.Score),
+		ContentPreview: &preview,
+		Content:        ptr.Of(retrieveHitDO.Content),
 	}
 }

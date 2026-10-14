@@ -27,6 +27,10 @@ func Register(r *server.Hertz) {
 			_knowledge.GET("/list", append(_listknowledgeMw(), knowledge.ListKnowledge)...)
 			_knowledge.POST("/update", append(_updateknowledgeMw(), knowledge.UpdateKnowledge)...)
 			{
+				_debug := _knowledge.Group("/debug", _debugMw()...)
+				_debug.POST("/retrieve", append(_debugretrieveMw(), knowledge.DebugRetrieve)...)
+			}
+			{
 				_document := _knowledge.Group("/document", _documentMw()...)
 				_document.POST("/create", append(_createdocumentMw(), knowledge.CreateDocument)...)
 				_document.POST("/delete", append(_deletedocumentMw(), knowledge.DeleteDocument)...)

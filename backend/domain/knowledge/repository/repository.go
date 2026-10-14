@@ -35,6 +35,12 @@ type KnowledgeRepository interface {
 
 	// Delete 软删知识库，并级联软删其全部文档与切片（同事务）
 	Delete(ctx context.Context, knowledgeID int64) error
+
+	// ListDropped 补偿扫描用：已软删但还需要清副本的知识库（status=2）
+	ListDropped(ctx context.Context, staleBefore int64, limit int) ([]int64, error)
+
+	// MarkDropped 副本已清（drop_knowledge 消费成功后置 status=3），避免被补偿扫描反复重投
+	MarkDropped(ctx context.Context, knowledgeID int64) error
 }
 
 type DocumentRepository interface {
@@ -76,4 +82,9 @@ type SliceRepository interface {
 
 	// ReplaceByDocument 原子替换某文档的切片（软删旧 + 插新，同事务），返回被软删的旧切片 ID
 	ReplaceByDocument(ctx context.Context, documentID int64, slices []*entity.Slice) (oldSliceIDs []int64, err error)
+
+	// UpdateStatus 批量改切片状态（M3：0 处理中 → 1 生效）
+	UpdateStatus(ctx context.Context, sliceIDs []int64, status int16) error
+
+	ListByIDs(ctx context.Context, sliceIDs []int64) ([]*entity.Slice, error)
 }

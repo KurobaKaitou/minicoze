@@ -676,7 +676,7 @@ feedback            (人工反馈: message_id, run_id, user_id, rating, comment,
 
 **纪律：每个里程碑最多引入一个新中间件。** 这样出问题时定位范围最小。
 
-### M1 · 表 + MinIO + 同步链路
+### M1 · 表 + MinIO + 同步链路 ✅ 已完成
 
 | 项 | 内容 |
 | --- | --- |
@@ -687,7 +687,7 @@ feedback            (人工反馈: message_id, run_id, user_id, rating, comment,
 | **验收标准** | 上传一个 `.md` 文件 → MinIO 里有对象、PG 有 `knowledge_document` 行（`status=0`）→ 前端列表能看到该文档（状态"上传中"） |
 | **卡点** | `infra/storage` **不存在，要新建**（ROADMAP 说"已预留"是错的）；用户后端自写，assistant 提供接口设计与审查 |
 
-### M2 · NSQ + 异步解析/切片 worker
+### M2 · NSQ + 异步解析/切片 worker ✅ 已完成
 
 | 项 | 内容 |
 | --- | --- |
@@ -698,7 +698,7 @@ feedback            (人工反馈: message_id, run_id, user_id, rating, comment,
 | **验收标准** | 上传 `.md` → 文档从 `0 上传中` → `4 分片中` → `1 生效`；`knowledge_document_slice` 里有正确切分的切片；删文档 → 切片被软删 |
 | **卡点** | NSQ 无 DLQ、消息超时默认 1 分钟 → **必须调 `--msg-timeout`**；消费幂等靠 I1/I2/I3 |
 
-### M3 · Milvus + dense 召回 + embedding 服务
+### M3 · Milvus + dense 召回 + embedding 服务 ✅ 已完成
 
 | 项 | 内容 |
 | --- | --- |
@@ -877,6 +877,33 @@ coze 是两段式：文件先传到 `files` 域拿 `tos_uri` → 再调 `documen
 - `domain/user/service/user_impl.go` 的 `hmacSecret` 源码硬编码，应移入环境变量
 - `AssembleHistory` 无 token 预算裁剪（与 §D22 的预算方案相关，可在本阶段一并处理）
 
+### 7.5 阶段 6 收尾状态（2026-10-14 实测）
+
+**已完成（本轮验收）**
+
+| 层 | 项 |
+| --- | --- |
+| 后端 | ① `documentDo2To` 状态映射（`-1 Init` / `4 Chunking` → `0`，守 IDL 契约）<br>② `TimingsMs` key 统一为 `routeDense`<br>③ `DebugRetrieveHit.content` 随命中返回切片全文（前端因此免掉一次列表请求）<br>④ Milvus 写入**永远**带 sparse 列（M3 阶段用空向量占位，见 §8 第 26 条） |
+| 前端 | 召回测试面板：知识库详情页 Tab + 上下结构（左「测试设置」/ 下「命中卡片」）<br>SCORE 比分条、`Chunk #N` 徽标、来源文档名、markdown 正文<br>单击卡片看全文、勾选最多 3 条并排对比、窄屏堆叠、查询历史本地留存 |
+| 文档 | 本文件 M1~M3 标记 ✅、新增本节；`ROADMAP.md` 阶段 6 状态与里程碑进度已同步；`AGENTS.md` 当前状态已刷新 |
+
+**验证记录**
+
+```
+go build ./... / go vet ./...            全绿
+eslint / vite build（前端）               全绿
+探针 probe/panelcheck（真链路）            全绿：
+   命中自带 content 与 PG 正文逐字一致 · 兜底路径（列表分页）一致 · timings key = dense
+探针 probe/m3e2e（真链路端到端）           全绿：索引→检索→删文档副本归零→drop+状态 3
+```
+
+**M4 前置（已实测，不必再动）**：`vm.max_map_count = 262144`、WSL 内存 25.2GB（`.wslconfig` 已生效）。
+
+**M4 待做**：ES 8.18 + IK 镜像预检（**版本必须 8.18.0 对齐**）→ compose（`ES_JAVA_OPTS` / `xpack.security.enabled=false` /
+watermark 99%）→ ES index 管理 + BM25 路 + 两路 RRF → debug 接口 `routes:[dense,bm25]` + `overlap_matrix`。
+
+**已知非阻塞**：`doc 5` 那篇 PDF 失败是**预期行为**（PDF 要等 M6 的 MinerU），`fail_reason` 里已如实写明。
+
 ---
 
 ## 8. 已知的坑（踩过或已核实）
@@ -908,6 +935,8 @@ coze 是两段式：文件先传到 `files` 域拿 `tos_uri` → 再调 `documen
 | 23 | **`overlap` 的单位是「百分比」，不是 token 数**（coze 语义，易踩） | 证据：coze 前端 `features/segment-strategys/segment-strategy/custom/index.tsx` 里 `OVERLAP_MAX = 90 / OVERLAP_MIN = 0`，而 `SEGMENT_MIN/MAX = 100/5000` 是 `max_tokens` 的范围 —— 一个是比例、一个是尺寸。⚠️ 所以 `DefaultChunkStrategy()` 必须写 `Overlap: 15`（=15%），**不是 60**：写成 60 会被当成 60% 重叠，实测同一个 780 字小节从 3 片膨胀到 4 片，每片 400 token 里有 240 token 是重复内容（切片数/存储/检索噪声全翻倍）。切片器内部换算：`overlapTokens = MaxTokens × Overlap / 100`（400 × 15% = 60 token） |
 | 24 | **`errors.As` 的「指针目标」必须配「指针错误」** | `nonRetryableError` 若用值接收者且 `nonRetryable()` 返回**值**，而 `isNonRetryable` 用 `var target *nonRetryableError` 去 `errors.As` → **恒为 false**（值不能赋给指针，实测确认）。后果链很隐蔽：坏文件（.pdf / 空文件 / 无 uri）→ `handleIndexDocument` 里的判定失效 → **不写 `status=9`/`fail_reason`** → 消息被 NSQ 重投 5 次后静默丢弃 → 补偿扫描 15 分钟后重投 → 再失败 → **每 15 分钟空转一次、永不停止**，而文档永远停在"分片中"。修法：`nonRetryable()` 返回 `&nonRetryableError{...}`。纪律：自定义错误类型一律用指针（定义与返回都用指针），`errors.As` 的目标类型与之一致 |
 | 25 | **Milvus 客户端选型：`milvus-sdk-go` 已废弃，但 `client/v2` 对 3.0.2 服务端完全可用（已实测）** | 三个模块现状（2026-10 查 goproxy）：`github.com/milvus-io/milvus-sdk-go/v2` 停更（最新 v2.4.2）；**`github.com/milvus-io/milvus/client/v2` 仍活跃维护（最新 v2.6.5，coze 用的也是这个包）**；`.../client/v3` 才刚出 v3.0.0。DeepWiki / 部分文档说"3.0 必须用 client/v3"——**实测推翻**：`client/v2@v2.6.5` 对 **Milvus 3.0.2** 跑通了「连接 → 建 collection（dense 1024 + sparse）→ 建索引 → 插入（含 sparse 词权重）→ load → dense 检索 → **sparse 检索** → 按表达式删 → drop」全流程。**两个 API 坑**：① 一个 collection 有多个向量字段时 `Search` 必须 `.WithANNSField("dense")`，否则服务端报 `multiple anns_fields exist, please specify a anns_field in search_params`；② **插入 sparse 没有 `WithSparseVectorColumn`**，要走 `WithColumns(column.NewColumnSparseVectors(name, []entity.SparseEmbedding{...}))`（column 包路径 `client/v2/column`），而 sparse 向量本身用 `entity.NewSliceSparseEmbedding(positions []uint32, values []float32)`（**返回两个值**）。索引：dense `index.NewHNSWIndex(entity.COSINE, 16, 200)`、sparse `index.NewSparseInvertedIndex(entity.IP, 0.2)` |
+| 26 | **Milvus：schema 里声明了的字段，每次写入都必须带该列数据** | 现象：`upsert N rows into xxx failed,err=fieldSchema(sparse) has no corresponding fieldData pass in: invalid parameter`。M3 只算 dense，`indexToMilvus` 不填 sparse → **所有文档都进不了库**（症状很隐蔽：`EnsureCollection` 成功、collection 建得好好的，但文档停在 `status=0`、日志报 retryable）。coze 之所以没这问题，是因为它的 sparse 字段**只在 embedder 支持 sparse 时才建**（`milvus_manager.go:289`），且插入**永远**带 sparse 列（`milvus_searchstore.go:418`）。**我们的纪律**：schema 一次性建全（M5 直接用），写入时没有 sparse 的行**用空向量占位**——`entity.NewSliceSparseEmbedding([]uint32{}, []float32{})` 合法（SDK 在 `len==0` 时跳过校验），实测 3.0.2 接受「全空 sparse 列」和「混合列（部分行有值）」，覆盖写也 ✅ |
+| 27 | **Milvus 按主键删，别拼表达式字符串** | `fmt.Sprintf("id in %v", ids)` 生成的是 Go 切片格式 = **空格分隔**（`id in [36 37 38]`），Milvus 解析器要**逗号** → `cannot parse expression: ... mismatched input '37' expecting {',', ']'}` → 删文档时向量副本**永久残留**（实测：删完再搜仍命中 3 条 = 向量泄漏，且 `delete_knowledge_data` 没有补偿扫描，漏了就是漏了）。coze 的做法：`client.NewDeleteOption(coll).WithInt64IDs(idField, ids)`（`milvus_searchstore.go` 的 `Delete`）。**我们的纪律**：`VectorStore.DeleteByIDs(ctx, coll, []int64)` 走 `WithInt64IDs`，**不再暴露 `DeleteByExpr`**（拼串迟早还会踩：空集 `in []`、负数/大数字面量都是雷） |
 
 ---
 

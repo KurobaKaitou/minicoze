@@ -23,6 +23,32 @@ type SliceDAO struct {
 	query *query.Query
 }
 
+func (dao *SliceDAO) ListByIDs(ctx context.Context, sliceIDs []int64) ([]*entity.Slice, error) {
+	if len(sliceIDs) == 0 {
+		return nil, nil
+	}
+	s := dao.query.KnowledgeDocumentSlice
+	slicePOs, err := s.WithContext(ctx).
+		Where(s.ID.In(sliceIDs...)).
+		Find()
+	if err != nil {
+		return nil, fmt.Errorf("list slices by ids: %w", err)
+	}
+	return slices.Transform(slicePOs, slicePo2Do), nil
+}
+
+func (dao *SliceDAO) UpdateStatus(ctx context.Context, sliceIDs []int64, status int16) error {
+	if len(sliceIDs) == 0 {
+		return nil
+	}
+	if _, err := dao.query.KnowledgeDocumentSlice.WithContext(ctx).
+		Where(dao.query.KnowledgeDocumentSlice.ID.In(sliceIDs...)).
+		UpdateSimple(dao.query.KnowledgeDocumentSlice.Status.Value(status)); err != nil {
+		return fmt.Errorf("update slice status: %w", err)
+	}
+	return nil
+}
+
 func (dao *SliceDAO) ListIDsByDocument(ctx context.Context, documentID int64) ([]int64, error) {
 	sliceIDs := make([]int64, 0)
 	if err := dao.query.KnowledgeDocumentSlice.WithContext(ctx).Unscoped().
@@ -40,12 +66,6 @@ func (dao *SliceDAO) ListIDsByDocument(ctx context.Context, documentID int64) ([
 const sliceInsertBatchSize = 200
 
 // ReplaceByDocument 原子替换某文档的全部切片：软删旧切片 → 批量插入新切片（回填 ID）。
-//
-// 放在一个事务里的理由：
-//   - I3 重切必须幂等：唯一索引 uniq_knowledge_document_slice_doc_seq(document_id, sequence)
-//     只对 deleted_at IS NULL 的行生效，所以「先软删旧的、再插新的」既安全又幂等
-//   - 顺带返回被软删的旧切片 ID，用于清检索引擎里的旧副本。必须是**先查后删**：
-//     软删之后默认作用域就查不到了（PLAN.md §8 第 22 条）
 func (dao *SliceDAO) ReplaceByDocument(ctx context.Context, documentID int64, sliceDOs []*entity.Slice) (oldSliceIDs []int64, err error) {
 	err = dao.query.Transaction(func(tx *query.Query) error {
 		s := tx.KnowledgeDocumentSlice

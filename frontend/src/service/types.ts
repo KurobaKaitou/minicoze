@@ -52,7 +52,6 @@ export interface ShortcutCommand {
   content: string;
 }
 
-/** 智能体草稿配置（Agent IDE 里编辑的全部内容） */
 export interface BotConfig {
   prompt: string; // 人设与回复逻辑
   model_id: string; // 关联 model_info.model_id
@@ -413,8 +412,16 @@ export interface WorkflowRunNodeState {
 export type FormatType = 0 | 1 | 2 | 3;
 /** 知识库状态：0 初始化 / 1 生效 / 2 失效 */
 export type KnowledgeStatus = 0 | 1 | 2;
-/** 文档状态（对外）：0 处理中 / 1 生效 / 2 停用 / 3 已删 / 9 失败 */
-export type DocumentStatus = 0 | 1 | 2 | 3 | 9;
+/**
+ * 文档状态。
+ *
+ * 契约值：0 处理中 / 1 生效 / 2 停用 / 3 已删 / 9 失败（IDL 里就是这套）。
+ * ⚠️ 但后端列表接口目前会把**内部状态**原样返回：4 Chunking、-1 Init
+ * （IDL 注释写着「内部还有 -1 Init 与 4 Chunking，对外统一映射为 Processing=0」，
+ *   实现还没跟上）。这里如实列出来，由 docStatusMeta() 统一压成「处理中」，
+ * 免得 UI 上冒出裸数字。
+ */
+export type DocumentStatus = 0 | 1 | 2 | 3 | 9 | 4 | -1;
 /** 文档来源：0 本地上传 / 2 自定义文本 / 3 URL */
 export type SourceType = 0 | 2 | 3;
 /** 切片状态：0 处理中 / 1 生效 / 2 已停用 */
@@ -474,6 +481,29 @@ export interface DocumentListData {
 export interface SliceListData {
   items: SliceInfo[];
   total: number;
+}
+
+/** 检索测试：单条命中（IDL: DebugRetrieveHit） */
+export interface DebugRetrieveHit {
+  slice_id: number;
+  document_id: number;
+  score: number;
+  /** 命中的正文片段（后端按 rune 截断，可能缺省） */
+  content_preview?: string;
+  /** 切片完整正文（后端已改为随命中一起返回；老响应没有就退回列表兜底） */
+  content?: string;
+}
+
+/** 检索测试结果（IDL: DebugRetrieveData） */
+export interface DebugRetrieveData {
+  query: string;
+  top_k: number;
+  /** 各路召回：key 是路由名（M3 只有 dense；M4 起有 sparse / bm25），value 是该路命中 */
+  routes: Record<string, DebugRetrieveHit[]>;
+  /** 融合后的最终结果（M3 = dense 本身；M4 起是 RRF 结果） */
+  fused: DebugRetrieveHit[];
+  /** 各阶段耗时（毫秒），key 如 embed / search */
+  timings_ms: Record<string, number>;
 }
 
 /** 解析策略（可选；不传则由后端套默认档） */

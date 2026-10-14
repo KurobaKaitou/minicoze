@@ -102,7 +102,6 @@ func (i *impl) Upsert(ctx context.Context, collection string, rows []milvus.Row)
 	docIDs := make([]int64, 0, len(rows))
 	dense := make([][]float32, 0, len(rows))
 	contents := make([]string, 0, len(rows))
-	hasSparse := false
 
 	for _, r := range rows {
 		if len(r.Dense) != dim {
@@ -112,46 +111,43 @@ func (i *impl) Upsert(ctx context.Context, collection string, rows []milvus.Row)
 		docIDs = append(docIDs, r.DocumentID)
 		dense = append(dense, r.Dense)
 		contents = append(contents, truncateRunes(r.Content, contentMaxLen))
-		if r.Sparse != nil {
-			hasSparse = true
-		}
 	}
+
+	sparseCol := make([]entity.SparseEmbedding, 0, len(rows))
+	for _, row := range rows {
+		positions, values := []uint32{}, []float32{}
+		if row.Sparse != nil {
+			positions, values = row.Sparse.Positions, row.Sparse.Values
+		}
+		se, err := entity.NewSliceSparseEmbedding(positions, values)
+		if err != nil {
+			return fmt.Errorf("build sparse embedding for slice %d failed,err=%w", row.SliceID, err)
+		}
+		sparseCol = append(sparseCol, se)
+	}
+
 	opt := milvusclient.NewColumnBasedInsertOption(collection).
 		WithInt64Column(fieldID, ids).
 		WithInt64Column(fieldDocumentID, docIDs).
-		WithFloatVectorColumn(fieldSparse, dim, dense).
-		WithVarcharColumn(fieldContent, contents)
+		WithFloatVectorColumn(fieldDense, dim, dense).
+		WithVarcharColumn(fieldContent, contents).
+		WithColumns(column.NewColumnSparseVectors(fieldSparse, sparseCol))
 
-	if hasSparse {
-		sparseCol := make([]entity.SparseEmbedding, 0, len(rows))
-		for _, row := range rows {
-			positions, values := []uint32{}, []float32{}
-			for row.Sparse != nil {
-				positions, values = row.Sparse.Positions, row.Sparse.Values
-			}
-			se, err := entity.NewSliceSparseEmbedding(positions, values)
-			if err != nil {
-				return fmt.Errorf("build sparse embedding for slice %d failed,err=%w", row.SliceID, err)
-			}
-			sparseCol = append(sparseCol, se)
-		}
-		opt = opt.WithColumns(column.NewColumnSparseVectors(fieldSparse, sparseCol))
-	}
 	if _, err := i.cli.Upsert(ctx, opt); err != nil {
 		return fmt.Errorf("upsert %d rows into %s failed,err=%w", len(rows), collection, err)
 	}
 	return nil
 }
 
-func (i *impl) DeleteByExpr(ctx context.Context, collection string, expr string) error {
-	if strings.TrimSpace(expr) == "" {
-		return fmt.Errorf("delete from %s: empty expression", collection)
+func (i *impl) DeleteByIDs(ctx context.Context, collection string, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
 	}
-	if _, err := i.cli.Delete(ctx, milvusclient.NewDeleteOption(collection).WithExpr(expr)); err != nil {
+	if _, err := i.cli.Delete(ctx, milvusclient.NewDeleteOption(collection).WithInt64IDs(fieldID, ids)); err != nil {
 		if isNotExist(err) {
 			return nil
 		}
-		return fmt.Errorf("delete by expr(%s) from %s failed,err=%w", expr, collection, err)
+		return fmt.Errorf("delete %d ids from %s failed,err=%w", len(ids), collection, err)
 	}
 	return nil
 }
@@ -163,7 +159,11 @@ func (i *impl) Search(ctx context.Context, collection string, dense []float32, t
 	if topK <= 0 {
 		topK = 10
 	}
-	rsList, err := i.cli.Search(ctx, milvusclient.NewSearchOption(collection, topK, []entity.Vector{entity.FloatVector(dense)}).WithANNSField(fieldDense).WithOutputFields(fieldDocumentID))
+	rsList, err := i.cli.Search(ctx, milvusclient.
+		NewSearchOption(collection, topK, []entity.Vector{entity.FloatVector(dense)}).
+		WithANNSField(fieldDense).
+		WithConsistencyLevel(entity.ClStrong).
+		WithOutputFields(fieldDocumentID))
 	if err != nil {
 		if isNotExist(err) {
 			return nil, nil

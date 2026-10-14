@@ -9,9 +9,13 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/infra/cache/impl/redis"
 	"github.com/KurobaKaitou/minicoze/backend/infra/document/parser"
 	"github.com/KurobaKaitou/minicoze/backend/infra/document/parser/impl/builtin"
+	"github.com/KurobaKaitou/minicoze/backend/infra/embedding"
+	embeddinghttp "github.com/KurobaKaitou/minicoze/backend/infra/embedding/impl/http"
 	"github.com/KurobaKaitou/minicoze/backend/infra/eventbus"
 	"github.com/KurobaKaitou/minicoze/backend/infra/eventbus/impl/nsq"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen/impl/idgen"
+	"github.com/KurobaKaitou/minicoze/backend/infra/milvus"
+	milvusclient "github.com/KurobaKaitou/minicoze/backend/infra/milvus/impl/client"
 	"github.com/KurobaKaitou/minicoze/backend/infra/oparser"
 	"github.com/KurobaKaitou/minicoze/backend/infra/oparser/impl/curl"
 	"github.com/KurobaKaitou/minicoze/backend/infra/oparser/impl/openapi"
@@ -33,6 +37,8 @@ type AppDependencies struct {
 	Producer       eventbus.Producer
 	DocParser      parser.Manager
 	Consumer       eventbus.Consumer
+	Embedder       embedding.Embedder
+	VectorStore    milvus.VectorStore
 	SessionHMACKey []byte
 }
 
@@ -71,5 +77,14 @@ func Init(ctx context.Context) (*AppDependencies, error) {
 	}
 	deps.DocParser = parser.NewManager(builtin.New())
 	deps.Consumer = nsq.NewConsumer()
+
+	deps.Embedder, err = embeddinghttp.New()
+	if err != nil {
+		return nil, fmt.Errorf("init embedding failed, err=%w", err)
+	}
+	deps.VectorStore, err = milvusclient.New(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("init milvus storage failed, err=%w", err)
+	}
 	return deps, nil
 }

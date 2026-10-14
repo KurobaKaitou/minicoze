@@ -242,3 +242,23 @@ func ListSlice(ctx context.Context, c *app.RequestContext) {
 
 	c.JSON(http.StatusOK, resp)
 }
+
+// DebugRetrieve .
+// @router /api/knowledge/debug/retrieve [POST]
+func DebugRetrieve(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req knowledge.DebugRetrieveRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := application.ApplicationSVC.DebugRetrieve(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/knowledge/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/knowledge/internal/splitter"
 	"github.com/KurobaKaitou/minicoze/backend/infra/document/parser"
+	"github.com/KurobaKaitou/minicoze/backend/infra/milvus"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/KurobaKaitou/minicoze/backend/types/consts"
@@ -84,7 +85,6 @@ func (s *serviceImpl) HandleMessage(ctx context.Context, body []byte) error {
 }
 
 // handleIndexDocuments 批量入口：fan-out 成 N 条 index_document。
-// 拆开的好处是每篇文档独立重试 —— 一篇坏文档不会把同批的其他文档一起拖下水。
 func (s *serviceImpl) handleIndexDocuments(ctx context.Context, ev *entity.Event) error {
 	for _, doc := range ev.Documents {
 		if doc == nil || doc.ID <= 0 {
@@ -109,9 +109,6 @@ func (s *serviceImpl) handleIndexDocument(ctx context.Context, ev *entity.Event)
 	}
 	documentID := ev.Document.ID
 
-	// I2 正本可见性检查：文档已软删（或压根不存在）就直接 ACK。
-	// 少了这一步，delete_knowledge_data 与 index_document 乱序时会把已删文档的切片
-	// 重新写进向量库 —— 那是**永久幽灵**（文档列表里看不到，检索却一直召回）。
 	docDO, err := s.DocumentRepo.GetByID(ctx, documentID)
 	if err != nil {
 		if codeOf(err) == errno.ErrKnowledgeDocumentNotFoundCode {
@@ -162,20 +159,18 @@ func (s *serviceImpl) chunkDocument(ctx context.Context, docDO *entity.Document)
 	}
 	chunkStrategy := parseRule.ChunkStrategy
 
-	// ① 解析（I5：产物落 MinIO，重投/重切时直接取，不再解析一次）
 	markdown, engine, err := s.parseDocument(ctx, docDO, parsingStrategy)
 	if err != nil {
 		return err
 	}
 
-	// ② 切片
 	chunks := splitter.Split(markdown, splitter.OptionsFrom(chunkStrategy))
 	if len(chunks) == 0 {
 		return nonRetryable(errorx.New(errno.ErrKnowledgeInvalidParamCode,
 			errorx.KV("msg", "no indexable text after parsing (file is empty or only separators)")))
 	}
 
-	// ③ 派生：先软删旧切片再插新的（重切幂等，I3）
+	// 派生(PG 正文): 切片先落 status = 0 处理中
 	sliceDOs := make([]*entity.Slice, 0, len(chunks))
 	for _, c := range chunks {
 		sliceDOs = append(sliceDOs, &entity.Slice{
@@ -188,9 +183,7 @@ func (s *serviceImpl) chunkDocument(ctx context.Context, docDO *entity.Document)
 			Sequence:       c.Sequence,
 			CreatorID:      docDO.CreatorID,
 			SpaceID:        docDO.SpaceID,
-			// M2 没有向量/ES 副本，切片落库即可用 → 直接生效。
-			// M3 起改成先写 0(处理中)，向量写完再置 1（I4）。
-			Status: entity.SliceStatusEffective,
+			Status:         entity.SliceStatusProcessing,
 		})
 	}
 	oldSliceIDs, err := s.SliceRepo.ReplaceByDocument(ctx, docDO.ID, sliceDOs)
@@ -198,15 +191,28 @@ func (s *serviceImpl) chunkDocument(ctx context.Context, docDO *entity.Document)
 		return err
 	}
 
-	// 旧切片的向量副本要清掉（M3 起才真有动作）。
-	// 这里投递失败不算致命：正本已经正确，M3 的对账能兜住 → 只记日志，不要让整篇文档失败。
 	if len(oldSliceIDs) > 0 {
+		// 清理副本
 		if err := s.emit(ctx, entity.NewDeleteKnowledgeDataEvent(docDO.KnowledgeID, oldSliceIDs)); err != nil {
 			logs.CtxWarnf(ctx, "[knowledge] emit delete event for stale slices of doc %d failed: %v", docDO.ID, err)
 		}
 	}
 
-	// ④ 状态最后写：反过来做会出现「状态说好了、数据还没落」的窗口（I4）
+	// 向量化 + 写 milvus
+	if err := s.indexToMilvus(ctx, docDO, sliceDOs); err != nil {
+		return err
+	}
+
+	// 修改切片状态使得切片生效
+	sliceIDs := make([]int64, 0, len(sliceDOs))
+	for _, sl := range sliceDOs {
+		sliceIDs = append(sliceIDs, sl.ID)
+	}
+
+	if err := s.SliceRepo.UpdateStatus(ctx, sliceIDs, int16(entity.SliceStatusEffective)); err != nil {
+		return err
+	}
+
 	return s.DocumentRepo.FinishChunking(ctx, docDO.ID, engine, int64(len(chunks)), int64(utf8.RuneCountInString(markdown)))
 }
 
@@ -223,8 +229,6 @@ func (s *serviceImpl) parseDocument(ctx context.Context, docDO *entity.Document,
 	}
 	engine = p.Name()
 
-	// I5 缓存：重投 / 重切（M5 resegment）时直接取产物，不再解析一次。
-	// 引擎名拼在 key 里 → 换引擎天然不命中旧缓存。
 	parsedKey := parsedObjectKey(docDO, engine)
 	if cached, ok := s.readParsedCache(ctx, parsedKey); ok {
 		logs.CtxInfof(ctx, "[knowledge] document %d hit parsed cache: %s", docDO.ID, parsedKey)
@@ -251,19 +255,52 @@ func (s *serviceImpl) parseDocument(ctx context.Context, docDO *entity.Document,
 		if parser.IsContentError(err) {
 			return "", "", nonRetryable(err)
 		}
-		return "", "", err // 引擎侧的可重试错误（M6 的 MinerU 5xx / 超时）
+		return "", "", err
 	}
-	if res == nil { // 引擎违约返回 (nil, nil)：当成不可重试的内容错误，别往下走
+	if res == nil {
 		return "", "", nonRetryable(errorx.New(errno.ErrKnowledgeInvalidParamCode,
 			errorx.KV("msg", "parser returned empty result without error")))
 	}
 
-	// 落产物。写失败不影响本次索引（只是下次要重新解析一遍）
 	if err := s.Storage.PutObject(ctx, parsedKey,
 		strings.NewReader(res.Markdown), int64(len(res.Markdown)), "text/markdown; charset=utf-8"); err != nil {
 		logs.CtxWarnf(ctx, "[knowledge] cache parsed artifact for doc %d failed: %v", docDO.ID, err)
 	}
 	return res.Markdown, engine, nil
+}
+
+func (s *serviceImpl) indexToMilvus(ctx context.Context, docDO *entity.Document, sliceDOs []*entity.Slice) error {
+	collection := milvusCollection(docDO.KnowledgeID)
+
+	texts := make([]string, 0, len(sliceDOs))
+	for _, sl := range sliceDOs {
+		text := sl.Content
+		if sl.ContextSummary != "" {
+			text = sl.ContextSummary + "\n" + sl.Content
+		}
+		texts = append(texts, text)
+	}
+	vectors, err := s.Embedder.EmbedTexts(ctx, texts)
+	if err != nil {
+		return fmt.Errorf("embed slices of document %d failed, err=%w", docDO.ID, err)
+	}
+	if len(vectors) != len(sliceDOs) {
+		return fmt.Errorf("embed result count mismatch: want %d, got %d", len(vectors), len(sliceDOs))
+	}
+	if err := s.VectorStore.EnsureCollection(ctx, collection, len(vectors[0])); err != nil {
+		return err
+	}
+	rows := make([]milvus.Row, 0, len(vectors))
+	for idx, sl := range sliceDOs {
+		rows = append(rows, milvus.Row{
+			SliceID:    sl.ID,
+			DocumentID: sl.DocumentID,
+			Content:    sl.Content,
+			Dense:      vectors[idx],
+			Sparse:     nil,
+		})
+	}
+	return s.VectorStore.Upsert(ctx, collection, rows)
 }
 
 func (s *serviceImpl) readParsedCache(ctx context.Context, key string) (string, bool) {
@@ -283,26 +320,36 @@ func (s *serviceImpl) readParsedCache(ctx context.Context, key string) (string, 
 }
 
 // handleDeleteKnowledgeData 删文档 / 删切片后清检索引擎里的副本。
-// M2 还没有 Milvus/ES → 只记日志；M3 起在这一步真正删（SliceIDs 就是向量主键）。
 func (s *serviceImpl) handleDeleteKnowledgeData(ctx context.Context, ev *entity.Event) error {
-	logs.CtxInfof(ctx, "[knowledge] delete_knowledge_data: knowledge_id=%d slices=%d (no vector store until M3, nothing to do)",
-		ev.KnowledgeID, len(ev.SliceIDs))
+	if len(ev.SliceIDs) == 0 {
+		return nil
+	}
+	collection := milvusCollection(ev.KnowledgeID)
+
+	if err := s.VectorStore.DeleteByIDs(ctx, collection, ev.SliceIDs); err != nil {
+		return err
+	}
+	logs.CtxInfof(ctx, "[knowledge] deleted %d slice vectors from %s", len(ev.SliceIDs), collection)
 	return nil
 }
 
-// handleDropKnowledge 删知识库：M3 起 drop Milvus collection + 删 ES index + 清 MinIO 前缀。
-//
-// 删序（D6）：正本（PG 行）已经由 HTTP 链路软删了，这里只负责清副本；失败就重投。
 func (s *serviceImpl) handleDropKnowledge(ctx context.Context, ev *entity.Event) error {
-	logs.CtxInfof(ctx, "[knowledge] drop_knowledge: knowledge_id=%d (no vector store until M3, nothing to do)", ev.KnowledgeID)
+	collection := milvusCollection(ev.KnowledgeID)
+	if err := s.VectorStore.DropCollection(ctx, collection); err != nil {
+		return err
+	}
+	if err := s.KnowledgeRepo.MarkDropped(ctx, ev.KnowledgeID); err != nil {
+		logs.CtxWarnf(ctx, "[knowledge] mark knowledge %d dropped failed: %v", ev.KnowledgeID, err)
+	}
+	logs.CtxInfof(ctx, "[knowledge] dropped collection %s", collection)
 	return nil
+}
+
+func milvusCollection(knowledgeID int64) string {
+	return fmt.Sprintf("minicoze_%d", knowledgeID)
 }
 
 // buildContextSummary Contextual Retrieval 的上下文说明（D11 ④）。
-//
-// M2 先用**规则生成**（零成本、确定性强）；M6 再考虑换成 LLM 生成。
-// 作用：索引进 Milvus/ES 的文本 = context_summary + content（D12），
-// 这句话把孤立片段放回文档语境，减少"切片脱离上下文后被误召回"。
 func buildContextSummary(docName, headingPath string, seq, total int) string {
 	var sb strings.Builder
 	sb.WriteString("《")
@@ -317,10 +364,6 @@ func buildContextSummary(docName, headingPath string, seq, total int) string {
 }
 
 // parsedObjectKey 解析产物的对象 key。
-//
-// 原件 key 形如 knowledge/{kid}/document/{objectID}/original.{ext}
-// （用对象 ID 而不是 docID 分目录 —— 上传时还没有 docID，这是 D7 两段式上传的结果），
-// 产物就放**同一个目录**下的 parsed.{engine}.md，不带新字段、不需要额外索引。
 func parsedObjectKey(docDO *entity.Document, engine string) string {
 	dir := docDO.URI
 	if idx := strings.LastIndex(dir, "/"); idx >= 0 {
