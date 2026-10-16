@@ -816,3 +816,30 @@
     flex-direction: column;
   }
 }
+
+/* ---------- M4：两路召回（路由来源标签 / 重叠度）---------- */
+
+/* 卡片上「这条是哪几路捞到的」：扁平小标签，与比分条同一行 */
+.kb-rs-routes {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.kb-rs-route {
+  padding: 0 5px;
+  border: 1px solid var(--mc-border);
+  border-radius: 3px;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--mc-text-secondary);
+  white-space: nowrap;
+}
+
+/* dense 是主路（M3 就有的那一路），给它主色描边做区分 */
+.kb-rs-route-dense {
+  border-color: var(--mc-primary);
+  color: var(--mc-primary);
+}

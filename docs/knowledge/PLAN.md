@@ -528,7 +528,7 @@ out = model.encode(texts, return_dense=True, return_sparse=True, max_length=512)
 | ES 全文索引 | 约原文 1~2 倍 |
 | **合计** | **~5 KB/切片**，绝对值极小 —— 不必为存储纠结三路 |
 
-### 4.4 Elasticsearch 配置（M4）
+### 4.4 Elasticsearch 配置（M4 · 已落地并实测）
 
 **自建 Dockerfile**（IK 是社区插件，不在 Elastic 官方插件列表）：
 
@@ -540,36 +540,47 @@ RUN bin/elasticsearch-plugin install --batch \
       https://get.infini.cloud/elasticsearch/analysis-ik/${ES_VERSION}
 ```
 
-**⚠️ 版本必须严格一致**（差最后一位都会在安装时校验失败）。已实测 `8.18.0` 这版 IK 存在。
+**版本必须严格一致**（差最后一位都会在安装时校验失败）。实测 `8.18.0` 这版 IK 存在（HTTP 200 / 4.6MB）；
+`infinilabs/analysis-ik:8.18.0` 镜像与 medcl 的 GitHub release **都不存在** → **只能自建**（见 §8 第 29 条）。
 
-**分词器配置**（IK 官方推荐组合）：
+**索引创建**（`infra/es/impl/elasticsearch/client.go` 的 `indexBody`）：
 
 ```json
 {
-  "settings": { "analysis": { "analyzer": {
-      "ik_index_analyzer":  { "type": "custom", "tokenizer": "ik_max_word" },
-      "ik_search_analyzer": { "type": "custom", "tokenizer": "ik_smart" }
-  }}},
+  "settings": { "number_of_shards": 1, "number_of_replicas": 0, "refresh_interval": "10ms" },
   "mappings": { "properties": {
-      "text_content": { "type": "text",
-        "analyzer": "ik_index_analyzer", "search_analyzer": "ik_search_analyzer" }
+      "id": {"type": "long"},
+      "creator_id": {"type": "long"},
+      "text_content": {"type": "text", "analyzer": "ik_max_word", "search_analyzer": "ik_smart"}
   }}
 }
 ```
 
-- **建索引用 `ik_max_word`**（细粒度，拆得最全）、**查询用 `ik_smart`**（粗粒度，避免噪声）
-- **不装 IK 的话，ES 默认分词器把中文按单字切 → 全文召回形同虚设**。（coze 的 compose 里没看到 IK 配置，这是它的缺陷，这里做得更好）
+- **建索引用 `ik_max_word`**（细粒度，拆得最全）、**查询用 `ik_smart`**（粗粒度，避免噪声）——
+  直接写在字段上，不再套一层 custom analyzer（少一层间接）。
+- **索引名与 Milvus collection 同名**（`minicoze_<kid>`），排查时两边一看就对上。
+- **与 coze 的三处刻意偏离**（理由都在 §8）：① 它的知识库索引 `text_content` 是裸 `text`
+  （standard 分析器 → 中文按单字切，全文召回形同虚设）；② `number_of_replicas = 0`（它用 1 → 单节点永远 yellow）；
+  ③ IK 代替它的 smartcn。
+
+**其它必抄的 coze 配置**：`xpack.security.enabled=false`、`discovery.type=single-node`、
+disk watermark 三档 99%（否则 ES 会因磁盘水位变只读）、`ingest.geoip.downloader.enabled=false`（少一次联网）。
+
+**实测（2026-10-15，ES 8.18.0 + IK 8.18.0）**：
+
+- 容器 healthy、`analysis-ik 8.18.0` 已加载、集群 `green`、常驻内存 **1.606 GiB**（`ES_JAVA_OPTS=-Xms1g -Xmx1g`）
+- `vm.max_map_count = 262144`（ES 前提，已达标）
+- `ik_max_word` 出词 vs `standard` 出单字 → **IK 确实生效**
+- **写入是近实时**：bulk 写完立刻搜是 **0 条**，`重置密码` **189ms** 后才可见、删除 **70ms** 后才可见
+  （`refresh_interval: 10ms` ≠ 写后立即可搜，见 §8 第 28 条）
 
 **验证命令**：
 
 ```powershell
-docker exec minicoze-es elasticsearch-plugin list        # 期望：analysis-ik
+docker exec minicoze-elasticsearch bin/elasticsearch-plugin list        # 期望：analysis-ik
 '{"analyzer":"ik_max_word","text":"中华人民共和国国歌"}' | Set-Content -Encoding utf8 $env:TEMP\ik.json
 curl.exe -s -XPOST "http://localhost:9200/_analyze" -H "Content-Type: application/json" --data-binary "@$env:TEMP\ik.json"
 ```
-
-**其它必抄的 coze 配置**：`xpack.security.enabled=false`、`discovery.type=single-node`、
-`cluster.routing.allocation.disk.watermark.low=99%`（否则 ES 会因磁盘水位变只读）。
 
 ### 4.5 `message.meta_info` 契约
 
@@ -709,10 +720,11 @@ feedback            (人工反馈: message_id, run_id, user_id, rating, comment,
 | **验收标准** | 上传一篇文档 → Milvus（用 Attu 看）里有向量；调试接口问一句话能召回相关切片；`message.meta_info` 写入 `citations` |
 | **卡点** | sm_120 的 torch 版本（见 §3.3）；Milvus 的 etcd 依赖；collection 命名 `minicoze_<kid>` |
 
-### M4 · Elasticsearch + IK + BM25 召回
+### M4 · Elasticsearch + IK + BM25 召回 ✅ 已完成（端到端验收通过）
 
 | 项 | 内容 |
 | --- | --- |
+| **状态** | ✅ **已完成并端到端验收（2026-10-16）**<br>**底座**：ES 8.18.0 + IK 8.18.0、healthy、`green`、1.606 GiB（§4.4）<br>**后端**：`infra/es`（客户端）+ `indexToES` + `retrieveBM25` + 两路 RRF + `overlap` + IDL `6: optional map<string, i32> overlap`<br>**验收**：`probe/m4e2e` 41 ✅/0 ❌（真链路：两篇文档入库 → 只 bm25 / 只 dense / 两路 RRF + overlap → 删文档删库 → IK 对照）；`probe/m4backfill` 6 ✅/0 ❌（老文档补 ES 副本，PG 14 = ES 14）；ES 客户端层 `fixprobe/es` 21 ✅/0 ❌<br>✅ 前端：卡片「哪几路捞到的」标签 + 重叠度摘要 + BM25 空路提示 |
 | **目标** | 全文索引与 BM25 召回；检索变成两路 + RRF |
 | **新引入** | Elasticsearch（+ IK 插件） |
 | **交付物** | ① `docker/es-ik/Dockerfile` + compose 配置（含 `ES_JAVA_OPTS`、`xpack.security.enabled=false`、disk watermark 99%）<br>② ES index 管理与写入（`_id = slice.id`）<br>③ BM25 召回实现<br>④ RRF 融合（两路）<br>⑤ 调试接口支持 `routes: ["dense","bm25"]` + `overlap_matrix` 统计 |
@@ -897,10 +909,28 @@ eslint / vite build（前端）               全绿
 探针 probe/m3e2e（真链路端到端）           全绿：索引→检索→删文档副本归零→drop+状态 3
 ```
 
-**M4 前置（已实测，不必再动）**：`vm.max_map_count = 262144`、WSL 内存 25.2GB（`.wslconfig` 已生效）。
+**M4 已完成（2026-10-16 验收）**：底座 ES 8.18.0 + IK 8.18.0（自建镜像 `docker/es-ik/`）healthy、`green`、常驻 1.606 GiB；
+索引名与 Milvus collection 同名 `minicoze_<kid>`；后端 `indexToES` / `retrieveBM25` / 两路 RRF / `overlap` 全部落地。
+验收记录（都是真链路，走仓库里的代码）：
 
-**M4 待做**：ES 8.18 + IK 镜像预检（**版本必须 8.18.0 对齐**）→ compose（`ES_JAVA_OPTS` / `xpack.security.enabled=false` /
-watermark 99%）→ ES index 管理 + BM25 路 + 两路 RRF → debug 接口 `routes:[dense,bm25]` + `overlap_matrix`。
+```
+probe/m4e2e（41 ✅ / 0 ❌）
+  两篇文档入库（status=1，切片 3+2）→ ES 近实时：写后立刻搜 0 条、116ms 后可见
+  → 原始 BM25 分 2.9833（不再为 0）→ D12 口径与 PG 逐字一致（101 字符）
+  → 只 bm25 = 不做 embedding（timings 里没有 dense）/ 只 dense / 两路 RRF（overlap：交集 1 + 仅向量 4，与两路条数自洽）
+  → IK 对照：ik_smart `[重置 密码]` vs standard `[重 置 密 码]`
+  → 删文档：Milvus + ES 副本 287ms 内清空 → 删库：drop collection + drop index + status 3
+probe/m4backfill（6 ✅ / 0 ❌）—— 老文档补 ES 副本
+  PG 活跃切片 14 条 → ES 14 条（terms(id,[26..77]) 严格一致；逐文档 4/4/1/5）
+  ⚠️ 为什么不能"重投 index_document 补副本"：`StartChunking` 的 CAS 只放行 status ∈ (0 上传中, 9 失败)
+     或「4 分片中且超 15 分钟」，status=1（已完成）会被直接 ACK 跳过 → 只能走「从正本重建派生副本」
+     （直接 IndexDocs，_id = slice.id 幂等；不碰 PG / Milvus）
+probe/fixprobe-es（21 ✅ / 0 ❌）—— ES 客户端层：建索引/幂等/写/搜/阈值/删/覆盖/drop
+```
+
+**遗留（不阻塞）**：① 「重新索引」接口还没做 —— 老文档补副本目前靠一次性运维操作，
+`CreateDocument` 之外没有入口（排期到 M5 的三路改造，那时本就要重刷索引）；② 改完后端记得**重启进程**，
+跑着的旧二进制不会带上新代码。
 
 **已知非阻塞**：`doc 5` 那篇 PDF 失败是**预期行为**（PDF 要等 M6 的 MinerU），`fail_reason` 里已如实写明。
 
@@ -937,6 +967,11 @@ watermark 99%）→ ES index 管理 + BM25 路 + 两路 RRF → debug 接口 `ro
 | 25 | **Milvus 客户端选型：`milvus-sdk-go` 已废弃，但 `client/v2` 对 3.0.2 服务端完全可用（已实测）** | 三个模块现状（2026-10 查 goproxy）：`github.com/milvus-io/milvus-sdk-go/v2` 停更（最新 v2.4.2）；**`github.com/milvus-io/milvus/client/v2` 仍活跃维护（最新 v2.6.5，coze 用的也是这个包）**；`.../client/v3` 才刚出 v3.0.0。DeepWiki / 部分文档说"3.0 必须用 client/v3"——**实测推翻**：`client/v2@v2.6.5` 对 **Milvus 3.0.2** 跑通了「连接 → 建 collection（dense 1024 + sparse）→ 建索引 → 插入（含 sparse 词权重）→ load → dense 检索 → **sparse 检索** → 按表达式删 → drop」全流程。**两个 API 坑**：① 一个 collection 有多个向量字段时 `Search` 必须 `.WithANNSField("dense")`，否则服务端报 `multiple anns_fields exist, please specify a anns_field in search_params`；② **插入 sparse 没有 `WithSparseVectorColumn`**，要走 `WithColumns(column.NewColumnSparseVectors(name, []entity.SparseEmbedding{...}))`（column 包路径 `client/v2/column`），而 sparse 向量本身用 `entity.NewSliceSparseEmbedding(positions []uint32, values []float32)`（**返回两个值**）。索引：dense `index.NewHNSWIndex(entity.COSINE, 16, 200)`、sparse `index.NewSparseInvertedIndex(entity.IP, 0.2)` |
 | 26 | **Milvus：schema 里声明了的字段，每次写入都必须带该列数据** | 现象：`upsert N rows into xxx failed,err=fieldSchema(sparse) has no corresponding fieldData pass in: invalid parameter`。M3 只算 dense，`indexToMilvus` 不填 sparse → **所有文档都进不了库**（症状很隐蔽：`EnsureCollection` 成功、collection 建得好好的，但文档停在 `status=0`、日志报 retryable）。coze 之所以没这问题，是因为它的 sparse 字段**只在 embedder 支持 sparse 时才建**（`milvus_manager.go:289`），且插入**永远**带 sparse 列（`milvus_searchstore.go:418`）。**我们的纪律**：schema 一次性建全（M5 直接用），写入时没有 sparse 的行**用空向量占位**——`entity.NewSliceSparseEmbedding([]uint32{}, []float32{})` 合法（SDK 在 `len==0` 时跳过校验），实测 3.0.2 接受「全空 sparse 列」和「混合列（部分行有值）」，覆盖写也 ✅ |
 | 27 | **Milvus 按主键删，别拼表达式字符串** | `fmt.Sprintf("id in %v", ids)` 生成的是 Go 切片格式 = **空格分隔**（`id in [36 37 38]`），Milvus 解析器要**逗号** → `cannot parse expression: ... mismatched input '37' expecting {',', ']'}` → 删文档时向量副本**永久残留**（实测：删完再搜仍命中 3 条 = 向量泄漏，且 `delete_knowledge_data` 没有补偿扫描，漏了就是漏了）。coze 的做法：`client.NewDeleteOption(coll).WithInt64IDs(idField, ids)`（`milvus_searchstore.go` 的 `Delete`）。**我们的纪律**：`VectorStore.DeleteByIDs(ctx, coll, []int64)` 走 `WithInt64IDs`，**不再暴露 `DeleteByExpr`**（拼串迟早还会踩：空集 `in []`、负数/大数字面量都是雷） |
+| 28 | **ES 写入是「近实时」，`refresh_interval: 10ms` ≠ 写后立即可搜** | 实测：bulk 成功后立刻搜 `重置密码` = **0 条**，**189ms** 后才可见；删除 **70ms** 后才生效（`refresh_interval` 只是"尽量快刷"，不承诺同步）。所以「刚入库 / 刚删完就查」的验证**必须轮询**（50ms 一次、上限十几秒），不要 sleep 一下就判失败，也别急着加 `_refresh` 强刷（coze 也没有）。⚠️ 这是 M4 e2e 第一版探针误报 3 处 FAIL 的根因 |
+| 29 | **IK 只能进自建镜像，且版本要精确对齐** | `infinilabs/analysis-ik:8.18.0` 镜像**不存在**（`denied`）；medcl 的 GitHub release v8.18.0 **404**；只有 `https://get.infini.cloud/elasticsearch/analysis-ik/8.18.0` 是 200（4.6MB）→ 用 `bin/elasticsearch-plugin install --batch <url>` 进自建镜像（`docker/es-ik/`）。启动会打 `legacy Security Policy / outbound_network entitlement` 警告，**但插件正常加载**（以 `bin/elasticsearch-plugin list` 为准，别被日志吓到）|
+| 30 | **coze 的知识库索引 `text_content` 是裸 `text`**（standard 分析器 → 中文按单字切）| 全文召回形同虚设：它的 `coze_resource` 索引模板反而显式用 `smartcn`，知识库索引漏了。**我们显式写 `analyzer: ik_max_word` + `search_analyzer: ik_smart`**，实测 `_analyze` 出的是词（`中华人民共和国`→`中华人民共和国/中华人民/中华/华人/人民共和国/人民/共和国/共和/国`）而不是单字 |
+| 31 | **`number_of_replicas` 单节点必须为 0** | coze 用 1 → 副本永远 unassigned → 集群**一直 `yellow`**（不报错，容易被忽略）；我们 0 → `green` |
+| 32 | **ES 响应里的 key 带下划线：`_score` / `_id` / `_source` / `hits.hits`** | 解析结构体 tag 顺手写成 `json:"score"` → **分数恒为 0**：不报错、静默失真（前端比分条全空、归一化基准变 0、`overlap` 看着正常）。抄 tag 时逐个核对下划线 —— 同理 `rerank` 的 `relevance_score`、Milvus 的 `distance` 字段名也都要按各家的原文抄 |
 
 ---
 

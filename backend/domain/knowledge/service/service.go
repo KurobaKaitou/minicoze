@@ -66,6 +66,7 @@ type DebugRetrieveResult struct {
 	Routes    map[string][]*RetrieveHit // key = "dense"（M5 加 "sparse" / "bm25"）
 	Fused     []*RetrieveHit            // M3 = dense 原样；M5 = RRF 融合
 	TimingsMs map[string]int64
+	Overlap   map[string]int32
 }
 type KnowledgeService interface {
 	CreateKnowledge(ctx context.Context, params CreateKnowledgeParams, userID int64) (*entity.Knowledge, error)

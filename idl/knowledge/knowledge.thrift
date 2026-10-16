@@ -266,6 +266,7 @@ struct DebugRetrieveData {
     3: map<string, list<DebugRetrieveHit>> routes
     4: list<DebugRetrieveHit> fused
     5: map<string, i64> timings_ms
+    6: optional map<string, i32> overlap
 }
 
 service KnowledgeService {

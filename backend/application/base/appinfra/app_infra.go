@@ -11,6 +11,8 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/infra/document/parser/impl/builtin"
 	"github.com/KurobaKaitou/minicoze/backend/infra/embedding"
 	embeddinghttp "github.com/KurobaKaitou/minicoze/backend/infra/embedding/impl/http"
+	"github.com/KurobaKaitou/minicoze/backend/infra/es"
+	"github.com/KurobaKaitou/minicoze/backend/infra/es/impl/elasticsearch"
 	"github.com/KurobaKaitou/minicoze/backend/infra/eventbus"
 	"github.com/KurobaKaitou/minicoze/backend/infra/eventbus/impl/nsq"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen/impl/idgen"
@@ -39,6 +41,7 @@ type AppDependencies struct {
 	Consumer       eventbus.Consumer
 	Embedder       embedding.Embedder
 	VectorStore    milvus.VectorStore
+	ESClient       es.Client
 	SessionHMACKey []byte
 }
 
@@ -85,6 +88,10 @@ func Init(ctx context.Context) (*AppDependencies, error) {
 	deps.VectorStore, err = milvusclient.New(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("init milvus storage failed, err=%w", err)
+	}
+	deps.ESClient, err = elasticsearch.New(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("init elasticsearch failed, err=%w", err)
 	}
 	return deps, nil
 }

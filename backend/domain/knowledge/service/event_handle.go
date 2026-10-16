@@ -13,6 +13,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/knowledge/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/knowledge/internal/splitter"
 	"github.com/KurobaKaitou/minicoze/backend/infra/document/parser"
+	"github.com/KurobaKaitou/minicoze/backend/infra/es"
 	"github.com/KurobaKaitou/minicoze/backend/infra/milvus"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
@@ -202,7 +203,9 @@ func (s *serviceImpl) chunkDocument(ctx context.Context, docDO *entity.Document)
 	if err := s.indexToMilvus(ctx, docDO, sliceDOs); err != nil {
 		return err
 	}
-
+	if err := s.indexToES(ctx, docDO, sliceDOs); err != nil {
+		return err
+	}
 	// 修改切片状态使得切片生效
 	sliceIDs := make([]int64, 0, len(sliceDOs))
 	for _, sl := range sliceDOs {
@@ -303,6 +306,26 @@ func (s *serviceImpl) indexToMilvus(ctx context.Context, docDO *entity.Document,
 	return s.VectorStore.Upsert(ctx, collection, rows)
 }
 
+// indexToES
+func (s *serviceImpl) indexToES(ctx context.Context, docDO *entity.Document, sliceDOs []*entity.Slice) error {
+	index := esIndexName(docDO.KnowledgeID)
+	if err := s.TextStore.EnsureIndex(ctx, index); err != nil {
+		return err
+	}
+	docs := make([]es.Doc, 0, len(sliceDOs))
+	for _, sl := range sliceDOs {
+		docs = append(docs, es.Doc{
+			ID:          sl.ID,
+			CreatorID:   sl.CreatorID,
+			TextContent: sliceIndexText(sl),
+		})
+	}
+	if err := s.TextStore.IndexDocs(ctx, index, docs); err != nil {
+		return fmt.Errorf("index %d slices of document %d into es(%s) failed,err=%w", len(docs), docDO.ID, index, err)
+	}
+	return nil
+}
+
 func (s *serviceImpl) readParsedCache(ctx context.Context, key string) (string, bool) {
 	if _, exists, err := s.Storage.StatObject(ctx, key); err != nil || !exists {
 		return "", false
@@ -329,6 +352,10 @@ func (s *serviceImpl) handleDeleteKnowledgeData(ctx context.Context, ev *entity.
 	if err := s.VectorStore.DeleteByIDs(ctx, collection, ev.SliceIDs); err != nil {
 		return err
 	}
+	indexName := esIndexName(ev.KnowledgeID)
+	if err := s.TextStore.DeleteByIDs(ctx, indexName, ev.SliceIDs); err != nil {
+		return err
+	}
 	logs.CtxInfof(ctx, "[knowledge] deleted %d slice vectors from %s", len(ev.SliceIDs), collection)
 	return nil
 }
@@ -336,6 +363,10 @@ func (s *serviceImpl) handleDeleteKnowledgeData(ctx context.Context, ev *entity.
 func (s *serviceImpl) handleDropKnowledge(ctx context.Context, ev *entity.Event) error {
 	collection := milvusCollection(ev.KnowledgeID)
 	if err := s.VectorStore.DropCollection(ctx, collection); err != nil {
+		return err
+	}
+	indexName := esIndexName(ev.KnowledgeID)
+	if err := s.TextStore.DropIndex(ctx, indexName); err != nil {
 		return err
 	}
 	if err := s.KnowledgeRepo.MarkDropped(ctx, ev.KnowledgeID); err != nil {
@@ -347,6 +378,18 @@ func (s *serviceImpl) handleDropKnowledge(ctx context.Context, ev *entity.Event)
 
 func milvusCollection(knowledgeID int64) string {
 	return fmt.Sprintf("minicoze_%d", knowledgeID)
+}
+
+// esIndexName ES 索引名与 Milvus collection 同名：排查时两边一看就对上（已确认的命名口径）
+func esIndexName(knowledgeID int64) string {
+	return fmt.Sprintf("minicoze_%d", knowledgeID)
+}
+
+func sliceIndexText(sl *entity.Slice) string {
+	if sl.ContextSummary == "" {
+		return sl.Content
+	}
+	return sl.ContextSummary + "\n" + sl.Content
 }
 
 // buildContextSummary Contextual Retrieval 的上下文说明（D11 ④）。

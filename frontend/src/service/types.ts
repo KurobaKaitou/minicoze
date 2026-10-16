@@ -504,6 +504,8 @@ export interface DebugRetrieveData {
   fused: DebugRetrieveHit[];
   /** 各阶段耗时（毫秒），key 如 embed / search */
   timings_ms: Record<string, number>;
+  /** 两路重叠度（M4 起后端返回）：dense_bm25 / dense_only / bm25_only */
+  overlap?: Record<string, number>;
 }
 
 /** 解析策略（可选；不传则由后端套默认档） */

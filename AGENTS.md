@@ -10,18 +10,22 @@
 | 2 | `ROADMAP.md` | 11 个阶段的划分、依赖与进度（**阶段状态的唯一事实来源**） |
 | 3 | **`docs/knowledge/PLAN.md`** | **当前阶段（阶段 6 · 知识库）的完整交接文档**：设计 + 事件契约 + 里程碑拆解 |
 
-## 当前状态（2026-10-14）
+## 当前状态（2026-10-16）
 
 - 阶段 0~5 已完成（用户空间 / 模型 / 对话 / 智能体含三态发布 / 插件与工具）
-- **阶段 6（知识库）进行中：M1 ✅ / M2 ✅ / M3 ✅，均已端到端验收** →
-  下一步 **M4 = Elasticsearch 8.18 + IK + BM25 + 两路 RRF**（镜像预检尚未做）
-- 已就绪中间件（全部 healthy）：postgres / redis / MinIO / NSQ×3 /
-  **etcd · Milvus 3.0.2 · Attu · BGE-M3 embedding 服务(8090，启动预热已加)**
+- **阶段 6（知识库）进行中：M1 ✅ / M2 ✅ / M3 ✅ / M4 ✅ 均已端到端验收** →
+  下一步 **M5 = sparse 三路 + RRF + 召回对比视图**（不引入新中间件）
+- **M4 = Elasticsearch 8.18 + IK（自建镜像 `docker/es-ik/`）+ BM25 + 两路 RRF ✅**：
+  容器 healthy、集群 `green`、常驻 1.606 GiB；索引名与 Milvus collection 同名 `minicoze_<kid>`；
+  验收 = `probe/m4e2e`（41 ✅，含 IK 对照 `ik_smart[重置 密码]` vs `standard[重 置 密 码]`）+
+  老文档补 ES 副本 `probe/m4backfill`（PG 14 = ES 14 逐条对齐）+ 客户端层 `fixprobe/es`（21 ✅）
+- 已就绪中间件（全部 healthy）：postgres / redis / MinIO / NSQ×3 / etcd · Milvus 3.0.2 · Attu ·
+  BGE-M3 embedding 服务(8090，启动预热已加) · **Elasticsearch 8.18.0 + analysis-ik 8.18.0**
 - 前端：知识库详情页 = `[文档] [召回测试]` 两个 Tab；召回测试含 SCORE 比分条、
-  单击卡片看切片全文、勾选最多 3 条并排对比、窄屏堆叠、查询历史本地留存
-- 环境：`.wslconfig` 已生效（`docker info` MemTotal ≈ 25.2GB）；
-  `vm.max_map_count = 262144`（M4 的 ES 前提，已达标）
-- 阶段 6 的收尾状态与 M4 待办清单：`docs/knowledge/PLAN.md` §7.5 与 §5 的 M4
+  **两路来源标签（向量/全文）+ 重叠度摘要 + BM25 空路提示**、单击卡片看切片全文、
+  勾选最多 3 条并排对比、窄屏堆叠、查询历史本地留存
+- 环境：`.wslconfig` 已生效（`docker info` MemTotal ≈ 25.2GB）；`vm.max_map_count = 262144`（ES 前提，已达标）
+- 阶段 6 的收尾状态与 M4 验收记录：`docs/knowledge/PLAN.md` §7.5 与 §5 的 M4
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +
   给补丁；`docker/`、`frontend/`、`docs/`、`ROADMAP.md`、`AGENTS.md` 由 assistant 维护
 

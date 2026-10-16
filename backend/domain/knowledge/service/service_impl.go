@@ -11,6 +11,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/knowledge/repository"
 	"github.com/KurobaKaitou/minicoze/backend/infra/document/parser"
 	"github.com/KurobaKaitou/minicoze/backend/infra/embedding"
+	"github.com/KurobaKaitou/minicoze/backend/infra/es"
 	"github.com/KurobaKaitou/minicoze/backend/infra/eventbus"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen"
 	"github.com/KurobaKaitou/minicoze/backend/infra/milvus"
@@ -37,6 +38,7 @@ type Components struct {
 	DocParser     parser.Manager
 	Embedder      embedding.Embedder
 	VectorStore   milvus.VectorStore
+	TextStore     es.Client
 }
 
 type serviceImpl struct {

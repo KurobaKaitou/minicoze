@@ -10487,6 +10487,7 @@ type DebugRetrieveData struct {
 	Routes    map[string][]*DebugRetrieveHit `thrift:"routes,3,default,map<string:list<DebugRetrieveHit>>" form:"routes" json:"routes" query:"routes"`
 	Fused     []*DebugRetrieveHit            `thrift:"fused,4,default,list<DebugRetrieveHit>" form:"fused" json:"fused" query:"fused"`
 	TimingsMs map[string]int64               `thrift:"timings_ms,5" form:"timings_ms" json:"timings_ms" query:"timings_ms"`
+	Overlap   map[string]int32               `thrift:"overlap,6,optional" form:"overlap" json:"overlap,omitempty" query:"overlap"`
 }
 
 func NewDebugRetrieveData() *DebugRetrieveData {
@@ -10516,12 +10517,26 @@ func (p *DebugRetrieveData) GetTimingsMs() (v map[string]int64) {
 	return p.TimingsMs
 }
 
+var DebugRetrieveData_Overlap_DEFAULT map[string]int32
+
+func (p *DebugRetrieveData) GetOverlap() (v map[string]int32) {
+	if !p.IsSetOverlap() {
+		return DebugRetrieveData_Overlap_DEFAULT
+	}
+	return p.Overlap
+}
+
 var fieldIDToName_DebugRetrieveData = map[int16]string{
 	1: "query",
 	2: "top_k",
 	3: "routes",
 	4: "fused",
 	5: "timings_ms",
+	6: "overlap",
+}
+
+func (p *DebugRetrieveData) IsSetOverlap() bool {
+	return p.Overlap != nil
 }
 
 func (p *DebugRetrieveData) Read(iprot thrift.TProtocol) (err error) {
@@ -10578,6 +10593,14 @@ func (p *DebugRetrieveData) Read(iprot thrift.TProtocol) (err error) {
 		case 5:
 			if fieldTypeId == thrift.MAP {
 				if err = p.ReadField5(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 6:
+			if fieldTypeId == thrift.MAP {
+				if err = p.ReadField6(iprot); err != nil {
 					goto ReadFieldError
 				}
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
@@ -10727,6 +10750,35 @@ func (p *DebugRetrieveData) ReadField5(iprot thrift.TProtocol) error {
 	p.TimingsMs = _field
 	return nil
 }
+func (p *DebugRetrieveData) ReadField6(iprot thrift.TProtocol) error {
+	_, _, size, err := iprot.ReadMapBegin()
+	if err != nil {
+		return err
+	}
+	_field := make(map[string]int32, size)
+	for i := 0; i < size; i++ {
+		var _key string
+		if v, err := iprot.ReadString(); err != nil {
+			return err
+		} else {
+			_key = v
+		}
+
+		var _val int32
+		if v, err := iprot.ReadI32(); err != nil {
+			return err
+		} else {
+			_val = v
+		}
+
+		_field[_key] = _val
+	}
+	if err := iprot.ReadMapEnd(); err != nil {
+		return err
+	}
+	p.Overlap = _field
+	return nil
+}
 
 func (p *DebugRetrieveData) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
@@ -10752,6 +10804,10 @@ func (p *DebugRetrieveData) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField5(oprot); err != nil {
 			fieldId = 5
+			goto WriteFieldError
+		}
+		if err = p.writeField6(oprot); err != nil {
+			fieldId = 6
 			goto WriteFieldError
 		}
 	}
@@ -10893,6 +10949,36 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 5 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 5 end error: ", p), err)
+}
+
+func (p *DebugRetrieveData) writeField6(oprot thrift.TProtocol) (err error) {
+	if p.IsSetOverlap() {
+		if err = oprot.WriteFieldBegin("overlap", thrift.MAP, 6); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteMapBegin(thrift.STRING, thrift.I32, len(p.Overlap)); err != nil {
+			return err
+		}
+		for k, v := range p.Overlap {
+			if err := oprot.WriteString(k); err != nil {
+				return err
+			}
+			if err := oprot.WriteI32(v); err != nil {
+				return err
+			}
+		}
+		if err := oprot.WriteMapEnd(); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 6 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 6 end error: ", p), err)
 }
 
 func (p *DebugRetrieveData) String() string {

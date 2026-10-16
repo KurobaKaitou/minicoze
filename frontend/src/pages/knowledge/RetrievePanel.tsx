@@ -48,6 +48,13 @@ const ROUTE_LABEL: Record<string, string> = {
   bm25: 'BM25 全文',
 };
 
+/** 卡片上的短标签（长标签留给下拉框） */
+const ROUTE_SHORT: Record<string, string> = {
+  dense: '向量',
+  sparse: '词权重',
+  bm25: '全文',
+};
+
 const TIMING_LABEL: Record<string, string> = {
   embed: '向量化',
   search: '检索',
@@ -223,13 +230,35 @@ export function RetrievePanel({knowledgeId}: Props) {
   const list = multi && routeKey !== 'fused' ? (result?.routes[routeKey] ?? []) : fused;
   const pending = run.isPending;
 
+  /** slice_id → 这一条在各路里的（归一化）分数：多路时用来一眼看出「谁捞到的」 */
+  const routeScoresBySlice = useMemo(() => {
+    const m = new Map<number, {route: string; score: number}[]>();
+    for (const [route, hits] of Object.entries(result?.routes ?? {})) {
+      for (const h of hits ?? []) {
+        const list = m.get(h.slice_id) ?? [];
+        list.push({route, score: h.score});
+        m.set(h.slice_id, list);
+      }
+    }
+    return m;
+  }, [result]);
+
+  /** 两路重叠度（后端 overlap）：双路都命中 / 仅向量 / 仅全文 */
+  const overlap = result?.overlap ?? {};
+  const overlapText =
+    multi && Object.keys(overlap).length
+      ? `双路都命中 ${overlap.dense_bm25 ?? 0} · 仅向量 ${overlap.dense_only ?? 0} · 仅全文 ${overlap.bm25_only ?? 0}`
+      : '';
+  /** 有 BM25 这一路但 0 命中：多半是这些文档在接入 ES 之前入库（那时没有全文副本） */
+  const bm25Empty = multi && (result?.routes.bm25?.length ?? 0) === 0;
+
   return (
     <div className="kb-rs">
       <header className="kb-rs-head">
         <h2 className="kb-rs-title">召回测试</h2>
         <p className="kb-rs-sub">
-          输入一句话，走完整链路：向量化 → 向量检索 → 回库取正文，看看命中了哪些切片。
-          点卡片看全文，勾选最多 {MAX_COMPARE} 条可以并排对比。
+          输入一句话，走完整链路：向量化 → 向量检索 ∥ 全文检索（BM25）→ RRF 融合 → 回库取正文，
+          看看命中了哪些切片、两路各自捞到了什么。
         </p>
       </header>
 
@@ -337,7 +366,17 @@ export function RetrievePanel({knowledgeId}: Props) {
                 {multi && routeKey !== 'fused' ? (
                   <span className="kb-rs-hint">{ROUTE_LABEL[routeKey] ?? routeKey}</span>
                 ) : null}
+                {overlapText ? <span className="kb-rs-hint">{overlapText}</span> : null}
               </div>
+              {bm25Empty ? (
+                <Alert
+                  type="info"
+                  showIcon
+                  style={{marginBottom: 10}}
+                  message="全文（BM25）这一路这次没有命中"
+                  description="纯字面匹配不到时就会这样。若确认文档里有这些字，检查它是否在接入 ES 之前入库 —— 那些文档还没有全文副本，需要重新索引。"
+                />
+              ) : null}
               <div className="kb-rs-cards">
                 {list.map((hit, i) => (
                   <article
@@ -352,6 +391,19 @@ export function RetrievePanel({knowledgeId}: Props) {
                       </span>
                       <span className="kb-rs-order">#{i + 1}</span>
                       <ScoreBar value={hit.score}/>
+                      {multi ? (
+                        <span className="kb-rs-routes">
+                          {(routeScoresBySlice.get(hit.slice_id) ?? []).map((rs) => (
+                            <span
+                              key={rs.route}
+                              className={`kb-rs-route${rs.route === 'dense' ? ' kb-rs-route-dense' : ''}`}
+                              title={`${ROUTE_LABEL[rs.route] ?? rs.route}：${rs.score.toFixed(4)}`}
+                            >
+                              {ROUTE_SHORT[rs.route] ?? rs.route} {rs.score.toFixed(2)}
+                            </span>
+                          ))}
+                        </span>
+                      ) : null}
                       <Checkbox
                         className="kb-rs-pick"
                         checked={isPicked(hit)}

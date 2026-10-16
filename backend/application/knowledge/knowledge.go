@@ -261,6 +261,7 @@ func (s *ApplicationService) DebugRetrieve(ctx context.Context, req *knowledge.D
 			Routes:    routes,
 			Fused:     slices.Transform(result.Fused, retrieveHitDo2To),
 			TimingsMs: result.TimingsMs,
+			Overlap:   result.Overlap,
 		},
 	}, nil
 }

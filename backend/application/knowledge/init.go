@@ -9,6 +9,7 @@ import (
 	userService "github.com/KurobaKaitou/minicoze/backend/domain/user/service"
 	"github.com/KurobaKaitou/minicoze/backend/infra/document/parser"
 	"github.com/KurobaKaitou/minicoze/backend/infra/embedding"
+	"github.com/KurobaKaitou/minicoze/backend/infra/es"
 	"github.com/KurobaKaitou/minicoze/backend/infra/eventbus"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen"
 	"github.com/KurobaKaitou/minicoze/backend/infra/milvus"
@@ -30,7 +31,7 @@ const (
 
 func InitService(ctx context.Context, db *gorm.DB, storage storage.Storage, idGen idgen.IDGenerator,
 	producer eventbus.Producer, consumer eventbus.Consumer, docParser parser.Manager, embedder embedding.Embedder, vectorStore milvus.VectorStore,
-	userSVC userService.UserService) *ApplicationService {
+	textStore es.Client, userSVC userService.UserService) *ApplicationService {
 	domainSVC := knowledgeService.NewKnowledgeDomain(ctx, &knowledgeService.Components{
 		KnowledgeRepo: repository.NewKnowledgeRepo(db),
 		DocumentRepo:  repository.NewDocumentRepo(db),
@@ -41,6 +42,7 @@ func InitService(ctx context.Context, db *gorm.DB, storage storage.Storage, idGe
 		DocParser:     docParser,
 		Embedder:      embedder,
 		VectorStore:   vectorStore,
+		TextStore:     textStore,
 	})
 	ApplicationSVC.DomainSVC = domainSVC
 	ApplicationSVC.UserSVC = userSVC
