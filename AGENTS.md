@@ -22,8 +22,8 @@
 - 已就绪中间件（全部 healthy）：postgres / redis / MinIO / NSQ×3 / etcd · Milvus 3.0.2 · Attu ·
   BGE-M3 embedding 服务(8090，启动预热已加) · **Elasticsearch 8.18.0 + analysis-ik 8.18.0**
 - 前端：知识库详情页 = `[文档] [召回测试]` 两个 Tab；召回测试含 SCORE 比分条、
-  **两路来源标签（向量/全文）+ 重叠度摘要 + BM25 空路提示**、单击卡片看切片全文、
-  勾选最多 3 条并排对比、窄屏堆叠、查询历史本地留存
+  **两路重叠分段条（双路都命中/仅向量/仅全文）+ 卡片来源标签（向量/全文）+ 路由切换（RRF/BM25/dense）+ BM25 空路提示**、
+  单击卡片看切片全文、勾选最多 3 条并排对比、窄屏堆叠、查询历史本地留存
 - 环境：`.wslconfig` 已生效（`docker info` MemTotal ≈ 25.2GB）；`vm.max_map_count = 262144`（ES 前提，已达标）
 - 阶段 6 的收尾状态与 M4 验收记录：`docs/knowledge/PLAN.md` §7.5 与 §5 的 M4
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +

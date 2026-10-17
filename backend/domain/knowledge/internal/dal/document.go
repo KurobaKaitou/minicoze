@@ -69,13 +69,14 @@ func (dao *DocumentDAO) UpdateName(ctx context.Context, documentID int64, name s
 }
 
 func (dao *DocumentDAO) UpdateURI(ctx context.Context, documentID int64, uri string, size, charCount int64) error {
-	_, err := dao.query.KnowledgeDocument.WithContext(ctx).
-		Where(dao.query.KnowledgeDocument.ID.Eq(documentID)).
+	q := dao.query.KnowledgeDocument
+	_, err := q.WithContext(ctx).
+		Where(q.ID.Eq(documentID)).
 		Select(
-			dao.query.KnowledgeDocument.URI,
-			dao.query.KnowledgeDocument.Size,
-			dao.query.KnowledgeDocument.CharCount,
-			dao.query.KnowledgeDocument.UpdatedAt,
+			q.URI,
+			q.Size,
+			q.CharCount,
+			q.UpdatedAt,
 		).Updates(&model.KnowledgeDocument{
 		URI:       uri,
 		Size:      size,

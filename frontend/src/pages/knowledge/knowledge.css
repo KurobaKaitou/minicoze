@@ -843,3 +843,87 @@
   border-color: var(--mc-primary);
   color: var(--mc-primary);
 }
+
+/* 两路重叠度：分段条 + 图例（扁平：1px 描边 / 3px 圆角 / 无阴影） */
+.kb-rs-ov {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  background: var(--mc-bg-container);
+}
+
+.kb-rs-ov-title {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+}
+
+.kb-rs-ov-bar {
+  display: flex;
+  flex: 1;
+  min-width: 60px;
+  height: 8px;
+  border: 1px solid var(--mc-border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.kb-rs-ov-seg {
+  display: block;
+  height: 100%;
+}
+
+.kb-rs-ov-both {
+  background: var(--mc-primary);
+}
+
+.kb-rs-ov-dense {
+  background: var(--mc-primary-bg);
+}
+
+.kb-rs-ov-bm25 {
+  background: var(--mc-fill-tertiary);
+}
+
+.kb-rs-ov-nums {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+}
+
+.kb-rs-ov-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kb-rs-ov-num b {
+  color: var(--mc-text);
+  font-weight: 600;
+}
+
+.kb-rs-ov-dot {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--mc-border);
+  border-radius: 2px;
+}
+
+/* 窄屏：数字换行，条独占一行 */
+@media (max-width: 720px) {
+  .kb-rs-ov {
+    flex-wrap: wrap;
+  }
+
+  .kb-rs-ov-bar {
+    order: 3;
+    flex-basis: 100%;
+  }
+}

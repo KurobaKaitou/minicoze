@@ -269,7 +269,7 @@ export function KnowledgeDetailPage() {
           type="error"
           showIcon
           style={{marginBottom: 16}}
-          message="文档列表加载失败"
+          title="文档列表加载失败"
           description={(docsQuery.error as Error)?.message}
           action={
             <Button size="small" onClick={() => docsQuery.refetch()}>

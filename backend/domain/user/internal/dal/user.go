@@ -61,7 +61,7 @@ func (dao *UserDAO) GetUserBySessionKey(ctx context.Context, sessionKey string) 
 func (dao *UserDAO) GetUserByID(ctx context.Context, userID int64) (*entity.User, error) {
 	userPO, err := dao.query.User.WithContext(ctx).Where(dao.query.User.ID.Eq(userID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, errorx.New(errno.ErrUserResourceNotFound)
+		return nil, errorx.New(errno.ErrUserNotFoundCode)
 	}
 	if err != nil {
 		return nil, err

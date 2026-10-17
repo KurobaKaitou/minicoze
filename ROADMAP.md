@@ -180,7 +180,7 @@ M4 ✅ ES + IK 底座 + 两路 BM25（端到端验收通过）→ M5 sparse 三�
 后端 `infra/es` + `indexToES` + `retrieveBM25` + 两路 RRF + `overlap` 全部落地；
 验收 = `probe/m4e2e` 41 ✅/0 ❌（两篇文档 → 两路 → RRF/overlap → 删文档删库 → IK 对照
 `ik_smart[重置 密码]` vs `standard[重 置 密 码]`）+ 老文档补副本 `probe/m4backfill`（PG 14 = ES 14 严格一致）；
-前端召回测试已展示「哪几路捞到的」标签与重叠度摘要。坑条见 PLAN §8 第 28~32 条。
+前端召回测试已展示「两路重叠」分段条（实测 1:2:2）、卡片来源标签（向量/全文）、路由切换下拉；坑条见 PLAN §8 第 28~32 条。
 
 **验收标准**：上传一篇文档，对话中提问能命中切片并给出引用标注（`message.meta_info`）；
 召回调试接口能并排展示各路召回结果与重叠度。
@@ -303,14 +303,13 @@ Agent 的「状态」分两层：结构化变量（可读写）与对话记忆�
 
 ## 7. 当前待办（阶段 6 进行中）
 
-> 阶段 4 / 5 已收工；阶段 6 的 **M1~M3 已端到端验收通过**（详见 `docs/knowledge/PLAN.md` §5 与 §7.5）。
+> 阶段 4 / 5 已收工；阶段 6 的 **M1~M4 已端到端验收通过**（详见 `docs/knowledge/PLAN.md` §5 与 §7.5），下一步 M5（sparse 三路）。
 > 以下是仍然挂着的项：
 
-1. **插件域收尾 5 项**——curl 解析器错误文案、auth「不传 key 则沿用」分支、唯一约束映射（三选一未定）、
-   过期注释、两条工具消息补 `Status`。逐条清单见 `docs/knowledge/PLAN.md` §7.1。
-2. **挂 recovery 中间件**——`main.go` 目前只有 `ContextCacheMW` / `cors` / `SessionAuthMW`。
+1. **插件域收尾** —— ✅ 4 项已修/无需修（curl 文案、auth「沿用旧 key」分支、工具消息 `Status` 由 `CreateMessage` 归一化、`conversation.go` 的 `Ext` 已有空串守卫）；
+   剩 **唯一约束映射**：方案 A 已定，`uniq_plugin_draft_space_name` 已落地并实测（撞名 → `23505`），**后端映射补丁待落码**。逐条见 PLAN §7.1。
+2. **挂 recovery 中间件** —— 🔴 仍未挂（`main.go` 目前只有 `ContextCacheMW` / `cors` / `SessionAuthMW`；补丁已在对话中给出）。
    阶段 8 的工作流执行引擎 panic 风险远高于 CRUD，需要这层安全网。
-3. `errno/user.go` 的 `ErrUserResourceNotFound` 占位符是 `{type} not found: {id}`，
-   但调用方传的是 `KV("msg", ...)`——客户端会收到字面量。统一成 `"{msg}"`。
-4. **`outcome.Usage` 未累加（已实测确认）**——`application/chat/chat.go:561-566` 在多轮 ReAct
-   循环内做的是覆盖赋值，导致只记录最后一轮的 token。影响未来的成本/用量评估。
+3. `errno/user.go` 的 `ErrUserResourceNotFound` 占位符（`{type} not found: {id}`）—— ✅ 调用点已改用 `ErrUserNotFoundCode`；
+   ⚠️ 该错误码现在无人使用且模板仍是占位符，建议顺手改模板或删掉，别留给下一个调用者踩。
+4. **`outcome.Usage` 未累加** —— ✅ **已修**（`application/chat/chat.go:563` 由 `!= nil` 改为 `== nil` 初始化后累加）。

@@ -648,6 +648,10 @@ Response:
 
 > coze 的"召回测试"**只存在于前端 devops 平台的 IDL 里，后端没实现**。我们实现它，这一块就比 coze 更完整。
 
+**落地进度**：M4 已交付**初版** —— `overlap`（`dense_bm25` / `dense_only` / `bm25_only`，口径是"本次 topK 内的集合运算"）+ 前端「两路重叠」分段条与卡片来源标签 + 路由切换下拉。
+**M5 再补**：第三路（`sparse`）、完整的 `overlap_matrix`、`ranks` 展示与消融实验视图。
+接口现状与上面草案有三处差异，别照草案写：入参是 `knowledge_id`（单库，不是 `knowledge_ids`）、`routes` 为空 = 两路都跑、`fused` 分数已按首条归一化到 1.0（RRF 原始分是 ~0.016，直接给前端会比分条全是贴地）。
+
 ### 4.7 智能体评估的扩展性（前期只做两件事）
 
 评估（Evaluation）是后续的重要版块。**前期唯一要做的事 = 保证原料完整 + 锚点稳定**，而不是提前建评估表。
@@ -724,7 +728,7 @@ feedback            (人工反馈: message_id, run_id, user_id, rating, comment,
 
 | 项 | 内容 |
 | --- | --- |
-| **状态** | ✅ **已完成并端到端验收（2026-10-16）**<br>**底座**：ES 8.18.0 + IK 8.18.0、healthy、`green`、1.606 GiB（§4.4）<br>**后端**：`infra/es`（客户端）+ `indexToES` + `retrieveBM25` + 两路 RRF + `overlap` + IDL `6: optional map<string, i32> overlap`<br>**验收**：`probe/m4e2e` 41 ✅/0 ❌（真链路：两篇文档入库 → 只 bm25 / 只 dense / 两路 RRF + overlap → 删文档删库 → IK 对照）；`probe/m4backfill` 6 ✅/0 ❌（老文档补 ES 副本，PG 14 = ES 14）；ES 客户端层 `fixprobe/es` 21 ✅/0 ❌<br>✅ 前端：卡片「哪几路捞到的」标签 + 重叠度摘要 + BM25 空路提示 |
+| **状态** | ✅ **已完成并端到端验收（2026-10-16）**<br>**底座**：ES 8.18.0 + IK 8.18.0、healthy、`green`、1.606 GiB（§4.4）<br>**后端**：`infra/es`（客户端）+ `indexToES` + `retrieveBM25` + 两路 RRF + `overlap` + IDL `6: optional map<string, i32> overlap`<br>**验收**：`probe/m4e2e` 41 ✅/0 ❌（真链路：两篇文档入库 → 只 bm25 / 只 dense / 两路 RRF + overlap → 删文档删库 → IK 对照）；`probe/m4backfill` 6 ✅/0 ❌（老文档补 ES 副本，PG 14 = ES 14）；ES 客户端层 `fixprobe/es` 21 ✅/0 ❌<br>✅ **前端（M4 新增）**：**两路重叠分段条**（双路都命中 / 仅向量 / 仅全文，条宽按条数占比）+ 卡片**来源标签**（向量 x.xx / 全文 x.xx）+ **路由切换下拉**（RRF 融合 / BM25 全文 / dense 向量）+ BM25 空路提示<br>已在真应用内断言（本机 `localhost:5173` 知识库 2）：条宽 `97:195:195` = `1:2:2`、卡片标签 `全文 1.00 / 向量 0.95`、`timings = bm25 12ms · dense 308ms · 融合 0ms` |
 | **目标** | 全文索引与 BM25 召回；检索变成两路 + RRF |
 | **新引入** | Elasticsearch（+ IK 插件） |
 | **交付物** | ① `docker/es-ik/Dockerfile` + compose 配置（含 `ES_JAVA_OPTS`、`xpack.security.enabled=false`、disk watermark 99%）<br>② ES index 管理与写入（`_id = slice.id`）<br>③ BM25 召回实现<br>④ RRF 融合（两路）<br>⑤ 调试接口支持 `routes: ["dense","bm25"]` + `overlap_matrix` 统计 |
@@ -857,7 +861,7 @@ coze 是两段式：文件先传到 `files` 域拿 `tos_uri` → 再调 `documen
 | --- | --- | --- |
 | 1 | `infra/oparser/impl/curl/curl.go` 第 356 行文案 `"is not unsupported yet"` 双重否定 → 应为 `"is not supported yet"`（实测导致探针里 `-G`/`-F` 两条断言挂掉） | ⬜ 未修 |
 | 2 | `service_impl.go` 的 `case entity.AuthTypeAPIKey:` 补 else 分支（不传 key = 沿用旧值）+ 删死代码 `default:` | ⬜ 未确认 |
-| 3 | 唯一约束映射（`ErrPluginDuplicateNameCode=500000004` 全仓未使用；`plugin_draft` 无 `(space_id,name)` 唯一索引 → 方案 A 加索引 / 方案 B 服务层查重；`plugin_tool` 两条唯一索引冲突要映射 `23505`；用 `pgconn.PgError` 判断，因为 `postgres.go:16` 未开 `TranslateError`） | ⬜ 未选 |
+| 3 | 唯一约束映射（`ErrPluginDuplicateNameCode=500000004` 全仓未使用；`plugin_draft` 无 `(space_id,name)` 唯一索引；`plugin_tool` 两条唯一索引冲突要映射 `23505`；用 `pgconn.PgError` 判断，因为 `postgres.go:16` 未开 `TranslateError`） | 🟡 **方案 A 已定，DDL 已落地**：`uniq_plugin_draft_space_name`（部分唯一索引）已写进 `07-plugin.sql` 并应用到现有库；实测撞名报 `23505 / ConstraintName=uniq_plugin_draft_space_name`、`errors.As → *pgconn.PgError` 通（探针 `probe/pluginerr`）。**后端映射补丁待落码**（`Create` / `UpdateMeta` / `UpdateSpec` 三处） |
 | 4 | `domain/plugin/repository/repository.go:20`/`:23` 注释过期；`application/chat/chat.go:596-603`/`:627-634` 两条工具消息补 `Status: MessageStatusAvailable` | ⬜ 未修 |
 | 5 | `application/conversation/conversation.go:219` 的 `Ext: &messageDO.Ext` 空串处理（可选） | ⬜ 未修 |
 
@@ -886,7 +890,7 @@ coze 是两段式：文件先传到 `files` 域拿 `tos_uri` → 再调 `documen
 - IDE 在窄视口下四栏溢出（轨迹栏 `position:absolute` 浮层压叠）
 - `PersonaPanel.tsx:125` 的 `<Alert message>` 在 antd 6 已弃用
 - `/api/search` 后端路由缺失（前端已改为诚实失败态："全局搜索接口还没实现"）
-- `domain/user/service/user_impl.go` 的 `hmacSecret` 源码硬编码，应移入环境变量
+- ~~`domain/user/service/user_impl.go` 的 `hmacSecret` 源码硬编码~~ ✅ **已修**（改走 `SessionHMACKey` = 环境变量 `MINICOZE_SESSION_HMAC_KEY`，启动缺该变量直接报错）
 - `AssembleHistory` 无 token 预算裁剪（与 §D22 的预算方案相关，可在本阶段一并处理）
 
 ### 7.5 阶段 6 收尾状态（2026-10-14 实测）

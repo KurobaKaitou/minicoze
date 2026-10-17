@@ -81,6 +81,10 @@ COMMENT ON COLUMN plugin_draft.deleted_at IS 'Deletion Time (Milliseconds)';
 CREATE INDEX IF NOT EXISTS idx_plugin_draft_space_id ON plugin_draft (space_id) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_plugin_draft_creator_id ON plugin_draft (creator_id) WHERE deleted_at IS NULL;
 
+-- 插件名在空间内唯一(coze 语义):建/改名撞名时靠它兜底,后端把 23505 映射成 ErrPluginDuplicateNameCode
+-- 部分索引:软删后的同名可以重新创建
+CREATE UNIQUE INDEX IF NOT EXISTS uniq_plugin_draft_space_name ON plugin_draft (space_id, name) WHERE deleted_at IS NULL;
+
 -- ============================================================
 -- 工具表:一个 operation = 一行
 --

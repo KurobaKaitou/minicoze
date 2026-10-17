@@ -99,6 +99,47 @@ function ChunkBody({text, className}: {text: string; className: string}) {
   );
 }
 
+/**
+ * 两路重叠度（M4 后端 overlap）：分段条 + 图例数字。
+ *
+ * 为什么值得单独摆一块：`仅全文` 的条数暴露的是「只有字面匹配才能捞到」的东西
+ * （专有名词 / 版本号 / 错误码），`仅向量` 则是换个说法也能搜到的语义命中。
+ * 条宽按条数占比分配，一眼能看出两路是一致还是各捞各的。
+ */
+function OverlapBar({overlap, denseTotal, bm25Total}: {
+  overlap: Record<string, number>;
+  denseTotal: number;
+  bm25Total: number;
+}) {
+  const both = overlap.dense_bm25 ?? 0;
+  const denseOnly = overlap.dense_only ?? 0;
+  const bm25Only = overlap.bm25_only ?? 0;
+  if (both + denseOnly + bm25Only === 0) return null;
+  const segs = [
+    {key: 'both', label: '双路都命中', value: both, cls: 'kb-rs-ov-both', hint: '向量路与全文路都捞到了它'},
+    {key: 'denseOnly', label: '仅向量', value: denseOnly, cls: 'kb-rs-ov-dense', hint: '只有语义路捞到（换个说法也搜得到）'},
+    {key: 'bm25Only', label: '仅全文', value: bm25Only, cls: 'kb-rs-ov-bm25', hint: '只有字面路捞到（专有名词 / 版本号 / 错误码这类）'},
+  ];
+  return (
+    <div className="kb-rs-ov">
+      <span className="kb-rs-ov-title">两路重叠</span>
+      <span className="kb-rs-ov-bar" title={`向量路 ${denseTotal} 条 · 全文路 ${bm25Total} 条`}>
+        {segs.filter((s) => s.value > 0).map((s) => (
+          <span key={s.key} className={`kb-rs-ov-seg ${s.cls}`} style={{flexGrow: s.value}}/>
+        ))}
+      </span>
+      <span className="kb-rs-ov-nums">
+        {segs.map((s) => (
+          <span key={s.key} className="kb-rs-ov-num" title={s.hint}>
+            <i className={`kb-rs-ov-dot ${s.cls}`}/>
+            {s.label} <b>{s.value}</b>
+          </span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
 interface Props {
   knowledgeId: number;
 }
@@ -245,10 +286,6 @@ export function RetrievePanel({knowledgeId}: Props) {
 
   /** 两路重叠度（后端 overlap）：双路都命中 / 仅向量 / 仅全文 */
   const overlap = result?.overlap ?? {};
-  const overlapText =
-    multi && Object.keys(overlap).length
-      ? `双路都命中 ${overlap.dense_bm25 ?? 0} · 仅向量 ${overlap.dense_only ?? 0} · 仅全文 ${overlap.bm25_only ?? 0}`
-      : '';
   /** 有 BM25 这一路但 0 命中：多半是这些文档在接入 ES 之前入库（那时没有全文副本） */
   const bm25Empty = multi && (result?.routes.bm25?.length ?? 0) === 0;
 
@@ -366,14 +403,20 @@ export function RetrievePanel({knowledgeId}: Props) {
                 {multi && routeKey !== 'fused' ? (
                   <span className="kb-rs-hint">{ROUTE_LABEL[routeKey] ?? routeKey}</span>
                 ) : null}
-                {overlapText ? <span className="kb-rs-hint">{overlapText}</span> : null}
               </div>
+              {multi ? (
+                <OverlapBar
+                  overlap={overlap}
+                  denseTotal={result?.routes.dense?.length ?? 0}
+                  bm25Total={result?.routes.bm25?.length ?? 0}
+                />
+              ) : null}
               {bm25Empty ? (
                 <Alert
                   type="info"
                   showIcon
                   style={{marginBottom: 10}}
-                  message="全文（BM25）这一路这次没有命中"
+                  title="全文（BM25）这一路这次没有命中"
                   description="纯字面匹配不到时就会这样。若确认文档里有这些字，检查它是否在接入 ES 之前入库 —— 那些文档还没有全文副本，需要重新索引。"
                 />
               ) : null}
@@ -518,7 +561,7 @@ export function RetrievePanel({knowledgeId}: Props) {
                     type="warning"
                     showIcon
                     style={{marginBottom: 12}}
-                    message="没取到这条切片的全文，下面是检索结果里的片段"
+                    title="没取到这条切片的全文，下面是检索结果里的片段"
                     description={`切片可能在这篇文档的前 ${SLICE_PAGE_SIZE} 条之外；展开「文档」Tab 里这篇文档的切片可以看全文。`}
                   />
                 ) : null}

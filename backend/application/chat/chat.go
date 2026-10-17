@@ -560,7 +560,7 @@ func (s *ApplicationService) runReActLoop(ctx context.Context, send SendFunc, ru
 			}
 			if chunk.ResponseMeta != nil && chunk.ResponseMeta.Usage != nil {
 				u := chunk.ResponseMeta.Usage
-				if outcome.Usage != nil {
+				if outcome.Usage == nil {
 					outcome.Usage = &conversationEntity.Usage{}
 				}
 				outcome.Usage.InputTokens += int64(u.PromptTokens)

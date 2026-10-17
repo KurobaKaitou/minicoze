@@ -14,6 +14,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/secret"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
 
@@ -37,7 +38,7 @@ func (dao *PluginDAO) Create(ctx context.Context, pluginDO *entity.Plugin) error
 	}
 	return dao.query.Transaction(func(tx *query.Query) error {
 		if err = tx.PluginDraft.WithContext(ctx).Create(pluginPO); err != nil {
-			return fmt.Errorf("create plugin: %w", err)
+			return mapConstraintError(fmt.Errorf("create plugin: %w", err), pluginPO.Name)
 		}
 		pluginDO.ID = pluginPO.ID
 		// 回填父插件 ID:解析器产出的工具只填了 name/description/method/sub_url/schema,
@@ -49,7 +50,7 @@ func (dao *PluginDAO) Create(ctx context.Context, pluginDO *entity.Plugin) error
 		toolPOs := slices.Transform(pluginDO.Tool, toolDo2Po)
 		if len(toolPOs) > 0 {
 			if err = tx.PluginTool.WithContext(ctx).Create(toolPOs...); err != nil {
-				return fmt.Errorf("create plugin tools: %w", err)
+				return mapConstraintError(fmt.Errorf("create plugin tools: %w", err), pluginPO.Name)
 			}
 			for i := range toolPOs {
 				pluginDO.Tool[i].ID = toolPOs[i].ID
@@ -127,13 +128,14 @@ func (dao *PluginDAO) ListBySpace(ctx context.Context, spaceID int64) ([]*entity
 }
 
 func (dao *PluginDAO) UpdateMeta(ctx context.Context, pluginID int64, name, description, iconURI string) error {
-	_, err := dao.query.PluginDraft.WithContext(ctx).
-		Where(dao.query.PluginDraft.ID.Eq(pluginID)).
+	q := dao.query.PluginDraft
+	_, err := q.WithContext(ctx).
+		Where(q.ID.Eq(pluginID)).
 		Select(
-			dao.query.PluginDraft.Name,
-			dao.query.PluginDraft.Description,
-			dao.query.PluginDraft.IconURI,
-			dao.query.PluginDraft.UpdatedAt,
+			q.Name,
+			q.Description,
+			q.IconURI,
+			q.UpdatedAt,
 		).Updates(&model.PluginDraft{
 		Name:        name,
 		Description: description,
@@ -141,7 +143,7 @@ func (dao *PluginDAO) UpdateMeta(ctx context.Context, pluginID int64, name, desc
 		UpdatedAt:   time.Now().UnixMilli(),
 	})
 	if err != nil {
-		return fmt.Errorf("update plugin meta: %w", err)
+		return mapConstraintError(fmt.Errorf("update plugin meta: %w", err), name)
 	}
 	return nil
 }
@@ -204,7 +206,7 @@ func (dao *PluginDAO) UpdateSpec(ctx context.Context, pluginID int64, baseURL, s
 						Schema:      &schema,
 						UpdatedAt:   time.Now().UnixMilli(),
 					}); err != nil {
-					return fmt.Errorf("update plugin tool %s: %w", toolDO.Name, err)
+					return mapConstraintError(fmt.Errorf("update plugin tool %s: %w", toolDO.Name, err), "")
 				}
 				toolDO.ID = toolPO.ID
 				keptIDs = append(keptIDs, toolPO.ID)
@@ -214,7 +216,7 @@ func (dao *PluginDAO) UpdateSpec(ctx context.Context, pluginID int64, baseURL, s
 			toolDO.PluginID = pluginID
 			toolPO := toolDo2Po(toolDO)
 			if err := tx.PluginTool.WithContext(ctx).Create(toolPO); err != nil {
-				return fmt.Errorf("create plugin tool %s: %w", toolDO.Name, err)
+				return mapConstraintError(fmt.Errorf("create plugin tool %s: %w", toolDO.Name, err), "")
 			}
 			toolDO.ID = toolPO.ID
 			keptIDs = append(keptIDs, toolPO.ID)
@@ -375,4 +377,21 @@ func paramsSummary(schema entity.ToolSchema) string {
 		parts = append(parts, part+":"+param.Type)
 	}
 	return strings.Join(parts, ", ")
+}
+
+func mapConstraintError(err error, pluginName string) error {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+		return err
+	}
+	switch pgErr.ConstraintName {
+	case "uniq_plugin_draft_space_name":
+		return errorx.New(errno.ErrPluginDuplicateNameCode, errorx.KV("name", pluginName))
+	case "uniq_plugin_tool_name":
+		return errorx.New(errno.ErrPluginInvalidParamCode, errorx.KV("msg", "工具名在该插件内重复"))
+	case "uniq_plugin_tool_endpoint":
+		return errorx.New(errno.ErrPluginInvalidParamCode, errorx.KV("msg", "该插件内存在相同 method + sub_url 的工具"))
+	default:
+		return err
+	}
 }

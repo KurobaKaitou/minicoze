@@ -125,7 +125,7 @@ export function PersonaPanel({ config, onChange }: Props) {
           <Alert
             type="warning"
             showIcon
-            message="还没有已启用的模型"
+            title="还没有已启用的模型"
             description={
               <Button size="small" onClick={() => navigate('/models')}>
                 前往模型服务添加
