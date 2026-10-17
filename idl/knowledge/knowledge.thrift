@@ -269,6 +269,23 @@ struct DebugRetrieveData {
     6: optional map<string, i32> overlap
 }
 
+struct ResegmentRequest {
+    1: required i64 knowledge_id
+    2: required list<i64> document_ids
+    3: optional ParsingStrategy parsing_strategy
+    4: optional ChunkStrategy chunk_strategy
+}
+
+struct ResegmentData {
+    1: required list<i64> document_ids   // 已重新入队的文档（不属于该库 / 无原件的会被跳过）
+}
+
+struct ResegmentResponse {
+    1: required i32 code
+    2: required string msg
+    3: required ResegmentData data
+}
+
 service KnowledgeService {
     CreateKnowledgeResponse CreateKnowledge(1: CreateKnowledgeRequest request) (api.post = "/api/knowledge/create")
 
@@ -293,4 +310,6 @@ service KnowledgeService {
     ListSliceResponse ListSlice(1: ListSliceRequest request) (api.get = "/api/knowledge/slice/list")
 
     DebugRetrieveResponse DebugRetrieve(1: DebugRetrieveRequest request) (api.post = "/api/knowledge/debug/retrieve")
+
+    ResegmentResponse Resegment(1: ResegmentRequest request) (api.post = "/api/knowledge/document/resegment")
 }

@@ -277,31 +277,30 @@ func (s *serviceImpl) indexToMilvus(ctx context.Context, docDO *entity.Document,
 
 	texts := make([]string, 0, len(sliceDOs))
 	for _, sl := range sliceDOs {
-		text := sl.Content
-		if sl.ContextSummary != "" {
-			text = sl.ContextSummary + "\n" + sl.Content
-		}
-		texts = append(texts, text)
+		texts = append(texts, sliceIndexText(sl))
 	}
-	vectors, err := s.Embedder.EmbedTexts(ctx, texts)
+	hybrid, err := s.Embedder.EmbedHybrid(ctx, texts, false)
 	if err != nil {
 		return fmt.Errorf("embed slices of document %d failed, err=%w", docDO.ID, err)
 	}
-	if len(vectors) != len(sliceDOs) {
-		return fmt.Errorf("embed result count mismatch: want %d, got %d", len(vectors), len(sliceDOs))
+	if len(hybrid.Dense) != len(sliceDOs) || len(hybrid.Sparse) != len(sliceDOs) {
+		return fmt.Errorf("embed result count mismatch: want %d, got dense=%d sparse=%d", len(sliceDOs), len(hybrid.Dense), len(hybrid.Sparse))
 	}
-	if err := s.VectorStore.EnsureCollection(ctx, collection, len(vectors[0])); err != nil {
+	if err := s.VectorStore.EnsureCollection(ctx, collection, len(hybrid.Dense[0])); err != nil {
 		return err
 	}
-	rows := make([]milvus.Row, 0, len(vectors))
+	rows := make([]milvus.Row, 0, len(sliceDOs))
 	for idx, sl := range sliceDOs {
-		rows = append(rows, milvus.Row{
+		row := milvus.Row{
 			SliceID:    sl.ID,
 			DocumentID: sl.DocumentID,
 			Content:    sl.Content,
-			Dense:      vectors[idx],
-			Sparse:     nil,
-		})
+			Dense:      hybrid.Dense[idx],
+		}
+		if sp := hybrid.Sparse[idx]; len(sp.Indices) > 0 && len(sp.Values) == len(sp.Indices) {
+			row.Sparse = &milvus.SparseVector{Positions: sp.Indices, Values: sp.Values}
+		}
+		rows = append(rows, row)
 	}
 	return s.VectorStore.Upsert(ctx, collection, rows)
 }

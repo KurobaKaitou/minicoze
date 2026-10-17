@@ -58,6 +58,11 @@ const ROUTE_SHORT: Record<string, string> = {
 const TIMING_LABEL: Record<string, string> = {
   embed: '向量化',
   search: '检索',
+  // M5 起后端 timings 的 key 就是路线名：embed + dense + sparse + bm25 + rrf
+  dense: 'dense',
+  sparse: 'sparse',
+  bm25: 'BM25',
+  // 兼容更早的写法（M3/M4 用过 routeDense / routeBm25）
   routeDense: 'dense',
   routeSparse: 'sparse',
   routeBm25: 'BM25',
@@ -100,39 +105,52 @@ function ChunkBody({text, className}: {text: string; className: string}) {
 }
 
 /**
- * 两路重叠度（M4 后端 overlap）：分段条 + 图例数字。
+ * 重叠度面板（M5）：两两交集 + 单路独占 + 三路共命中。
  *
- * 为什么值得单独摆一块：`仅全文` 的条数暴露的是「只有字面匹配才能捞到」的东西
- * （专有名词 / 版本号 / 错误码），`仅向量` 则是换个说法也能搜到的语义命中。
- * 条宽按条数占比分配，一眼能看出两路是一致还是各捞各的。
+ * 为什么值得单独摆一块：`仅全文` 暴露的是「只有字面匹配才能捞到」的东西（专有名词 / 版本号 / 错误码），
+ * `仅词权重` 是 BGE-M3 的 lexical 命中，`仅向量` 则是换个说法也能搜到的语义命中。
+ * `ran` 是这次真跑了的路线（从 timings 推）—— 只跑两路时不会显示三路的格子。
  */
-function OverlapBar({overlap, denseTotal, bm25Total}: {
-  overlap: Record<string, number>;
-  denseTotal: number;
-  bm25Total: number;
-}) {
-  const both = overlap.dense_bm25 ?? 0;
-  const denseOnly = overlap.dense_only ?? 0;
-  const bm25Only = overlap.bm25_only ?? 0;
-  if (both + denseOnly + bm25Only === 0) return null;
-  const segs = [
-    {key: 'both', label: '双路都命中', value: both, cls: 'kb-rs-ov-both', hint: '向量路与全文路都捞到了它'},
-    {key: 'denseOnly', label: '仅向量', value: denseOnly, cls: 'kb-rs-ov-dense', hint: '只有语义路捞到（换个说法也搜得到）'},
-    {key: 'bm25Only', label: '仅全文', value: bm25Only, cls: 'kb-rs-ov-bm25', hint: '只有字面路捞到（专有名词 / 版本号 / 错误码这类）'},
-  ];
+function OverlapPanel({overlap, ran}: {overlap: Record<string, number>; ran: string[]}) {
+  const pairs = [
+    {key: 'dense_sparse', a: 'dense', b: 'sparse'},
+    {key: 'dense_bm25', a: 'dense', b: 'bm25'},
+    {key: 'sparse_bm25', a: 'sparse', b: 'bm25'},
+  ].filter((p) => ran.includes(p.a) && ran.includes(p.b));
+  const singles = ran.filter((r) => r === 'dense' || r === 'sparse' || r === 'bm25');
+  const allThree = ran.length === 3 ? (overlap.all_three ?? 0) : 0;
+  const total =
+    pairs.reduce((n, p) => n + (overlap[p.key] ?? 0), 0) +
+    singles.reduce((n, r) => n + (overlap[`${r}_only`] ?? 0), 0) +
+    allThree;
+  if (!total) return null;
   return (
     <div className="kb-rs-ov">
-      <span className="kb-rs-ov-title">两路重叠</span>
-      <span className="kb-rs-ov-bar" title={`向量路 ${denseTotal} 条 · 全文路 ${bm25Total} 条`}>
-        {segs.filter((s) => s.value > 0).map((s) => (
-          <span key={s.key} className={`kb-rs-ov-seg ${s.cls}`} style={{flexGrow: s.value}}/>
-        ))}
-      </span>
+      <span className="kb-rs-ov-title">重叠度</span>
       <span className="kb-rs-ov-nums">
-        {segs.map((s) => (
-          <span key={s.key} className="kb-rs-ov-num" title={s.hint}>
-            <i className={`kb-rs-ov-dot ${s.cls}`}/>
-            {s.label} <b>{s.value}</b>
+        {pairs.map((p) => (
+          <span
+            key={p.key}
+            className="kb-rs-ov-num"
+            title={`${ROUTE_LABEL[p.a]} 与 ${ROUTE_LABEL[p.b]} 都命中的切片数`}
+          >
+            <i className="kb-rs-ov-dot kb-rs-ov-both"/>
+            {ROUTE_SHORT[p.a]}∩{ROUTE_SHORT[p.b]} <b>{overlap[p.key] ?? 0}</b>
+          </span>
+        ))}
+        {ran.length === 3 ? (
+          <span className="kb-rs-ov-num" title="三条路都命中的切片数">
+            <i className="kb-rs-ov-dot kb-rs-ov-both"/>三路 <b>{allThree}</b>
+          </span>
+        ) : null}
+        {singles.map((r) => (
+          <span
+            key={r}
+            className="kb-rs-ov-num"
+            title={`只被「${ROUTE_LABEL[r]}」命中的切片数（其余路都没有）`}
+          >
+            <i className={`kb-rs-ov-dot ${r === 'dense' ? 'kb-rs-ov-dense' : 'kb-rs-ov-bm25'}`}/>
+            仅{ROUTE_SHORT[r]} <b>{overlap[`${r}_only`] ?? 0}</b>
           </span>
         ))}
       </span>
@@ -289,6 +307,15 @@ export function RetrievePanel({knowledgeId}: Props) {
   /** 有 BM25 这一路但 0 命中：多半是这些文档在接入 ES 之前入库（那时没有全文副本） */
   const bm25Empty = multi && (result?.routes.bm25?.length ?? 0) === 0;
 
+  /**
+   * 这次真的跑了的路线：从 timings 推。
+   * 不能只看 routes —— 后端会把没跑的路线也回一个空数组。
+   */
+  const ranRoutes = useMemo(() => {
+    const t = result?.timings_ms ?? {};
+    return ['dense', 'sparse', 'bm25'].filter((r) => r in t);
+  }, [result]);
+
   return (
     <div className="kb-rs">
       <header className="kb-rs-head">
@@ -404,12 +431,8 @@ export function RetrievePanel({knowledgeId}: Props) {
                   <span className="kb-rs-hint">{ROUTE_LABEL[routeKey] ?? routeKey}</span>
                 ) : null}
               </div>
-              {multi ? (
-                <OverlapBar
-                  overlap={overlap}
-                  denseTotal={result?.routes.dense?.length ?? 0}
-                  bm25Total={result?.routes.bm25?.length ?? 0}
-                />
+              {ranRoutes.length > 1 ? (
+                <OverlapPanel overlap={overlap} ran={ranRoutes}/>
               ) : null}
               {bm25Empty ? (
                 <Alert

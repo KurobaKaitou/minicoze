@@ -95,3 +95,8 @@ func _debugretrieveMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _resegmentMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}

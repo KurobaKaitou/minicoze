@@ -262,3 +262,22 @@ func DebugRetrieve(ctx context.Context, c *app.RequestContext) {
 
 	c.JSON(http.StatusOK, resp)
 }
+
+// Resegment .
+// @router /api/knowledge/document/resegment [POST]
+func Resegment(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req knowledge.ResegmentRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+	resp, err := application.ApplicationSVC.Resegment(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}

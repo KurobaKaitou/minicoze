@@ -35,6 +35,7 @@ func Register(r *server.Hertz) {
 				_document.POST("/create", append(_createdocumentMw(), knowledge.CreateDocument)...)
 				_document.POST("/delete", append(_deletedocumentMw(), knowledge.DeleteDocument)...)
 				_document.GET("/list", append(_listdocumentMw(), knowledge.ListDocument)...)
+				_document.POST("/resegment", append(_resegmentMw(), knowledge.Resegment)...)
 				_document.POST("/update", append(_updatedocumentMw(), knowledge.UpdateDocument)...)
 				_document.POST("/upload", append(_uploaddocumentfileMw(), knowledge.UploadDocumentFile)...)
 			}

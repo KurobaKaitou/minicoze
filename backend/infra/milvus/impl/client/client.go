@@ -170,6 +170,51 @@ func (i *impl) Search(ctx context.Context, collection string, dense []float32, t
 		}
 		return nil, fmt.Errorf("search %s failed,err=%w", collection, err)
 	}
+	return parseSearchResults(rsList, topK), nil
+}
+
+func (i *impl) SearchSparse(ctx context.Context, collection string, query milvus.SparseVector, topK int) ([]milvus.Hit, error) {
+	if len(query.Positions) != len(query.Values) {
+		return nil, fmt.Errorf("search sparse %s: length mismatch (%d vs %d)", collection, len(query.Positions), len(query.Values))
+	}
+	if len(query.Positions) == 0 {
+		return nil, nil
+	}
+	if topK <= 0 {
+		topK = 10
+	}
+	emb, err := entity.NewSliceSparseEmbedding(query.Positions, query.Values)
+	if err != nil {
+		return nil, fmt.Errorf("build sparse query for %s failed,err=%w", collection, err)
+	}
+	rsList, err := i.cli.Search(ctx,
+		milvusclient.NewSearchOption(collection, topK, []entity.Vector{emb}).
+			WithANNSField(fieldSparse).
+			WithConsistencyLevel(entity.ClStrong).
+			WithOutputFields(fieldDocumentID))
+	if err != nil {
+		if isNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("search sparse %s failed,err=%w", collection, err)
+	}
+	return parseSearchResults(rsList, topK), nil
+}
+
+func (i *impl) DropCollection(ctx context.Context, collection string) error {
+	if err := i.cli.DropCollection(ctx, milvusclient.NewDropCollectionOption(collection)); err != nil {
+		if isNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("drop collection %s failed,err=%w", collection, err)
+	}
+	i.mu.Lock()
+	delete(i.ensured, collection)
+	i.mu.Unlock()
+	return nil
+}
+
+func parseSearchResults(rsList []milvusclient.ResultSet, topK int) []milvus.Hit {
 	hits := make([]milvus.Hit, 0, topK)
 	for _, rs := range rsList {
 		var docIDs []int64
@@ -185,20 +230,7 @@ func (i *impl) Search(ctx context.Context, collection string, dense []float32, t
 			hits = append(hits, milvus.Hit{SliceID: id, DocumentID: docID, Score: rs.Scores[idx]})
 		}
 	}
-	return hits, nil
-}
-
-func (i *impl) DropCollection(ctx context.Context, collection string) error {
-	if err := i.cli.DropCollection(ctx, milvusclient.NewDropCollectionOption(collection)); err != nil {
-		if isNotExist(err) {
-			return nil
-		}
-		return fmt.Errorf("drop collection %s failed,err=%w", collection, err)
-	}
-	i.mu.Lock()
-	delete(i.ensured, collection)
-	i.mu.Unlock()
-	return nil
+	return hits
 }
 
 func isNotExist(err error) bool {

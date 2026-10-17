@@ -844,11 +844,13 @@
   color: var(--mc-primary);
 }
 
-/* 两路重叠度：分段条 + 图例（扁平：1px 描边 / 3px 圆角 / 无阴影） */
+/* 重叠度面板（M5）：两两交集 + 单路独占的图例（扁平：1px 描边 / 4px 圆角 / 无阴影） */
 .kb-rs-ov {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  row-gap: 6px;
   margin-bottom: 10px;
   padding: 8px 10px;
   border: 1px solid var(--mc-border);
@@ -862,20 +864,6 @@
   color: var(--mc-text-secondary);
 }
 
-.kb-rs-ov-bar {
-  display: flex;
-  flex: 1;
-  min-width: 60px;
-  height: 8px;
-  border: 1px solid var(--mc-border);
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.kb-rs-ov-seg {
-  display: block;
-  height: 100%;
-}
 
 .kb-rs-ov-both {
   background: var(--mc-primary);
@@ -891,9 +879,10 @@
 
 .kb-rs-ov-nums {
   display: flex;
-  flex-shrink: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  row-gap: 6px;
   font-size: 12px;
   color: var(--mc-text-secondary);
 }
@@ -914,16 +903,4 @@
   height: 8px;
   border: 1px solid var(--mc-border);
   border-radius: 2px;
-}
-
-/* 窄屏：数字换行，条独占一行 */
-@media (max-width: 720px) {
-  .kb-rs-ov {
-    flex-wrap: wrap;
-  }
-
-  .kb-rs-ov-bar {
-    order: 3;
-    flex-basis: 100%;
-  }
 }

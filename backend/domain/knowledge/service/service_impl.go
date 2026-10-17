@@ -45,6 +45,70 @@ type serviceImpl struct {
 	*Components
 }
 
+func (s *serviceImpl) ResegmentDocuments(ctx context.Context, params ResegmentParams, userID int64) ([]int64, error) {
+	if params.KnowledgeID <= 0 {
+		return nil, errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "knowledge id is required"))
+	}
+	if len(params.DocumentIDs) == 0 {
+		return nil, errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "document ids is required"))
+	}
+	if _, err := s.KnowledgeRepo.GetByID(ctx, params.KnowledgeID); err != nil {
+		return nil, err
+	}
+
+	accepted := make([]int64, 0, len(params.DocumentIDs))
+	docs := make([]*entity.Document, 0, len(params.DocumentIDs))
+	for _, docID := range params.DocumentIDs {
+		if docID <= 0 {
+			continue
+		}
+		docDO, err := s.DocumentRepo.GetByID(ctx, docID)
+		if err != nil {
+			if codeOf(err) == errno.ErrKnowledgeDocumentNotFoundCode {
+				continue // 已删或不存在：跳过，不拖累同批其它文档
+			}
+			return nil, err
+		}
+		if docDO.KnowledgeID != params.KnowledgeID {
+			continue // 不属于这个知识库
+		}
+		if docDO.URI == "" {
+			continue // 没有原件，重新解析无从下手
+		}
+
+		// 策略覆盖：只改传了的那个，另一个沿用文档原有快照
+		var ruleToWrite *entity.DocumentParseRule
+		if params.ChunkStrategy != nil || params.ParsingStrategy != nil {
+			rule := &entity.DocumentParseRule{}
+			if docDO.ParseRule != nil {
+				cp := *docDO.ParseRule
+				rule = &cp
+			}
+			if params.ParsingStrategy != nil {
+				rule.ParsingStrategy = params.ParsingStrategy
+			}
+			if params.ChunkStrategy != nil {
+				rule.ChunkStrategy = params.ChunkStrategy
+			}
+			ruleToWrite = rule
+		}
+
+		if err := s.DocumentRepo.ResetForReindex(ctx, docID, ruleToWrite); err != nil {
+			return nil, err
+		}
+		accepted = append(accepted, docID)
+		docs = append(docs, &entity.Document{ID: docID, KnowledgeID: params.KnowledgeID})
+	}
+	if len(accepted) == 0 {
+		return nil, nil
+	}
+	// 投批量事件（投递失败就 return err，让 HTTP 500 暴露出来 —— 与 CreateDocument 同口径）
+	if err := s.emit(ctx, entity.NewIndexDocumentsEvent(params.KnowledgeID, docs...)); err != nil {
+		return nil, err
+	}
+	return accepted, nil
+}
+
 func (s *serviceImpl) CreateKnowledge(ctx context.Context, params CreateKnowledgeParams, userID int64) (*entity.Knowledge, error) {
 	name := strings.TrimSpace(params.Name)
 	if name == "" {

@@ -26,6 +26,24 @@ type DocumentDAO struct {
 	query *query.Query
 }
 
+func (dao *DocumentDAO) ResetForReindex(ctx context.Context, documentID int64, parseRule *entity.DocumentParseRule) error {
+	d := dao.query.KnowledgeDocument
+	updates := model.KnowledgeDocument{
+		Status:     int16(entity.DocumentStatusUploading),
+		FailReason: "",
+		UpdatedAt:  time.Now().UnixMilli(),
+	}
+	fields := []field.Expr{d.Status, d.FailReason, d.UpdatedAt}
+	if parseRule != nil {
+		updates.ParseRule = parseRule
+		fields = append(fields, d.ParseRule)
+	}
+	if _, err := d.WithContext(ctx).Where(d.ID.Eq(documentID)).Select(fields...).Updates(&updates); err != nil {
+		return fmt.Errorf("reset document %d for reindex: %w", documentID, err)
+	}
+	return nil
+}
+
 func (dao *DocumentDAO) Create(ctx context.Context, documentDO *entity.Document) error {
 	documentPO := documentDo2Po(documentDO)
 	if err := dao.query.KnowledgeDocument.WithContext(ctx).Create(documentPO); err != nil {

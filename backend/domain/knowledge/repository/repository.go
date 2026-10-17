@@ -72,6 +72,8 @@ type DocumentRepository interface {
 
 	// ListStale 补偿扫描用：status 卡在 0/4 且 updated_at 早于 staleBefore 的文档
 	ListStale(ctx context.Context, staleBefore int64, limit int) ([]*entity.Document, error)
+
+	ResetForReindex(ctx context.Context, documentID int64, parseRule *entity.DocumentParseRule) error
 }
 
 type SliceRepository interface {

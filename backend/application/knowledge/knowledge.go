@@ -266,6 +266,53 @@ func (s *ApplicationService) DebugRetrieve(ctx context.Context, req *knowledge.D
 	}, nil
 }
 
+func (s *ApplicationService) Resegment(ctx context.Context, req *knowledge.ResegmentRequest) (resp *knowledge.ResegmentResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+
+	knowledgeDO, err := s.DomainSVC.GetKnowledge(ctx, req.GetKnowledgeID())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, knowledgeDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	params := knowledgeService.ResegmentParams{
+		KnowledgeID: req.GetKnowledgeID(),
+		DocumentIDs: req.GetDocumentIds(),
+	}
+	if ps := req.GetParsingStrategy(); ps != nil {
+		params.ParsingStrategy = &entity.ParsingStrategy{
+			ParsingType:     ps.GetParsingType(),
+			ImageExtraction: ps.GetImageExtraction(),
+			TableExtraction: ps.GetTableExtraction(),
+			ImageOCR:        ps.GetImageOcr(),
+		}
+	}
+	if cs := req.GetChunkStrategy(); cs != nil {
+		params.ChunkStrategy = &entity.ChunkStrategy{
+			Separator:         cs.GetSeparator(),
+			MaxTokens:         cs.GetMaxTokens(),
+			RemoveExtraSpaces: cs.GetRemoveExtraSpaces(),
+			RemoveUrlsEmails:  cs.GetRemoveUrlsEmails(),
+			ChunkType:         cs.GetChunkType(),
+			CaptionType:       cs.GetCaptionType(),
+			Overlap:           cs.GetOverlap(),
+			MaxLevel:          cs.GetMaxLevel(),
+			SaveTitle:         cs.GetSaveTitle(),
+		}
+	}
+	ids, err := s.DomainSVC.ResegmentDocuments(ctx, params, uid)
+	if err != nil {
+		return nil, err
+	}
+	return &knowledge.ResegmentResponse{
+		Code: 0,
+		Data: &knowledge.ResegmentData{
+			DocumentIds: ids,
+		},
+	}, nil
+}
+
 func knowledgeDo2To(knowledgeDO *entity.Knowledge) *knowledge.KnowledgeInfo {
 	return &knowledge.KnowledgeInfo{
 		KnowledgeID: knowledgeDO.ID,

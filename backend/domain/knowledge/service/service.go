@@ -52,6 +52,13 @@ type DebugRetrieveParams struct {
 	Routes      []string
 }
 
+type ResegmentParams struct {
+	KnowledgeID     int64
+	DocumentIDs     []int64
+	ChunkStrategy   *entity.ChunkStrategy
+	ParsingStrategy *entity.ParsingStrategy
+}
+
 type RetrieveHit struct {
 	SliceID        int64
 	DocumentID     int64
@@ -98,4 +105,6 @@ type KnowledgeService interface {
 	RunCompensator(ctx context.Context, interval time.Duration)
 
 	DebugRetrieve(ctx context.Context, params DebugRetrieveParams) (*DebugRetrieveResult, error)
+
+	ResegmentDocuments(ctx context.Context, params ResegmentParams, userID int64) ([]int64, error)
 }

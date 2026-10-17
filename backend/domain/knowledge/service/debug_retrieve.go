@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/knowledge/entity"
+	"github.com/KurobaKaitou/minicoze/backend/infra/milvus"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
@@ -19,11 +20,14 @@ const (
 
 	contentPreviewRunes = 120
 
-	routeDense = "dense"
-	routeBM25  = "bm25"
+	routeDense  = "dense"
+	routeSparse = "sparse"
+	routeBM25   = "bm25"
 
 	rrfk = 60
 )
+
+var allRoutes = []string{routeDense, routeSparse, routeBM25}
 
 type routeHit struct {
 	sliceID int64
@@ -46,7 +50,7 @@ func (s *serviceImpl) DebugRetrieve(ctx context.Context, params DebugRetrievePar
 		topK = maxDebugTopK
 	}
 
-	useDense, useBM25 := wantedRoutes(params.Routes)
+	useDense, useSparse, useBM25 := wantedRoutes(params.Routes)
 
 	result := &DebugRetrieveResult{
 		Query:     query,
@@ -56,18 +60,42 @@ func (s *serviceImpl) DebugRetrieve(ctx context.Context, params DebugRetrievePar
 		TimingsMs: make(map[string]int64, 4),
 		Overlap:   make(map[string]int32, 3),
 	}
+	perRoute := make(map[string][]routeHit, 3)
 
-	perRoute := make(map[string][]routeHit, 2)
+	var queryDense []float32
+	var querySparse milvus.SparseVector
+	if useDense || useSparse {
+		start := time.Now()
+		hybrid, err := s.Embedder.EmbedHybrid(ctx, []string{query}, true)
+		result.TimingsMs["embed"] = time.Since(start).Milliseconds()
+		if err != nil {
+			return nil, fmt.Errorf("embed query failed,err=%w", err)
+		}
+		if hybrid == nil || len(hybrid.Dense) != 1 || len(hybrid.Sparse) != 1 {
+			return nil, fmt.Errorf("embed query returned malformed result")
+		}
+		queryDense = hybrid.Dense[0]
+		querySparse = milvus.SparseVector{Positions: hybrid.Sparse[0].Indices, Values: hybrid.Sparse[0].Values}
+	}
+
 	if useDense {
-		hits, cost, err := s.retrieveDense(ctx, params.KnowledgeID, query, topK)
+		hits, cost, err := s.searchDense(ctx, params.KnowledgeID, queryDense, topK)
 		result.TimingsMs[routeDense] = cost
 		if err != nil {
 			return nil, err
 		}
 		perRoute[routeDense] = hits
 	}
+	if useSparse {
+		hits, cost, err := s.searchSparse(ctx, params.KnowledgeID, querySparse, topK)
+		result.TimingsMs[routeSparse] = cost
+		if err != nil {
+			return nil, err
+		}
+		perRoute[routeSparse] = hits
+	}
 	if useBM25 {
-		hits, cost, err := s.retrieveBM25(ctx, params.KnowledgeID, query, topK)
+		hits, cost, err := s.searchBM25(ctx, params.KnowledgeID, query, topK)
 		result.TimingsMs[routeBM25] = cost
 		if err != nil {
 			return nil, err
@@ -75,7 +103,7 @@ func (s *serviceImpl) DebugRetrieve(ctx context.Context, params DebugRetrievePar
 		perRoute[routeBM25] = hits
 	}
 
-	sliceIDs := make([]int64, 0, len(perRoute[routeDense])+len(perRoute[routeBM25]))
+	sliceIDs := make([]int64, 0, len(perRoute[routeDense])+len(perRoute[routeSparse])+len(perRoute[routeBM25]))
 	seen := make(map[int64]struct{}, cap(sliceIDs))
 	for _, hits := range perRoute {
 		for _, hit := range hits {
@@ -97,8 +125,9 @@ func (s *serviceImpl) DebugRetrieve(ctx context.Context, params DebugRetrievePar
 		})
 	}
 
-	result.Routes[routeDense] = buildRouteHits(perRoute[routeDense], sliceByID, contentPreviewRunes)
-	result.Routes[routeBM25] = buildRouteHits(perRoute[routeBM25], sliceByID, contentPreviewRunes)
+	for _, name := range allRoutes {
+		result.Routes[name] = buildRouteHits(perRoute[name], sliceByID, contentPreviewRunes)
+	}
 
 	// RRF 整合
 	rrfStart := time.Now()
@@ -106,9 +135,57 @@ func (s *serviceImpl) DebugRetrieve(ctx context.Context, params DebugRetrievePar
 	result.TimingsMs["rrf"] = time.Since(rrfStart).Milliseconds()
 	result.Fused = buildFusedHits(fusedIDs, rrfScores, sliceByID, topK, contentPreviewRunes)
 
-	result.Overlap = overlapOf(perRoute[routeDense], perRoute[routeBM25])
+	result.Overlap = overlapOf(perRoute)
 
 	return result, nil
+}
+
+func (s *serviceImpl) searchDense(ctx context.Context, knowledgeID int64, dense []float32, topK int) ([]routeHit, int64, error) {
+	if len(dense) == 0 {
+		return nil, 0, fmt.Errorf("dense route: empty query vector")
+	}
+	start := time.Now()
+	hits, err := s.VectorStore.Search(ctx, milvusCollection(knowledgeID), dense, topK)
+	if err != nil {
+		return nil, 0, fmt.Errorf("milvus search failed,err=%w", err)
+	}
+	out := make([]routeHit, 0, len(hits))
+	for _, hit := range hits {
+		out = append(out, routeHit{sliceID: hit.SliceID, score: float64(hit.Score)})
+	}
+	return out, time.Since(start).Milliseconds(), nil
+}
+
+func (s *serviceImpl) searchSparse(ctx context.Context, knowledgeID int64, sparse milvus.SparseVector, topK int) ([]routeHit, int64, error) {
+	if len(sparse.Positions) == 0 {
+		return nil, 0, nil
+	}
+	start := time.Now()
+	hits, err := s.VectorStore.SearchSparse(ctx, milvusCollection(knowledgeID), sparse, topK)
+	if err != nil {
+		return nil, 0, fmt.Errorf("milvus search failed,err=%w", err)
+	}
+	out := make([]routeHit, 0, len(hits))
+	for _, hit := range hits {
+		out = append(out, routeHit{sliceID: hit.SliceID, score: float64(hit.Score)})
+	}
+	return out, time.Since(start).Milliseconds(), nil
+}
+
+func (s *serviceImpl) searchBM25(ctx context.Context, knowledgeID int64, query string, topK int) ([]routeHit, int64, error) {
+	if s.TextStore == nil {
+		return nil, 0, fmt.Errorf("es client is not configured")
+	}
+	start := time.Now()
+	hits, err := s.TextStore.Search(ctx, esIndexName(knowledgeID), query, topK, 0)
+	if err != nil {
+		return nil, 0, fmt.Errorf("milvus search failed,err=%w", err)
+	}
+	out := make([]routeHit, 0, len(hits))
+	for _, hit := range hits {
+		out = append(out, routeHit{sliceID: hit.ID, score: hit.Score})
+	}
+	return out, time.Since(start).Milliseconds(), nil
 }
 
 func (s *serviceImpl) retrieveDense(ctx context.Context, knowledgeID int64, query string, topK int) ([]routeHit, int64, error) {
@@ -148,22 +225,24 @@ func (s *serviceImpl) retrieveBM25(ctx context.Context, knowledgeID int64, query
 	return out, time.Since(start).Milliseconds(), nil
 }
 
-func wantedRoutes(routes []string) (dense, bm25 bool) {
+func wantedRoutes(routes []string) (dense, sparse, bm25 bool) {
 	if len(routes) == 0 {
-		return true, true
+		return true, true, true
 	}
 	for _, route := range routes {
 		switch strings.ToLower(strings.TrimSpace(route)) {
 		case routeDense:
 			dense = true
+		case routeSparse:
+			sparse = true
 		case routeBM25:
 			bm25 = true
 		}
 	}
-	if !dense && !bm25 {
-		return true, true
+	if !dense && !sparse && !bm25 {
+		return true, true, true
 	}
-	return dense, bm25
+	return dense, sparse, bm25
 }
 
 func buildRouteHits(hits []routeHit, sliceByID map[int64]*entity.Slice, previewRunes int) []*RetrieveHit {
@@ -236,31 +315,66 @@ func rrfFuse(perRoute map[string][]routeHit, k int) ([]int64, map[int64]float64)
 	return ids, scores
 }
 
-// overlapOf 两路重叠度：交集 / 只有 dense / 只有 bm25。
-// "只有 bm25" 的条数很能说明问题：那通常是字面匹配到的（专有名词、版本号），语义路捞不到。
-func overlapOf(dense, bm25 []routeHit) map[string]int32 {
-	denseSet := make(map[int64]struct{}, len(dense))
-	for _, h := range dense {
-		denseSet[h.sliceID] = struct{}{}
-	}
-	bm25Set := make(map[int64]struct{}, len(bm25))
-	for _, h := range bm25 {
-		bm25Set[h.sliceID] = struct{}{}
-	}
-	var both, bm25Only int32
-	for id := range bm25Set {
-		if _, ok := denseSet[id]; ok {
-			both++
-		} else {
-			bm25Only++
+// overlapOf 重叠度：三路两两交集 + 单路独占 + 三路共命中。
+//
+// 口径是"本次 topK 内的集合运算"，不是全库统计。`*_only` 的语义是"只被这一路命中"，
+// 所以两路场景（sparse 关掉）下它与 M4 完全一致：dense_only = dense 减 bm25。
+// 没跑的那一路集合为空，它相关的 key 自然是 0。
+func overlapOf(perRoute map[string][]routeHit) map[string]int32 {
+	in := make(map[string]map[int64]struct{}, len(allRoutes))
+	for _, name := range allRoutes {
+		set := make(map[int64]struct{}, len(perRoute[name]))
+		for _, h := range perRoute[name] {
+			set[h.sliceID] = struct{}{}
 		}
-	}
-	return map[string]int32{
-		"dense_bm25": both,
-		"dense_only": int32(len(denseSet)) - both,
-		"bm25_only":  bm25Only,
+		in[name] = set
 	}
 
+	countBoth := func(a, b string) (c int32) {
+		for id := range in[a] {
+			if _, ok := in[b][id]; ok {
+				c++
+			}
+		}
+		return c
+	}
+	countOnly := func(a string, others ...string) (c int32) {
+		for id := range in[a] {
+			hitOther := false
+			for _, o := range others {
+				if _, ok := in[o][id]; ok {
+					hitOther = true
+					break
+				}
+			}
+			if !hitOther {
+				c++
+			}
+		}
+		return c
+	}
+
+	var allThree int32
+	for id := range in[routeDense] {
+		if _, ok := in[routeSparse][id]; !ok {
+			continue
+		}
+		if _, ok := in[routeBM25][id]; ok {
+			allThree++
+		}
+	}
+
+	return map[string]int32{
+		// 两两交集（矩阵）
+		"dense_sparse": countBoth(routeDense, routeSparse),
+		"dense_bm25":   countBoth(routeDense, routeBM25),
+		"sparse_bm25":  countBoth(routeSparse, routeBM25),
+		"all_three":    allThree,
+		// 单路独占
+		"dense_only":  countOnly(routeDense, routeSparse, routeBM25),
+		"sparse_only": countOnly(routeSparse, routeDense, routeBM25),
+		"bm25_only":   countOnly(routeBM25, routeDense, routeSparse),
+	}
 }
 
 // normalizeScore 按首条归一化；base <= 0 时原样返回（防零除）
