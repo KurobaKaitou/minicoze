@@ -1,5 +1,10 @@
 import { streamSSE } from './sse';
-import type { ChatMessage, ToolCallExt } from './types';
+import type {
+  ChatMessage,
+  KnowledgeCitation,
+  KnowledgeRecall,
+  ToolCallExt,
+} from './types';
 
 /**
  * 对话 SSE 事件名。与后端的契约：POST /api/chat/stream 返回 text/event-stream。
@@ -36,6 +41,8 @@ export const SSE_EVENTS = {
   TOOL_CALL: 'conversation.tool.call',
   /** 工具调用返回（状态码 / 耗时 / 返回原文） */
   TOOL_RESULT: 'conversation.tool.result',
+  /** 知识库召回结果（在答案之前到：卡片先出，正文后到） */
+  KNOWLEDGE_RECALL: 'conversation.knowledge.recall',
   DONE: 'conversation.stream.done',
 } as const;
 
@@ -150,4 +157,68 @@ export function parseCallIds(raw?: string): string[] {
   } catch {
     return [];
   }
+}
+
+// ---------- 知识库召回 ----------
+//
+// 同一张召回卡片有两条来路，字段名还不一样：
+//   - 事件 conversation.knowledge.recall：{query, citations, timings_ms, overlap, status}
+//   - 落库正文 message_type='knowledge'：{query, status_code, citations, timings_ms, overlap, degraded}
+// 组件不该知道这个差别，所以统一在 toKnowledgeRecall 里归一化。
+
+/** conversation.knowledge.recall 的载荷 */
+export interface KnowledgeRecallEvent {
+  run_id?: string;
+  /** 检索用的查询词（= 用户这一轮的问题） */
+  query?: string;
+  citations?: KnowledgeCitation[];
+  /** 各路耗时（ms） */
+  timings_ms?: Record<string, number>;
+  /** 多路重叠度（只对单库有意义） */
+  overlap?: Record<string, number>;
+  /** 0 = 正常；非 0 = 检索失败，本轮已降级成普通回答 */
+  status?: number;
+}
+
+/** 事件载荷 / 落库正文 → 统一结构；读不动返回 null（调用方据此决定跳过还是占位） */
+export function toKnowledgeRecall(src: unknown): KnowledgeRecall | null {
+  if (!src || typeof src !== 'object') return null;
+  const raw = src as Record<string, unknown>;
+  const status = raw.status_code ?? raw.status ?? 0;
+  const statusNum = Number(status);
+  return {
+    query: typeof raw.query === 'string' ? raw.query : undefined,
+    // 拿不到状态就按失败算：宁可在卡片上说「失败了」，也别假装这轮正常
+    status_code: Number.isFinite(statusNum) ? statusNum : 1,
+    citations: Array.isArray(raw.citations)
+      ? (raw.citations as KnowledgeCitation[])
+      : [],
+    timings_ms: toNumberMap(raw.timings_ms),
+    overlap: toNumberMap(raw.overlap),
+    degraded: Array.isArray(raw.degraded)
+      ? raw.degraded.map(Number).filter((n) => Number.isFinite(n))
+      : undefined,
+  };
+}
+
+/** 历史消息里召回卡片的正文（JSON 字符串）→ 统一结构 */
+export function parseKnowledgeRecallContent(
+  content: string,
+): KnowledgeRecall | null {
+  if (!content) return null;
+  try {
+    return toKnowledgeRecall(JSON.parse(content));
+  } catch {
+    return null;
+  }
+}
+
+function toNumberMap(v: unknown): Record<string, number> | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const out: Record<string, number> = {};
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+    const n = Number(val);
+    if (Number.isFinite(n)) out[k] = n;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }

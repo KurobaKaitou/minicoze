@@ -239,7 +239,8 @@ func isNotExist(err error) bool {
 	}
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "not found") || strings.Contains(msg, "notfound") ||
-		strings.Contains(msg, "collection not exist")
+		strings.Contains(msg, "collection not exist") ||
+		strings.Contains(msg, "can't find collection") || strings.Contains(msg, "cannot find collection")
 }
 
 // truncateRunes 按 rune 截断（varchar 超长会让整批写入失败）

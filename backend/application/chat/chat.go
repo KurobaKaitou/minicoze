@@ -13,6 +13,7 @@ import (
 	singleagent "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/service"
 	conversationEntity "github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
 	conversationService "github.com/KurobaKaitou/minicoze/backend/domain/conversation/service"
+	knowledgeService "github.com/KurobaKaitou/minicoze/backend/domain/knowledge/service"
 	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	modelmgr "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/service"
 	pluginService "github.com/KurobaKaitou/minicoze/backend/domain/plugin/service"
@@ -37,6 +38,7 @@ type ApplicationService struct {
 	ModelSVC        modelmgr.ModelService
 	SingleAgentSVC  singleagent.SingleAgentService
 	PluginSVC       pluginService.PluginService
+	KnowledgeSVC    knowledgeService.KnowledgeService
 	Executor        oparser.Executor
 }
 type SendFunc func(event string, data any) error
@@ -57,6 +59,7 @@ type chatTarget struct {
 	temperature         *float64
 	topP                *float64
 	maxCompletionTokens *int64
+	knowledgeIDs        []int64
 
 	bindings []*toolcall.Binding
 }
@@ -163,6 +166,48 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 
 	messages := toSchemaMessage(target.systemPrompt, history, userMessage.Content)
 
+	// RAG Retrieve
+	var recall *knowledgeService.ChatRetrieveResult
+	recallStatusCode := int32(0)
+	if len(target.knowledgeIDs) > 0 {
+		recallResult, recallErr := s.KnowledgeSVC.RetrieveForChat(ctx, knowledgeService.ChatRetrieveParams{
+			KnowledgeIDs: target.knowledgeIDs,
+			Query:        content,
+		})
+		if recallErr != nil {
+			recallStatusCode = 1
+			logs.CtxWarnf(ctx, "[chat] knowledge retrieve failed, degrade to plain chat: %v", recallErr)
+		} else {
+			recall = recallResult
+			if len(recall.Citations) > 0 {
+				messages = injectKnowledgeContext(messages, recall.Citations)
+				if cardBody := buildKnowledgeRecallContent(recall, recallStatusCode); cardBody != "" {
+					if _, cardErr := s.ConversationSVC.CreateMessage(ctx, conversationService.CreateMessageParams{
+						ConversationID: conversationDO.ID,
+						AgentID:        conversationDO.AgentID,
+						RunID:          runID,
+						Role:           conversationEntity.MessageRoleAssistant,
+						UserID:         uid,
+						MessageType:    conversationEntity.MessageTypeKnowledge,
+						Content:        cardBody,
+					}); cardErr != nil {
+						logs.CtxWarnf(ctx, "[chat] create knowledge recall message failed: %v", cardErr)
+					}
+				}
+				if sendErr := send(EventKnowledgeRecall, map[string]any{
+					"run_id":     fmt.Sprintf("%d", runID),
+					"query":      recall.Query,
+					"citations":  recall.Citations,
+					"timings_ms": recall.TimingsMs,
+					"overlap":    recall.Overlap,
+					"status":     recallStatusCode,
+				}); sendErr != nil {
+					logs.CtxWarnf(ctx, "[chat] send knowledge recall event failed: %v", sendErr)
+				}
+			}
+		}
+	}
+
 	if len(target.bindings) > 0 {
 		toolCallingModel, bindErr := chatModel.WithTools(toolcall.ToolInfos(target.bindings))
 		if bindErr != nil {
@@ -217,6 +262,7 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 		UserID:         uid,
 		Reasoning:      reasoning.String(),
 		MessageType:    conversationEntity.MessageTypeAnswer,
+		MetaInfo:       buildRetrievalMetaInfo(target.knowledgeIDs, recall, recallStatusCode),
 		ModelContent:   assistantModelContent,
 	})
 	if err != nil {
@@ -478,6 +524,7 @@ func (s *ApplicationService) resolveAgentTarget(ctx context.Context, agentID int
 		temperature:         ternary.IFElse(draftDO.ModelInfo.Temperature == 0, nil, &draftDO.ModelInfo.Temperature),
 		topP:                ternary.IFElse(draftDO.ModelInfo.TopP == 0, nil, &draftDO.ModelInfo.TopP),
 		maxCompletionTokens: ternary.IFElse(draftDO.ModelInfo.MaxTokens == 0, nil, &draftDO.ModelInfo.MaxTokens),
+		knowledgeIDs:        parseKnowledgeIDs(draftDO.Knowledge),
 		bindings:            bindings,
 	}, nil
 }
@@ -518,7 +565,7 @@ func (s *ApplicationService) loadBindings(ctx context.Context, agentPluginJson s
 func (s *ApplicationService) runReActLoop(ctx context.Context, send SendFunc, runID int64, chatModel model.ToolCallingChatModel, messages []*schema.Message, bindings []*toolcall.Binding) (*loopOutcome, error) {
 	outcome := &loopOutcome{}
 	toolNameMaps := toolcall.IndexByName(bindings)
-	for round := 0; round < defaultMaxToolRounds; round++ {
+	for round := range defaultMaxToolRounds {
 		respReader, err := chatModel.Stream(ctx, messages)
 		if err != nil {
 			return nil, fmt.Errorf("stream chat model: %w", err)

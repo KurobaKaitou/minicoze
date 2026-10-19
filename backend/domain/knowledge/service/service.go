@@ -107,4 +107,8 @@ type KnowledgeService interface {
 	DebugRetrieve(ctx context.Context, params DebugRetrieveParams) (*DebugRetrieveResult, error)
 
 	ResegmentDocuments(ctx context.Context, params ResegmentParams, userID int64) ([]int64, error)
+
+	// RetrieveForChat 对话侧检索：三路 + RRF，支持多知识库（逐库召回 → 3×N ranker 融合）。
+	// 返回带编号的 citations（Index 从 1 起，直接对应 LLM 写的 [n]）。
+	RetrieveForChat(ctx context.Context, params ChatRetrieveParams) (*ChatRetrieveResult, error)
 }

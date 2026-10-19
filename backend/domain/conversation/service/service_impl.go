@@ -156,6 +156,7 @@ func (s *serviceImpl) CreateMessage(ctx context.Context, params CreateMessagePar
 		MessageType:      params.MessageType,
 		ModelContent:     params.ModelContent,
 		Ext:              params.Ext,
+		MetaInfo:         params.MetaInfo,
 	}
 	messageDO.SectionID = conversation.SectionID
 	if messageDO.Status == 0 {

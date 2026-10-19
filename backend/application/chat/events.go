@@ -11,4 +11,5 @@ const (
 	EventStreamDone         = "conversation.stream.done"
 	EventToolCall           = "conversation.tool.call"
 	EventToolResult         = "conversation.tool.result"
+	EventKnowledgeRecall    = "conversation.knowledge.recall"
 )

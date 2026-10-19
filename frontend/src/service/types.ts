@@ -36,7 +36,6 @@ export interface SpaceMember {
   joined_at: number;
 }
 
-
 /** 智能体变量（P3 记忆体系，运行时可在 Prompt 中以 {{name}} 引用） */
 export interface BotVariable {
   name: string;
@@ -298,6 +297,47 @@ export interface ChatToolCall {
   error?: string;
 }
 
+/**
+ * 召回卡片里的一条命中。
+ *
+ * 后端 Citation 结构体没有 json tag，序列化出来就是 Go 字段名（首字母大写）——
+ * 这里照抄，别改成驼峰，否则字段全变 undefined。
+ */
+export interface KnowledgeCitation {
+  /** 编号：答案正文里的 [n] 指的就是它 */
+  Index: number;
+  SliceID: number;
+  DocumentID: number;
+  KnowledgeID?: number;
+  /** 文档名（召回上下文里的标题） */
+  DocumentName: string;
+  /** RRF 融合分：只在同一轮内可比 */
+  Score: number;
+  /** 切片正文（卡片里预览，点开看全文） */
+  Content: string;
+}
+
+/**
+ * 知识库召回结果（一轮对话一条）。
+ *
+ * 两个来源的形状略有差别，统一到这一个结构，归一化在 chat.ts 的 toKnowledgeRecall：
+ *   - 流式：conversation.knowledge.recall 事件（字段叫 status，且不带 degraded）
+ *   - 历史：message_type='knowledge' 的 content（JSON，字段叫 status_code）
+ */
+export interface KnowledgeRecall {
+  /** 检索用的查询词（= 用户这一轮的问题） */
+  query?: string;
+  /** 0 = 正常；非 0 = 检索失败，本轮已降级成普通回答（回答里不会有引用） */
+  status_code: number;
+  citations: KnowledgeCitation[];
+  /** 各路耗时（ms）：embed / dense / sparse / bm25 / rrf */
+  timings_ms?: Record<string, number>;
+  /** 多路重叠度（只对单库有意义） */
+  overlap?: Record<string, number>;
+  /** 检索失败被跳过的知识库 id */
+  degraded?: number[];
+}
+
 export interface ChatMessage {
   id: string;
   role: ChatRole;
@@ -315,6 +355,8 @@ export interface ChatMessage {
   reasoning?: string;
   /** type='verbose' 时的工具调用载荷 */
   tool?: ChatToolCall;
+  /** type='verbose' 时的知识库召回载荷（和工具卡同一族的过程卡片） */
+  knowledge?: KnowledgeRecall;
 }
 
 /** 调试会话中的单条消息（/api/conversation/debug_session 返回，按时间正序） */
@@ -599,7 +641,6 @@ export interface Plugin {
 // ---------- 数据库 ----------
 
 export type FieldType = 'string' | 'integer' | 'number' | 'boolean' | 'time';
-
 
 /**
  * 工具试运行结果：请求与响应都要回显。

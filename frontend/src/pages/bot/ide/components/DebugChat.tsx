@@ -14,8 +14,10 @@ import {
   streamChat,
   appendDelta,
   parseCallIds,
+  parseKnowledgeRecallContent,
   parseToolCallExt,
   parseToolCalls,
+  toKnowledgeRecall,
 } from '@/service/chat';
 import type { ToolCallEvent, ToolResultEvent } from '@/service/chat';
 import { conversationApi } from '@/service/conversation';
@@ -25,10 +27,12 @@ import type {
   ChatMessage,
   ChatToolCall,
   DebugMessage,
+  KnowledgeCitation,
   ToolCallExt,
 } from '@/service/types';
+import { toolStepItem } from './ProcessChain';
+import { KnowledgeRecallCard } from './KnowledgeRecallCard';
 import { MarkdownMessage } from './MarkdownMessage';
-import { formatDuration } from '../trajectory/format';
 import type { TrajectoryTab } from '../trajectory/types';
 import type { useTrajectory } from '../trajectory/useTrajectory';
 
@@ -58,12 +62,6 @@ interface VerboseStep {
   status: 'running' | 'succeeded';
 }
 
-/** 工具卡片的状态文案（仅在无障碍标签里用，视觉上交给 ThoughtChain 的图标） */
-const TOOL_STATUS_LABEL: Record<ChatToolCall['status'], string> = {
-  running: '调用中',
-  success: '成功',
-  fail: '失败',
-};
 
 /** 从 tool.call 事件起一张卡片（此时还没有结果） */
 function toolFromCall(d: ToolCallEvent): ChatToolCall {
@@ -201,6 +199,22 @@ function toolCardFrom(p: {
 }
 
 /**
+ * 某条助手回答对应的召回结果：往上找最近一条召回卡片。
+ * 中途撞到用户消息就停 —— 引用只在本轮内成立，不跨轮复用。
+ */
+function citationsBefore(
+  messages: ChatMessage[],
+  index: number,
+): KnowledgeCitation[] | undefined {
+  for (let i = index - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role === 'user') return undefined;
+    if (m.type === 'verbose' && m.knowledge) return m.knowledge.citations;
+  }
+  return undefined;
+}
+
+/**
  * 把 debug_session 的消息还原成对话项。
  *
  * 工具调用在后端是两条消息（function_call + tool_response），这里合成一张卡片 ——
@@ -264,6 +278,23 @@ function buildRestoredMessages(messages: DebugMessage[]): ChatMessage[] {
       continue;
     }
 
+    if (m.message_type === 'knowledge') {
+      // 召回卡片正文是 JSON：解析不了（老数据 / 坏数据）就跳过，
+      // 不占位也不让整页崩
+      const recall = parseKnowledgeRecallContent(m.content);
+      if (recall) {
+        out.push({
+          id: m.message_id,
+          role: 'assistant',
+          type: 'verbose',
+          content: '',
+          status: 'completed',
+          knowledge: recall,
+        });
+      }
+      continue;
+    }
+
     if (m.message_type === 'tool_response') {
       const ext = parseToolCallExt(m.ext);
       const callId = ext.call_id ?? '';
@@ -294,96 +325,6 @@ function buildRestoredMessages(messages: DebugMessage[]): ChatMessage[] {
   return out;
 }
 
-/**
- * 工具调用状态 → ThoughtChain 自己的 status 枚举。
- * 用它自带的图标（转圈 / 勾 / 叉）表示结果，不再自己画状态点。
- */
-const TOOL_CHAIN_STATUS = {
-  running: 'loading',
-  success: 'success',
-  fail: 'error',
-} as const;
-
-/**
- * 工具调用卡片。
- *
- * 用 @ant-design/x 的 ThoughtChain 承载，而不是自己拼盒子：
- *   - 状态图标按 status 由它给，和「思考过程」那块是同一套视觉语言
- *   - 折叠、连线、展开动效都是它的，不用自己写
- *   - 将来一轮里多个工具调用，items 换成数组就是一条链，DOM 不用重构
- *
- * 一眼要能回答三个问题：调了什么工具、成了没有、花了多久。
- * 参数与返回默认收起 —— 返回可能是一整个 HTTP 响应体，
- * 要不要铺在屏幕上该是用户的动作，不该由我们替他决定。
- */
-function ToolCard({ tool }: { tool: ChatToolCall }) {
-  const label = tool.toolName || tool.callName || '未知工具';
-  const body: ReactNode[] = [];
-  if (tool.arguments) {
-    body.push(
-      <pre key="arguments" className="tool-pre">
-        {tool.arguments}
-      </pre>,
-    );
-  }
-  if (tool.error) {
-    body.push(
-      <pre key="error" className="tool-pre tool-pre-error">
-        {tool.error}
-      </pre>,
-    );
-  }
-  if (tool.result != null && tool.result !== '') {
-    body.push(
-      <pre key="result" className="tool-pre">
-        {tool.result}
-      </pre>,
-    );
-  }
-
-  return (
-    <ThoughtChain
-      className="tool-chain"
-      // 默认收起：参数与返回可能是一整个 HTTP 响应体，
-      // 铺开来会把对话刷屏。要展开是用户的动作。
-      defaultExpandedKeys={[]}
-      items={[
-        {
-          key: tool.callId || label,
-          status: TOOL_CHAIN_STATUS[tool.status],
-          // 运行中让标题呼吸：工具卡没有「打字机」式的进度，
-          // 不动一下的话用户分不清「在跑」还是「卡住了」
-          blink: tool.status === 'running',
-          collapsible: true,
-          title: (
-            <span className="tool-chain-title">
-              <span className="tool-chain-name">{label}</span>
-              {/* 状态：图标之外再留一份文字。图标很小，
-                  而「成了没有」是这张卡最该被一眼看见的事 */}
-              <span
-                className={`tool-chain-state tool-chain-state-${tool.status}`}
-              >
-                {TOOL_STATUS_LABEL[tool.status]}
-              </span>
-              {/* 0ms 不显示：那是「还没发出去就失败了」，
-                  摆着只会和台账的耗时列打架 */}
-              {typeof tool.costMs === 'number' && tool.costMs > 0 && (
-                <span className="tool-chain-cost">
-                  {formatDuration(tool.costMs)}
-                </span>
-              )}
-            </span>
-          ),
-          description: tool.pluginName,
-          content:
-            body.length > 0 ? (
-              <div className="tool-chain-body">{body}</div>
-            ) : undefined,
-        },
-      ]}
-    />
-  );
-}
 
 /**
  * 对话栏：与「调用轨迹」并排的实时测试区。
@@ -579,6 +520,22 @@ export function DebugChat({
           }
           traj.updateRecord(turnNumber, reasoningId, reasoningText);
           traj.closeRecord(turnNumber, reasoningId);
+        } else if (event === SSE_EVENTS.KNOWLEDGE_RECALL) {
+          // 召回结果在这轮答案之前到：先落一张折叠卡片，正文随后照常追加。
+          // 用 verbose 而不是 answer —— 这不是模型说的话，是「系统查到了什么」。
+          const recall = toKnowledgeRecall(d);
+          if (recall) {
+            setMessages((prev) =>
+              insertBeforeAssistant(prev, asstId, {
+                id: `kb-${genId()}`,
+                role: 'assistant',
+                type: 'verbose',
+                content: '',
+                status: 'completed',
+                knowledge: recall,
+              }),
+            );
+          }
         } else if (event === SSE_EVENTS.TOOL_CALL) {
           const tool = toolFromCall(d as ToolCallEvent);
           const cardId = `tool-${tool.callId || genId()}`;
@@ -833,18 +790,31 @@ export function DebugChat({
       content: ReactNode;
     }[] = [];
 
-    for (const m of messages) {
-      // 过程卡片（工具调用）：它不是「谁说的话」，是「系统干了什么」，
+    for (const [i, m] of messages.entries()) {
+      // 过程卡片（工具调用 / 知识库召回）：不是「谁说的话」，是「系统干了什么」，
       // 所以既不套用户气泡也不套助手气泡，单列一行
       if (m.type === 'verbose' && m.tool) {
         list.push({
           key: m.id,
           role: 'tool',
-          content: <ToolCard tool={m.tool} />,
+          content: (
+            <ThoughtChain
+              className="tool-chain"
+              defaultExpandedKeys={[]}
+              items={[toolStepItem(m.tool)]}
+            />
+          ),
         });
         continue;
       }
-
+      if (m.type === 'verbose' && m.knowledge) {
+        list.push({
+          key: m.id,
+          role: 'knowledge',
+          content: <KnowledgeRecallCard recall={m.knowledge} />,
+        });
+        continue;
+      }
       if (m.role === 'user') {
         list.push({ key: m.id, role: 'user', content: m.content });
         continue;
@@ -905,7 +875,10 @@ export function DebugChat({
               </Think>
             ) : null}
             {m.content ? (
-              <MarkdownMessage content={m.content} />
+              <MarkdownMessage
+                content={m.content}
+                citations={citationsBefore(messages, i)}
+              />
             ) : isWaitingWorkflow ? (
               <span className="text-tertiary">执行工作流中…</span>
             ) : streamingNow ? (
@@ -986,7 +959,17 @@ export function DebugChat({
                 variant: 'borderless',
                 // 复用助手的头像槽位：这样卡片和上下的助手正文左对齐。
                 // 省掉它卡片会顶到最左边，和消息列错开一格。
-                avatar: <span className="mc-avatar-emoji mc-avatar-tool">🛠</span>,
+                avatar: (
+                  <span className="mc-avatar-emoji mc-avatar-tool">🛠</span>
+                ),
+              },
+              knowledge: {
+                placement: 'start',
+                variant: 'borderless',
+                // 和工具卡同一族的图标槽位：卡片左边对齐助手正文
+                avatar: (
+                  <span className="mc-avatar-emoji mc-avatar-tool">✦</span>
+                ),
               },
             }}
           />
@@ -1031,7 +1014,12 @@ export function DebugChat({
           }
           submitType="enter"
           autoSize={{ minRows: 1, maxRows: 4 }}
-          footer={<ClearContextButton onClick={clearContext} disabled={streaming || messages.length === 0} />}
+          footer={
+            <ClearContextButton
+              onClick={clearContext}
+              disabled={streaming || messages.length === 0}
+            />
+          }
         />
       </div>
     </div>

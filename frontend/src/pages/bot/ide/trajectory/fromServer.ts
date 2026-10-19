@@ -205,6 +205,10 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
 
     // 工具消息不能落进「助手正文」分支：function_call 的 Content 是 tool_calls
     // 的 JSON 数组、tool_response 的 Content 是工具返回原文，当正文渲染会变成两坨乱码。
+    // 知识库召回卡片同理：Content 是召回 JSON，落进正文就是一坨 {"query":...}
+    if (message.message_type === 'knowledge') {
+      continue;
+    }
     if (message.message_type === 'function_call') {
       // 已在 ②a 按 call_id 索引过；一次调用只该有一条记录，这里不重复出
       continue;

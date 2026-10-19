@@ -31,7 +31,7 @@ const (
 
 func InitService(ctx context.Context, db *gorm.DB, storage storage.Storage, idGen idgen.IDGenerator,
 	producer eventbus.Producer, consumer eventbus.Consumer, docParser parser.Manager, embedder embedding.Embedder, vectorStore milvus.VectorStore,
-	textStore es.Client, userSVC userService.UserService) *ApplicationService {
+	textStore es.Client, userSVC userService.UserService) (*ApplicationService, knowledgeService.KnowledgeService) {
 	domainSVC := knowledgeService.NewKnowledgeDomain(ctx, &knowledgeService.Components{
 		KnowledgeRepo: repository.NewKnowledgeRepo(db),
 		DocumentRepo:  repository.NewDocumentRepo(db),
@@ -48,7 +48,7 @@ func InitService(ctx context.Context, db *gorm.DB, storage storage.Storage, idGe
 	ApplicationSVC.UserSVC = userSVC
 
 	startWorkers(ctx, consumer, domainSVC)
-	return ApplicationSVC
+	return ApplicationSVC, domainSVC
 }
 
 // startWorkers 启动知识库域的后台任务：事件消费 + 补偿扫描。

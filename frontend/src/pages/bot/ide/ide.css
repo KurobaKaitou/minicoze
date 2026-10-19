@@ -421,7 +421,6 @@
   min-height: 0;
 }
 
-
 .debug-chat-body {
   flex: 1;
   min-height: 0;
@@ -908,4 +907,297 @@
 
 .chat-clear-btn:not(:disabled):hover {
   color: var(--mc-text);
+}
+
+/* ---------- 知识库召回卡片 ---------- */
+/* 和工具卡同族：过程卡片不是「谁说的话」，所以不套气泡、默认折叠 */
+.mc-kb {
+  max-width: 100%;
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  background: var(--mc-bg-container);
+  overflow: hidden;
+}
+
+.mc-kb-error {
+  border-color: var(--mc-error);
+}
+
+.mc-kb-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--mc-text);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mc-kb-head:hover {
+  background: var(--mc-fill-quaternary);
+}
+
+.mc-kb-icon {
+  color: var(--mc-text-secondary);
+  font-size: 13px;
+}
+
+.mc-kb-title {
+  font-weight: 500;
+}
+
+.mc-kb-meta {
+  color: var(--mc-text-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-kb-tag {
+  margin-inline-end: 0;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.mc-kb-toggle {
+  margin-left: auto;
+  color: var(--mc-text-tertiary);
+  font-size: 11px;
+}
+
+.mc-kb-list {
+  border-top: 1px solid var(--mc-border);
+  padding: 2px 0;
+}
+
+.mc-kb-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--mc-text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mc-kb-item:hover {
+  background: var(--mc-fill-quaternary);
+}
+
+.mc-kb-index {
+  flex: none;
+  color: var(--mc-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-kb-doc {
+  flex: 0 1 auto;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-kb-preview {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--mc-text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 比分条：细扁、低对比，只用来横向比大小 */
+.mc-kb-score {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.mc-kb-score-track {
+  position: relative;
+  width: 56px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--mc-fill-tertiary);
+  overflow: hidden;
+}
+
+.mc-kb-score-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: var(--mc-primary);
+}
+
+.mc-kb-score-value {
+  color: var(--mc-text-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-kb-empty {
+  border-top: 1px solid var(--mc-border);
+  padding: 8px 10px;
+  color: var(--mc-text-tertiary);
+  font-size: 12px;
+}
+
+.mc-kb-detail-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--mc-border);
+}
+
+/* 弹窗里的切片全文：限高滚动，长文档不把窗口撑爆 */
+.mc-kb-md {
+  max-height: 52vh;
+  padding-top: 8px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+/* 答案正文里的 [n] 引用徽标：上标小方块，可点 */
+.md-body .mc-cite {
+  margin: 0 1px;
+  padding: 0 3px;
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  background: var(--mc-primary-bg);
+  color: var(--mc-primary);
+  font-size: 10px;
+  line-height: 14px;
+  vertical-align: super;
+  cursor: pointer;
+}
+
+.md-body .mc-cite:hover {
+  border-color: var(--mc-primary);
+}
+
+/* 召回节点展开后的内容区：同 .tool-chain-body 的间距规矩 */
+.kb-chain-body {
+  display: flex;
+  flex-direction: column;
+  padding-top: 4px;
+}
+
+.kb-chain-empty {
+  padding-top: 4px;
+  color: var(--mc-text-tertiary);
+  font-size: 12px;
+}
+
+/* ThoughtChain 里的召回节点：撑满对话宽度（它默认按内容宽，会缩成一小条） */
+.kb-chain {
+  width: 100%;
+  min-width: 0;
+}
+
+/* 失效引用：模型写了本轮不存在的编号，灰掉且不可点 */
+.md-body .mc-cite-missing {
+  border-color: var(--mc-border);
+  background: transparent;
+  color: var(--mc-text-tertiary);
+  cursor: default;
+}
+
+/* 召回节点在窄栏下的排版：
+   1. 标题允许折行 —— 否则「N 条命中 / 耗时」会被挤出可视区
+   2. 切片改成两行（编号+文档名+分数 / 预览另起一行），避免横向溢出 */
+.kb-chain .tool-chain-title {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.kb-chain .mc-kb-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.kb-chain .mc-kb-index {
+  grid-column: 1;
+}
+
+.kb-chain .mc-kb-doc {
+  grid-column: 2;
+  max-width: none;
+}
+
+.kb-chain .mc-kb-score {
+  grid-column: 3;
+}
+
+.kb-chain .mc-kb-preview {
+  grid-column: 1 / -1;
+}
+
+/* 过程链：撑满宽度 + 节点之间画竖线（把「一轮的几步」连起来） */
+.process-chain {
+  width: 100%;
+  min-width: 0;
+}
+
+.process-chain .tool-chain-title {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.process-chain .ant-thought-chain-node {
+  position: relative;
+}
+
+.process-chain .ant-thought-chain-node:not(:last-child)::after {
+  /* antd 自带一条 .ant-thought-chain-node::after 规则，content 得压过它 */
+  content: '' !important;
+  position: absolute;
+  left: 9px;
+  top: 24px;
+  bottom: 2px;
+  width: 1px;
+  background: var(--mc-border);
+}
+
+/* 召回节点展开后的切片行：窄栏下分两行，别横向溢出 */
+.process-chain .mc-kb-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.process-chain .mc-kb-index {
+  grid-column: 1;
+}
+
+.process-chain .mc-kb-doc {
+  grid-column: 2;
+  max-width: none;
+}
+
+.process-chain .mc-kb-score {
+  grid-column: 3;
+}
+
+.process-chain .mc-kb-preview {
+  grid-column: 1 / -1;
+}
+
+/* 过程链与正文在同一个气泡里：链在上、正文在下，中间留一点呼吸 */
+.mc-assistant-content > .process-chain {
+  margin-bottom: 10px;
 }

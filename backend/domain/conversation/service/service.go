@@ -23,6 +23,7 @@ type CreateMessageParams struct {
 	MessageType    entity.MessageType
 	ModelContent   string
 	Ext            string
+	MetaInfo       string
 }
 type ConversationService interface {
 	// conversation
