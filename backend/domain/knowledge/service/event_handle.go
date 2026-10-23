@@ -72,8 +72,10 @@ func (s *serviceImpl) HandleMessage(ctx context.Context, body []byte) error {
 		err = s.handleDeleteKnowledgeData(ctx, ev)
 	case entity.EventTypeDropKnowledge:
 		err = s.handleDropKnowledge(ctx, ev)
-	case entity.EventTypeIndexSlice, entity.EventTypeDocumentReview:
-		logs.CtxInfof(ctx, "[knowledge] event %s not implemented until M5/M6, ack and skip", ev.Type)
+	case entity.EventTypeIndexSlice:
+		err = s.handleIndexSlice(ctx, ev)
+	case entity.EventTypeDocumentReview:
+		logs.CtxInfof(ctx, "[knowledge] event %s not implemented until M6, ack and skip", ev.Type)
 	default:
 		logs.CtxWarnf(ctx, "[knowledge] unknown event type %q, ack and skip", ev.Type)
 	}
@@ -169,6 +171,17 @@ func (s *serviceImpl) chunkDocument(ctx context.Context, docDO *entity.Document)
 	if len(chunks) == 0 {
 		return nonRetryable(errorx.New(errno.ErrKnowledgeInvalidParamCode,
 			errorx.KV("msg", "no indexable text after parsing (file is empty or only separators)")))
+	}
+
+	// 预切片审阅
+	if reviewEnabled() {
+		if err := s.savePreSlices(ctx, docDO, engine, markdown, chunks); err != nil {
+			return err
+		}
+		if err := s.DocumentRepo.SetStatus(ctx, docDO.ID, int16(entity.DocumentStatusReview)); err != nil {
+			return err
+		}
+		logs.CtxInfof(ctx, "[knowledge] document %d is waiting for review (%d chunks)", docDO.ID, len(chunks))
 	}
 
 	// 派生(PG 正文): 切片先落 status = 0 处理中
@@ -339,6 +352,42 @@ func (s *serviceImpl) readParsedCache(ctx context.Context, key string) (string, 
 		return "", false
 	}
 	return string(b), true
+}
+
+func (s *serviceImpl) handleIndexSlice(ctx context.Context, ev *entity.Event) error {
+	if ev.Slice == nil || ev.Slice.ID <= 0 {
+		return nil
+	}
+	sliceDO, err := s.SliceRepo.GetByID(ctx, ev.Slice.ID)
+	if err != nil {
+		return err
+	}
+	if sliceDO == nil {
+		logs.CtxInfof(ctx, "[knowledge] slice %d is gone, ack and skip", ev.Slice.ID)
+		return nil
+	}
+	docDO, err := s.DocumentRepo.GetByID(ctx, sliceDO.DocumentID)
+	if err != nil {
+		if codeOf(err) == errno.ErrKnowledgeDocumentNotFoundCode {
+			return nil
+		}
+		return err
+	}
+	if docDO == nil {
+		return nil
+	}
+	if err = s.indexToMilvus(ctx, docDO, []*entity.Slice{sliceDO}); err != nil {
+		return err
+	}
+	if err := s.indexToES(ctx, docDO, []*entity.Slice{sliceDO}); err != nil {
+		return err
+	}
+	if err := s.SliceRepo.UpdateStatus(ctx, []int64{sliceDO.ID}, int16(entity.SliceStatusEffective)); err != nil {
+		return err
+	}
+	logs.CtxInfof(ctx, "[knowledge] slice %d re-indexed (knowledge=%d document=%d)", sliceDO.ID, sliceDO.KnowledgeID, sliceDO.DocumentID)
+	return nil
+
 }
 
 // handleDeleteKnowledgeData 删文档 / 删切片后清检索引擎里的副本。

@@ -36,12 +36,18 @@ func Register(r *server.Hertz) {
 				_document.POST("/delete", append(_deletedocumentMw(), knowledge.DeleteDocument)...)
 				_document.GET("/list", append(_listdocumentMw(), knowledge.ListDocument)...)
 				_document.POST("/resegment", append(_resegmentMw(), knowledge.Resegment)...)
+				_document.GET("/review", append(_getdocumentreviewMw(), knowledge.GetDocumentReview)...)
+				_review := _document.Group("/review", _reviewMw()...)
+				_review.POST("/confirm", append(_confirmdocumentreviewMw(), knowledge.ConfirmDocumentReview)...)
 				_document.POST("/update", append(_updatedocumentMw(), knowledge.UpdateDocument)...)
 				_document.POST("/upload", append(_uploaddocumentfileMw(), knowledge.UploadDocumentFile)...)
 			}
 			{
 				_slice := _knowledge.Group("/slice", _sliceMw()...)
+				_slice.POST("/create", append(_createsliceMw(), knowledge.CreateSlice)...)
+				_slice.POST("/delete", append(_deletesliceMw(), knowledge.DeleteSlice)...)
 				_slice.GET("/list", append(_listsliceMw(), knowledge.ListSlice)...)
+				_slice.POST("/update", append(_updatesliceMw(), knowledge.UpdateSlice)...)
 			}
 		}
 	}

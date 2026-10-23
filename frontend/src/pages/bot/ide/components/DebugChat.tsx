@@ -968,7 +968,7 @@ export function DebugChat({
                 variant: 'borderless',
                 // 和工具卡同一族的图标槽位：卡片左边对齐助手正文
                 avatar: (
-                  <span className="mc-avatar-emoji mc-avatar-tool">✦</span>
+                  <span className="mc-avatar-emoji mc-avatar-tool">📚</span>
                 ),
               },
             }}

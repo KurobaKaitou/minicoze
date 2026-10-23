@@ -3,6 +3,7 @@ package entity
 // ReviewStatus 预切片审阅状态。
 type ReviewStatus int16
 
+const ReviewDefaultVersion = 1
 const (
 	ReviewStatusProcessing ReviewStatus = 0 // 处理中
 	ReviewStatusCompleted  ReviewStatus = 1 // 已完成

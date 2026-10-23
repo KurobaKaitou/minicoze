@@ -13,6 +13,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/infra/eventbus"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen"
 	"github.com/KurobaKaitou/minicoze/backend/infra/milvus"
+	"github.com/KurobaKaitou/minicoze/backend/infra/rerank"
 	"github.com/KurobaKaitou/minicoze/backend/infra/storage"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/KurobaKaitou/minicoze/backend/types/consts"
@@ -31,11 +32,12 @@ const (
 
 func InitService(ctx context.Context, db *gorm.DB, storage storage.Storage, idGen idgen.IDGenerator,
 	producer eventbus.Producer, consumer eventbus.Consumer, docParser parser.Manager, embedder embedding.Embedder, vectorStore milvus.VectorStore,
-	textStore es.Client, userSVC userService.UserService) (*ApplicationService, knowledgeService.KnowledgeService) {
+	textStore es.Client, reranker rerank.Reranker, userSVC userService.UserService) (*ApplicationService, knowledgeService.KnowledgeService) {
 	domainSVC := knowledgeService.NewKnowledgeDomain(ctx, &knowledgeService.Components{
 		KnowledgeRepo: repository.NewKnowledgeRepo(db),
 		DocumentRepo:  repository.NewDocumentRepo(db),
 		SliceRepo:     repository.NewSliceRepo(db),
+		ReviewRepo:    repository.NewReviewRepo(db),
 		Storage:       storage,
 		IDGen:         idGen,
 		Producer:      producer,
@@ -43,6 +45,7 @@ func InitService(ctx context.Context, db *gorm.DB, storage storage.Storage, idGe
 		Embedder:      embedder,
 		VectorStore:   vectorStore,
 		TextStore:     textStore,
+		Reranker:      reranker,
 	})
 	ApplicationSVC.DomainSVC = domainSVC
 	ApplicationSVC.UserSVC = userSVC

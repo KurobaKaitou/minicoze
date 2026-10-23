@@ -100,3 +100,33 @@ func _resegmentMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _createsliceMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _deletesliceMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _updatesliceMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _reviewMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _getdocumentreviewMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _confirmdocumentreviewMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}

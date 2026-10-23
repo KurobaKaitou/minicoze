@@ -22,8 +22,11 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/infra/oparser/impl/curl"
 	"github.com/KurobaKaitou/minicoze/backend/infra/oparser/impl/openapi"
 	"github.com/KurobaKaitou/minicoze/backend/infra/orm/impl/postgres"
+	"github.com/KurobaKaitou/minicoze/backend/infra/rerank"
+	rerankhttp "github.com/KurobaKaitou/minicoze/backend/infra/rerank/impl/http"
 	"github.com/KurobaKaitou/minicoze/backend/infra/storage"
 	"github.com/KurobaKaitou/minicoze/backend/infra/storage/impl/minio"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/secret"
 	"gorm.io/gorm"
 )
@@ -42,6 +45,7 @@ type AppDependencies struct {
 	Embedder       embedding.Embedder
 	VectorStore    milvus.VectorStore
 	ESClient       es.Client
+	Reranker       rerank.Reranker
 	SessionHMACKey []byte
 }
 
@@ -92,6 +96,11 @@ func Init(ctx context.Context) (*AppDependencies, error) {
 	deps.ESClient, err = elasticsearch.New(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("init elasticsearch failed, err=%w", err)
+	}
+	deps.Reranker, err = rerankhttp.New()
+	if err != nil {
+		logs.CtxWarnf(ctx, "[knowledge] rerank client init failed, fallback to sparse gate: %v", err)
+		deps.Reranker = nil
 	}
 	return deps, nil
 }

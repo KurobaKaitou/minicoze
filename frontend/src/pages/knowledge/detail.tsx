@@ -31,6 +31,7 @@ import {
   DeleteOutlined,
   EditOutlined,
   InboxOutlined,
+  PlusOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
 import {PageHeader} from '@/components/PageHeader';
@@ -782,6 +783,48 @@ function DocChunks({documentId}: { documentId: number }) {
    */
   const [reading, setReading] = useState<number | null>(null);
 
+  const qc = useQueryClient();
+  const {message} = App.useApp();
+  /** 正在编辑的目标：slice=null 表示新增 */
+  const [editing, setEditing] = useState<{slice: SliceInfo | null} | null>(
+    null,
+  );
+
+  const refreshChunks = () =>
+    qc.invalidateQueries({queryKey: ['knowledge-chunks', documentId]});
+
+  const saveMut = useMutation({
+    mutationFn: (v: {content: string; headingPath: string}) =>
+      editing?.slice
+        ? knowledgeApi.updateSlice({
+            slice_id: editing.slice.slice_id,
+            content: v.content,
+            heading_path: v.headingPath,
+          })
+        : knowledgeApi.createSlice({
+            document_id: documentId,
+            content: v.content,
+            heading_path: v.headingPath,
+          }),
+    onSuccess: () => {
+      setEditing(null);
+      message.success('已保存，索引重建中（几秒后生效）');
+      refreshChunks();
+      // index_slice 是异步的：2.5s 后再刷一次，「处理中」会自动变成「生效」
+      setTimeout(refreshChunks, 2500);
+    },
+    onError: (e: Error) => message.error(e.message),
+  });
+
+  const delMut = useMutation({
+    mutationFn: (sliceId: number) => knowledgeApi.deleteSlice(sliceId),
+    onSuccess: () => {
+      message.success('已删除，索引清理中');
+      refreshChunks();
+    },
+    onError: (e: Error) => message.error(e.message),
+  });
+
   const fetchPage =
     reading === null ? page : Math.floor(reading / CHUNK_PAGE_SIZE) + 1;
   const {data, isLoading, isError, error} = useQuery({
@@ -801,6 +844,20 @@ function DocChunks({documentId}: { documentId: number }) {
 
   return (
     <div className="kb-chunks">
+      <div className="kb-chunks-toolbar">
+        <span className="kb-chunks-hint">
+          共 {total} 条 · 手工改完会自动重建这一条的索引
+        </span>
+        <Button
+          size="small"
+          type="primary"
+          icon={<PlusOutlined/>}
+          onClick={() => setEditing({slice: null})}
+        >
+          新增切片
+        </Button>
+      </div>
+
       {isLoading ? <Spin size="small"/> : null}
 
       {isError ? (
@@ -824,6 +881,8 @@ function DocChunks({documentId}: { documentId: number }) {
             slice={s}
             active={reading === globalIndex}
             onOpen={() => setReading(globalIndex)}
+            onEdit={() => setEditing({slice: s})}
+            onDelete={() => delMut.mutate(s.slice_id)}
           />
         );
       })}
@@ -844,6 +903,15 @@ function DocChunks({documentId}: { documentId: number }) {
         </div>
       ) : null}
 
+      {editing ? (
+        <SliceEditModal
+          slice={editing.slice}
+          saving={saveMut.isPending}
+          onCancel={() => setEditing(null)}
+          onSubmit={(v) => saveMut.mutate(v)}
+        />
+      ) : null}
+
       <SliceReader
         open={reading !== null}
         slice={readingSlice}
@@ -860,15 +928,73 @@ function DocChunks({documentId}: { documentId: number }) {
   );
 }
 
+/** 新增 / 编辑切片：用 key 强制重建（打开即初始化，不写 useEffect） */
+function SliceEditModal({
+  slice,
+  saving,
+  onCancel,
+  onSubmit,
+}: {
+  slice: SliceInfo | null;
+  saving: boolean;
+  onCancel: () => void;
+  onSubmit: (v: {content: string; headingPath: string}) => void;
+}) {
+  const [content, setContent] = useState(slice?.content ?? '');
+  const [headingPath, setHeadingPath] = useState(slice?.heading_path ?? '');
+  const len = Array.from(content).length;
+  const tooLong = len > 8000;
+  return (
+    <Modal
+      open
+      centered
+      width={720}
+      destroyOnHidden
+      title={slice ? `编辑切片 #${slice.sequence}` : '新增切片'}
+      okText="保存"
+      cancelText="取消"
+      confirmLoading={saving}
+      okButtonProps={{disabled: !content.trim() || tooLong}}
+      onCancel={onCancel}
+      onOk={() => onSubmit({content: content.trim(), headingPath})}
+    >
+      <div className="kb-slice-edit">
+        <label className="kb-slice-edit-label">标题路径（可选）</label>
+        <Input
+          value={headingPath}
+          maxLength={200}
+          placeholder="例如：产品手册 › 安装 › Windows"
+          onChange={(e) => setHeadingPath(e.target.value)}
+        />
+        <label className="kb-slice-edit-label">切片正文</label>
+        <Input.TextArea
+          value={content}
+          autoSize={{minRows: 8, maxRows: 16}}
+          placeholder="这段文字会原样入库，并作为检索与引用的内容"
+          onChange={(e) => setContent(e.target.value)}
+        />
+        <div className="kb-slice-edit-meta">
+          {len} / 8000 字
+          {tooLong ? <span className="text-danger"> · 超出上限</span> : null}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 /** 一条分段的预览行：整行可点，也支持键盘（Tab 聚焦后 Enter / 空格打开） */
 function ChunkRow({
                     slice,
                     active,
                     onOpen,
+                    onEdit,
+                    onDelete,
                   }: {
   slice: SliceInfo;
   active: boolean;
   onOpen: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
 }) {
   return (
     <div
@@ -898,6 +1024,34 @@ function ChunkRow({
           : ''}
         {slice.hit > 0 ? `命中 ${slice.hit} · ` : ''}
         {slice.content.length} 字
+      </span>
+      <span className="kb-chunk-actions">
+        <Button
+          size="small"
+          type="text"
+          icon={<EditOutlined/>}
+          title="编辑这条切片"
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit();
+          }}
+        />
+        <Popconfirm
+          title="删除这条切片？"
+          description="删除后索引里也会移除，可能几秒后才彻底消失"
+          okText="删除"
+          cancelText="取消"
+          onConfirm={() => onDelete()}
+        >
+          <Button
+            size="small"
+            type="text"
+            danger
+            icon={<DeleteOutlined/>}
+            title="删除这条切片"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </Popconfirm>
       </span>
     </div>
   );

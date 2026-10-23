@@ -67,3 +67,12 @@ func NewDropKnowledgeEvent(knowledgeID int64) *Event {
 		KnowledgeID: knowledgeID,
 	}
 }
+
+func NewIndexSliceEvent(knowledgeID int64, slice *Slice) *Event {
+	return &Event{
+		Type:        EventTypeIndexSlice,
+		Version:     EventVersionV1,
+		KnowledgeID: knowledgeID,
+		Slice:       slice,
+	}
+}

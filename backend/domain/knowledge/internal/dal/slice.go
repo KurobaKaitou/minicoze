@@ -2,6 +2,7 @@ package dal
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -137,6 +138,59 @@ func (dao *SliceDAO) ListByDocument(ctx context.Context, documentID int64, offse
 		return nil, 0, fmt.Errorf("list document slices: %w", err)
 	}
 	return slices.Transform(slicePOs, slicePo2Do), total, nil
+}
+
+func (dao *SliceDAO) Create(ctx context.Context, sliceDO *entity.Slice) error {
+	slicePO := sliceDo2Po(sliceDO)
+	if err := dao.query.KnowledgeDocumentSlice.WithContext(ctx).Create(slicePO); err != nil {
+		return fmt.Errorf("create slice: %w", err)
+	}
+	sliceDO.ID = slicePO.ID
+	return nil
+}
+
+func (dao *SliceDAO) GetByID(ctx context.Context, sliceID int64) (*entity.Slice, error) {
+	s := dao.query.KnowledgeDocumentSlice
+	slicePO, err := s.WithContext(ctx).Where(s.ID.Eq(sliceID)).First()
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get slice by id: %w", err)
+	}
+	return slicePo2Do(slicePO), nil
+}
+
+func (dao *SliceDAO) UpdateContent(ctx context.Context, sliceID int64, content, headingPath string) error {
+	s := dao.query.KnowledgeDocumentSlice
+	if _, err := s.WithContext(ctx).Where(s.ID.Eq(sliceID)).
+		UpdateSimple(
+			s.Content.Value(content),
+			s.HeadingPath.Value(headingPath),
+		); err != nil {
+		return fmt.Errorf("update slice content: %w", err)
+	}
+	return nil
+}
+
+func (dao *SliceDAO) DeleteByID(ctx context.Context, sliceID int64) error {
+	s := dao.query.KnowledgeDocumentSlice
+	if _, err := s.WithContext(ctx).Where(s.ID.Eq(sliceID)).Updates(map[string]interface{}{"deleted_at": time.Now().UnixMilli()}); err != nil {
+		return fmt.Errorf("delete slice by id: %w", err)
+	}
+	return nil
+}
+
+func (dao *SliceDAO) MaxSequence(ctx context.Context, documentID int64) (float64, error) {
+	s := dao.query.KnowledgeDocumentSlice
+	slicePO, err := s.WithContext(ctx).Where(s.DocumentID.Eq(documentID)).Order(s.Sequence.Desc()).First()
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("max slice sequence: %w", err)
+	}
+	return slicePO.Sequence, nil
 }
 
 func slicePo2Do(slicePO *model.KnowledgeDocumentSlice) *entity.Slice {

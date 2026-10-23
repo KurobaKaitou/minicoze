@@ -124,6 +124,15 @@ func (dao *KnowledgeDAO) Delete(ctx context.Context, knowledgeID int64) error {
 	})
 }
 
+func (dao *DocumentDAO) SetStatus(ctx context.Context, documentID int64, status int16) error {
+	if _, err := dao.query.KnowledgeDocument.WithContext(ctx).
+		Where(dao.query.KnowledgeDocument.ID.Eq(documentID)).
+		UpdateSimple(dao.query.KnowledgeDocument.Status.Value(status)); err != nil {
+		return fmt.Errorf("set document status:%w", err)
+	}
+	return nil
+}
+
 func knowledgeDo2Po(knowledgeDO *entity.Knowledge) *model.Knowledge {
 	return &model.Knowledge{
 		Name:        knowledgeDO.Name,

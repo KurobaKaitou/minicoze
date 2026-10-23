@@ -9,6 +9,7 @@ import type {
   FormatType,
   KnowledgeInfo,
   ParsingStrategy,
+  SliceInfo,
   SliceListData,
   SourceType,
 } from './types';
@@ -137,6 +138,28 @@ export const knowledgeApi = {
     if (params?.size) q.set('size', String(params.size));
     return get<SliceListData>(`/knowledge/slice/list?${q.toString()}`);
   },
+
+  /**
+   * 手工新增一条切片。
+   * 后端落库后投 index_slice 异步灌索引，所以返回的 status 先是 0（处理中），
+   * 事件消费完才变 1（生效）—— 前端刷新列表就能看到。
+   */
+  createSlice: (payload: {
+    document_id: number;
+    content: string;
+    heading_path?: string;
+  }) => post<{ slice: SliceInfo }>('/knowledge/slice/create', payload),
+
+  /** 改正文/标题路径：同样走异步重建索引 */
+  updateSlice: (payload: {
+    slice_id: number;
+    content: string;
+    heading_path?: string;
+  }) => post<{ slice: SliceInfo }>('/knowledge/slice/update', payload),
+
+  /** 删切片：软删 PG，索引副本由 delete_knowledge_data 事件清（有几秒可见延迟） */
+  deleteSlice: (sliceId: number) =>
+    post<null>('/knowledge/slice/delete', { slice_id: sliceId }),
 
   // ---------- 检索测试（M3：dense 一路；M4 起多路 + RRF 融合） ----------
 

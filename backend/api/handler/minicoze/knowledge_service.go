@@ -281,3 +281,94 @@ func Resegment(ctx context.Context, c *app.RequestContext) {
 
 	c.JSON(http.StatusOK, resp)
 }
+
+// CreateSlice .
+// @router /api/knowledge/slice/create [POST]
+func CreateSlice(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req knowledge.CreateSliceRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+	resp, err := application.ApplicationSVC.CreateSlice(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+// UpdateSlice .
+// @router /api/knowledge/slice/update [POST]
+func UpdateSlice(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req knowledge.UpdateSliceRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := application.ApplicationSVC.UpdateSlice(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+// DeleteSlice .
+// @router /api/knowledge/slice/delete [POST]
+func DeleteSlice(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req knowledge.DeleteSliceRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := application.ApplicationSVC.DeleteSlice(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+// GetDocumentReview .
+// @router /api/knowledge/document/review [GET]
+func GetDocumentReview(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req knowledge.GetDocumentReviewRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp := new(knowledge.GetDocumentReviewResponse)
+
+	c.JSON(http.StatusOK, resp)
+}
+
+// ConfirmDocumentReview .
+// @router /api/knowledge/document/review/confirm [POST]
+func ConfirmDocumentReview(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req knowledge.ConfirmDocumentReviewRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp := new(knowledge.ConfirmDocumentReviewResponse)
+
+	c.JSON(http.StatusOK, resp)
+}

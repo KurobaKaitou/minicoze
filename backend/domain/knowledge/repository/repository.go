@@ -20,6 +20,10 @@ func NewSliceRepo(db *gorm.DB) SliceRepository {
 	return dal.NewSliceDAO(db)
 }
 
+func NewReviewRepo(db *gorm.DB) ReviewRepository {
+	return dal.NewReviewDAO(db)
+}
+
 type KnowledgeRepository interface {
 	// Create 写入知识库本体
 	Create(ctx context.Context, knowledgeDO *entity.Knowledge) error
@@ -74,6 +78,8 @@ type DocumentRepository interface {
 	ListStale(ctx context.Context, staleBefore int64, limit int) ([]*entity.Document, error)
 
 	ResetForReindex(ctx context.Context, documentID int64, parseRule *entity.DocumentParseRule) error
+
+	SetStatus(ctx context.Context, documentID int64, status int16) error
 }
 
 type SliceRepository interface {
@@ -89,4 +95,21 @@ type SliceRepository interface {
 	UpdateStatus(ctx context.Context, sliceIDs []int64, status int16) error
 
 	ListByIDs(ctx context.Context, sliceIDs []int64) ([]*entity.Slice, error)
+
+	// Create 新建一条切片（ID / Sequence 由 service 层算好）
+	Create(ctx context.Context, sliceDO *entity.Slice) error
+	// GetByID 取单条；不存在返回 (nil, nil)，由上层决定要不要报错
+	GetByID(ctx context.Context, sliceID int64) (*entity.Slice, error)
+	// UpdateContent 只改可编辑字段（正文 / 标题路径）
+	UpdateContent(ctx context.Context, sliceID int64, content, headingPath string) error
+	// DeleteByID 软删（deleted_at）；检索侧副本由 delete_knowledge_data 事件清
+	DeleteByID(ctx context.Context, sliceID int64) error
+	// MaxSequence 该文档当前最大序号，手工新增时用它 +1
+	MaxSequence(ctx context.Context, documentID int64) (float64, error)
+}
+
+type ReviewRepository interface {
+	GetByURI(ctx context.Context, knowledgeID int64, uri string) (*entity.Review, error)
+	Upsert(ctx context.Context, reviewDO *entity.Review) error
+	UpdateStatus(ctx context.Context, reviewID int64, status entity.ReviewStatus) error
 }

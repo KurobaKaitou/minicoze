@@ -904,3 +904,51 @@
   border: 1px solid var(--mc-border);
   border-radius: 2px;
 }
+
+/* ---------- 切片管理 ---------- */
+
+.kb-chunks-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.kb-chunks-hint {
+  color: var(--mc-text-tertiary);
+  font-size: 12px;
+}
+
+/* 行内操作：hover 或当前行才出现，列表平时保持安静 */
+.kb-chunk-actions {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  margin-left: 4px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.kb-chunk:hover .kb-chunk-actions,
+.kb-chunk-active .kb-chunk-actions {
+  opacity: 1;
+}
+
+.kb-slice-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kb-slice-edit-label {
+  margin-top: 6px;
+  color: var(--mc-text-secondary);
+  font-size: 12px;
+}
+
+.kb-slice-edit-meta {
+  color: var(--mc-text-tertiary);
+  font-size: 12px;
+  text-align: right;
+}

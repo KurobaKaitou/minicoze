@@ -15,6 +15,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/infra/eventbus"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen"
 	"github.com/KurobaKaitou/minicoze/backend/infra/milvus"
+	"github.com/KurobaKaitou/minicoze/backend/infra/rerank"
 	"github.com/KurobaKaitou/minicoze/backend/infra/storage"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/types/consts"
@@ -32,6 +33,7 @@ type Components struct {
 	KnowledgeRepo repository.KnowledgeRepository
 	DocumentRepo  repository.DocumentRepository
 	SliceRepo     repository.SliceRepository
+	ReviewRepo    repository.ReviewRepository
 	Storage       storage.Storage
 	IDGen         idgen.IDGenerator
 	Producer      eventbus.Producer
@@ -39,10 +41,109 @@ type Components struct {
 	Embedder      embedding.Embedder
 	VectorStore   milvus.VectorStore
 	TextStore     es.Client
+	Reranker      rerank.Reranker
 }
 
 type serviceImpl struct {
 	*Components
+}
+
+const maxSliceContentRunes = 8000
+
+func (s *serviceImpl) CreateSlice(ctx context.Context, params CreateSliceParams) (*entity.Slice, error) {
+	content := strings.TrimSpace(params.Content)
+	if params.DocumentID <= 0 || content == "" {
+		return nil, errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "document_id and content are required"))
+	}
+	if n := len([]rune(content)); n > maxSliceContentRunes {
+		return nil, errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", fmt.Sprintf("content too long: %d > %d runes", n, maxSliceContentRunes)))
+	}
+	docDO, err := s.DocumentRepo.GetByID(ctx, params.DocumentID)
+	if err != nil {
+		return nil, err
+	}
+	if docDO == nil {
+		return nil, errorx.New(errno.ErrKnowledgeDocumentNotFoundCode)
+	}
+	maxSequence, err := s.SliceRepo.MaxSequence(ctx, params.DocumentID)
+	if err != nil {
+		return nil, err
+	}
+	sliceDO := &entity.Slice{
+		KnowledgeID: docDO.KnowledgeID,
+		DocumentID:  params.DocumentID,
+		Content:     content,
+		HeadingPath: strings.TrimSpace(params.HeadingPath),
+		Sequence:    maxSequence + 1,
+		CreatorID:   params.UserID,
+		SpaceID:     docDO.SpaceID,
+		Status:      entity.SliceStatusProcessing,
+	}
+	if err := s.SliceRepo.Create(ctx, sliceDO); err != nil {
+		return nil, err
+	}
+	if err := s.emit(ctx, entity.NewIndexSliceEvent(docDO.KnowledgeID, sliceDO)); err != nil {
+		return nil, err
+	}
+	return sliceDO, nil
+}
+
+func (s *serviceImpl) GetSlice(ctx context.Context, sliceID int64) (*entity.Slice, error) {
+	if sliceID <= 0 {
+		return nil, errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "slice id is required"))
+	}
+	sliceDO, err := s.SliceRepo.GetByID(ctx, sliceID)
+	if err != nil {
+		return nil, err
+	}
+	if sliceDO == nil {
+		return nil, errorx.New(errno.ErrKnowledgeSliceNotFoundCode)
+	}
+	return sliceDO, nil
+}
+
+func (s *serviceImpl) UpdateSlice(ctx context.Context, params UpdateSliceParams) (*entity.Slice, error) {
+	content := strings.TrimSpace(params.Content)
+	if params.SliceID <= 0 || content == "" {
+		return nil, errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "slice id and content are required"))
+	}
+	if n := len([]rune(content)); n > maxSliceContentRunes {
+		return nil, errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", fmt.Sprintf("content too long: %d > %d runes", n, maxSliceContentRunes)))
+	}
+	sliceDO, err := s.SliceRepo.GetByID(ctx, params.SliceID)
+	if err != nil {
+		return nil, err
+	}
+	if sliceDO == nil {
+		return nil, errorx.New(errno.ErrKnowledgeSliceNotFoundCode)
+	}
+	headingPath := strings.TrimSpace(params.HeadingPath)
+	if headingPath == "" {
+		headingPath = sliceDO.HeadingPath
+	}
+	if err := s.SliceRepo.UpdateContent(ctx, params.SliceID, content, headingPath); err != nil {
+		return nil, err
+	}
+	sliceDO.Content = content
+	sliceDO.HeadingPath = headingPath
+	if err := s.emit(ctx, entity.NewIndexSliceEvent(sliceDO.KnowledgeID, sliceDO)); err != nil {
+		return nil, err
+	}
+	return sliceDO, nil
+}
+
+func (s *serviceImpl) DeleteSlice(ctx context.Context, sliceID, userID int64) error {
+	if sliceID <= 0 {
+		return errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "slice id is required"))
+	}
+	sliceDO, err := s.SliceRepo.GetByID(ctx, sliceID)
+	if err != nil {
+		return err
+	}
+	if err := s.SliceRepo.DeleteByID(ctx, sliceDO.ID); err != nil {
+		return err
+	}
+	return s.emit(ctx, entity.NewDeleteKnowledgeDataEvent(sliceDO.KnowledgeID, []int64{sliceID}))
 }
 
 func (s *serviceImpl) ResegmentDocuments(ctx context.Context, params ResegmentParams, userID int64) ([]int64, error) {

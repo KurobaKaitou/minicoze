@@ -9,6 +9,7 @@ const (
 	DocumentStatusEnable    DocumentStatus = 1  // 生效
 	DocumentStatusDisable   DocumentStatus = 2  // 停用
 	DocumentStatusDeleted   DocumentStatus = 3  // 已删
+	DocumentStatusReview    DocumentStatus = 5  // 审阅
 	DocumentStatusFailed    DocumentStatus = 9  // 失败
 )
 

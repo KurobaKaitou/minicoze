@@ -20,6 +20,8 @@ const (
 	maxChatRetrieveTopK     = 20
 
 	defaultChatMinSparse = 0.05
+
+	defaultChatMinRerank = 0.3
 )
 
 type ChatRetrieveParams struct {
@@ -28,6 +30,8 @@ type ChatRetrieveParams struct {
 	TopK         int32
 
 	MinSparse *float32
+
+	MinRerank *float32
 }
 
 type Citation struct {
@@ -36,8 +40,9 @@ type Citation struct {
 	DocumentID   int64
 	KnowledgeID  int64
 	DocumentName string
-	Score        float32
-	Content      string
+
+	Score   float32
+	Content string
 }
 
 type ChatRetrieveResult struct {
@@ -50,6 +55,9 @@ type ChatRetrieveResult struct {
 
 	Filtered  int
 	MinSparse float32
+	MinRerank float32
+
+	RerankError string
 }
 
 type knowledgeRoutes struct {
@@ -94,6 +102,12 @@ func (s *serviceImpl) RetrieveForChat(ctx context.Context, params ChatRetrievePa
 		minSparse = *params.MinSparse
 	}
 	result.MinSparse = minSparse
+
+	minRerank := float32(defaultChatMinRerank)
+	if params.MinRerank != nil {
+		minRerank = *params.MinRerank
+	}
+	result.MinRerank = minRerank
 
 	// search vector: dense + sparse common use once code
 	embedStart := time.Now()
@@ -174,6 +188,52 @@ func (s *serviceImpl) RetrieveForChat(ctx context.Context, params ChatRetrievePa
 		return name
 	}
 
+	// 候选
+	type candidate struct {
+		slice    *entity.Slice
+		rrf      float64
+		sparse   float64
+		reranked bool
+		rerank   float32
+	}
+
+	candidates := make([]*candidate, 0, len(want))
+	for _, id := range want {
+		sliceDO, ok := sliceByID[id]
+		if !ok {
+			continue
+		}
+		candidates = append(candidates, &candidate{slice: sliceDO, rrf: fusedScores[id], sparse: sparseScore[id]})
+	}
+
+	// rerank
+	if s.Reranker != nil && len(candidates) > 0 {
+		texts := make([]string, len(candidates))
+		for i, c := range candidates {
+			texts[i] = truncateRunes(c.slice.Content, 600)
+		}
+
+		rrStart := time.Now()
+		rr, rrErr := s.Reranker.Rerank(ctx, query, texts)
+		result.TimingsMs["rerank"] = time.Since(rrStart).Milliseconds()
+		switch {
+		case rrErr != nil:
+			result.RerankError = rrErr.Error()
+			logs.CtxWarnf(ctx, "[knowledge] rerank query failed,err=%v", rrErr)
+		case len(rr.Scores) != len(candidates):
+			result.RerankError = fmt.Sprintf("rerank score count mismatch: want %d, got %d", len(candidates), len(rr.Scores))
+			logs.CtxWarnf(ctx, "[knowledge] %s,fallback to sparse gate", result.RerankError)
+		default:
+			for i, c := range candidates {
+				c.reranked = true
+				c.rerank = rr.Scores[i]
+			}
+			sort.SliceStable(candidates, func(a, b int) bool {
+				return candidates[a].rerank < candidates[b].rerank
+			})
+		}
+	}
+
 	// 归一化
 	base := 0.0
 	for _, id := range fusedIDs {
@@ -182,34 +242,40 @@ func (s *serviceImpl) RetrieveForChat(ctx context.Context, params ChatRetrievePa
 			break
 		}
 	}
-	for _, id := range want {
-		sliceDO, ok := sliceByID[id]
-		if !ok {
-			continue
-		}
 
-		if minSparse > 0 && sparseScore[id] < float64(minSparse) {
-			result.Filtered++
-			continue
+	for _, c := range candidates {
+		var score float32
+		if c.reranked {
+			if minRerank > 0 && c.rerank < minRerank {
+				result.Filtered++
+				continue
+			}
+			score = c.rerank
+		} else {
+			if minSparse > 0 && c.sparse < float64(minSparse) {
+				result.Filtered++
+				continue
+			}
+			score = float32(normalizeScore(c.rrf, base))
 		}
-		normalized := float32(normalizeScore(fusedScores[id], base))
 		result.Fused = append(result.Fused, &RetrieveHit{
-			SliceID:        id,
-			DocumentID:     sliceDO.DocumentID,
-			Score:          normalized,
-			ContentPreview: previewOf(sliceDO.Content, contentPreviewRunes),
-			Content:        sliceDO.Content,
+			SliceID:        c.slice.ID,
+			DocumentID:     c.slice.DocumentID,
+			Score:          score,
+			ContentPreview: previewOf(c.slice.Content, contentPreviewRunes),
+			Content:        c.slice.Content,
 		})
 		result.Citations = append(result.Citations, &Citation{
 			Index:        int32(len(result.Citations) + 1), // [1] 起
-			SliceID:      id,
-			DocumentID:   sliceDO.DocumentID,
-			KnowledgeID:  sliceDO.KnowledgeID,
-			DocumentName: docNameOf(sliceDO.DocumentID),
-			Score:        normalized,
-			Content:      sliceDO.Content,
+			SliceID:      c.slice.ID,
+			DocumentID:   c.slice.DocumentID,
+			KnowledgeID:  c.slice.KnowledgeID,
+			DocumentName: docNameOf(c.slice.DocumentID),
+			Score:        score,
+			Content:      c.slice.Content,
 		})
 	}
+
 	if len(kids) == 1 {
 		single := make(map[string][]routeHit, 3)
 		prefix := fmt.Sprintf("%d:", kids[0])
@@ -244,4 +310,12 @@ func (s *serviceImpl) retrieveOneKnowledge(ctx context.Context, knowledgeID int6
 	out.hits[routeBM25], out.bm25MS = hits, cost
 
 	return out, nil
+}
+
+func truncateRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
 }

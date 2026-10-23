@@ -251,6 +251,7 @@ services:
       - "8090:8090"                  # 避开 Attu 8000 / MinerU 8080
     volumes:
       - ./data/embedding:/data/hf    # 模型缓存（~2.3GB）：重建镜像/重启都不重下
+      - ./embedding/app.py:/app/app.py:ro    # 开发期挂代码：改完 restart 即生效，不必重建镜像
     healthcheck:
       test: [ "CMD-SHELL", "python -c \"import json,urllib.request,sys; d=json.load(urllib.request.urlopen('http://127.0.0.1:8090/healthz')); sys.exit(0 if d.get('loaded') else 1)\"" ]
       interval: 30s

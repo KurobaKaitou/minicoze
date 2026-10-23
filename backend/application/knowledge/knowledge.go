@@ -313,6 +313,88 @@ func (s *ApplicationService) Resegment(ctx context.Context, req *knowledge.Reseg
 	}, nil
 }
 
+func (s *ApplicationService) CreateSlice(ctx context.Context, req *knowledge.CreateSliceRequest) (resp *knowledge.CreateSliceResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+
+	docDO, err := s.DomainSVC.GetDocument(ctx, req.GetDocumentID())
+	if err != nil {
+		return nil, err
+	}
+	knowledgeDO, err := s.DomainSVC.GetKnowledge(ctx, docDO.KnowledgeID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, knowledgeDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	sliceDO, err := s.DomainSVC.CreateSlice(ctx, knowledgeService.CreateSliceParams{
+		DocumentID:  req.GetDocumentID(),
+		Content:     req.GetContent(),
+		HeadingPath: req.GetHeadingPath(),
+		UserID:      uid,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &knowledge.CreateSliceResponse{
+		Code: 0,
+		Data: &knowledge.CreateSliceData{
+			Slice: sliceDo2To(sliceDO),
+		},
+	}, nil
+}
+
+func (s *ApplicationService) UpdateSlice(ctx context.Context, req *knowledge.UpdateSliceRequest) (resp *knowledge.UpdateSliceResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	sliceDO, err := s.DomainSVC.GetSlice(ctx, req.GetSliceID())
+	if err != nil {
+		return nil, err
+	}
+	knowledgeDO, err := s.DomainSVC.GetKnowledge(ctx, sliceDO.KnowledgeID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, knowledgeDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	sliceDO, err = s.DomainSVC.UpdateSlice(ctx, knowledgeService.UpdateSliceParams{
+		SliceID:     req.GetSliceID(),
+		Content:     req.GetContent(),
+		HeadingPath: req.GetHeadingPath(),
+		UserID:      uid,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &knowledge.UpdateSliceResponse{
+		Code: 0,
+		Data: &knowledge.UpdateSliceData{
+			Slice: sliceDo2To(sliceDO),
+		},
+	}, nil
+}
+
+func (s *ApplicationService) DeleteSlice(ctx context.Context, req *knowledge.DeleteSliceRequest) (resp *knowledge.DeleteSliceResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	sliceDO, err := s.DomainSVC.GetSlice(ctx, req.GetSliceID())
+	if err != nil {
+		return nil, err
+	}
+	knowledgeDO, err := s.DomainSVC.GetKnowledge(ctx, sliceDO.KnowledgeID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, knowledgeDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	if err := s.DomainSVC.DeleteSlice(ctx, req.GetSliceID(), uid); err != nil {
+		return nil, err
+	}
+	return &knowledge.DeleteSliceResponse{
+		Code: 0,
+	}, nil
+}
+
 func knowledgeDo2To(knowledgeDO *entity.Knowledge) *knowledge.KnowledgeInfo {
 	return &knowledge.KnowledgeInfo{
 		KnowledgeID: knowledgeDO.ID,

@@ -286,6 +286,85 @@ struct ResegmentResponse {
     3: required ResegmentData data
 }
 
+struct CreateSliceRequest {
+    1: required i64 document_id
+    2: required string content
+    3: optional string heading_path
+}
+
+struct CreateSliceData {
+    1: required SliceInfo slice
+}
+
+struct CreateSliceResponse {
+    1: required i32 code
+    2: required string msg
+    3: required CreateSliceData data
+}
+
+struct UpdateSliceRequest {
+    1: required i64 slice_id
+    2: required string content
+    3: optional string heading_path
+}
+
+struct UpdateSliceData {
+    1: required SliceInfo slice
+}
+
+struct UpdateSliceResponse {
+    1: required i32 code
+    2: required string msg
+    3: required UpdateSliceData data
+}
+
+struct DeleteSliceRequest {
+    1: required i64 slice_id
+}
+
+struct DeleteSliceResponse {
+    1: required i32 code
+    2: required string msg
+}
+
+// pre slice review
+
+struct PreSliceInfo {
+    1: required double seq
+    2: optional string heading_path
+    3: optional string context_summary
+    4: required string content
+}
+
+struct GetDocumentReviewRequest {
+    1: required i64 document_id
+}
+
+struct DocumentReviewData {
+    1: required i64 document_id
+    2: required i32 status
+    3: optional string engine
+    4: optional i32 markdown_chars
+    5: required list<PreSliceInfo> slices
+}
+
+struct GetDocumentReviewResponse {
+    1: required i32 code
+    2: required string msg
+    3: required DocumentReviewData data
+}
+
+struct ConfirmDocumentReviewRequest {
+    1: required i64 document_id
+    2: required list<PreSliceInfo> slices
+}
+
+struct ConfirmDocumentReviewResponse {
+    1: required i32 code
+    2: required string msg
+    3: required i32 slice_count
+}
+
 service KnowledgeService {
     CreateKnowledgeResponse CreateKnowledge(1: CreateKnowledgeRequest request) (api.post = "/api/knowledge/create")
 
@@ -312,4 +391,14 @@ service KnowledgeService {
     DebugRetrieveResponse DebugRetrieve(1: DebugRetrieveRequest request) (api.post = "/api/knowledge/debug/retrieve")
 
     ResegmentResponse Resegment(1: ResegmentRequest request) (api.post = "/api/knowledge/document/resegment")
+
+    CreateSliceResponse CreateSlice(1: CreateSliceRequest request) (api.post = "/api/knowledge/slice/create")
+
+    UpdateSliceResponse UpdateSlice(1: UpdateSliceRequest request) (api.post = "/api/knowledge/slice/update")
+
+    DeleteSliceResponse DeleteSlice(1: DeleteSliceRequest request) (api.post = "/api/knowledge/slice/delete")
+
+    GetDocumentReviewResponse GetDocumentReview(1: GetDocumentReviewRequest request) (api.get = "/api/knowledge/document/review")
+
+    ConfirmDocumentReviewResponse ConfirmDocumentReview(1: ConfirmDocumentReviewRequest request) (api.post = "/api/knowledge/document/review/confirm")
 }

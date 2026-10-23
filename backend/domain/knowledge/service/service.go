@@ -75,6 +75,20 @@ type DebugRetrieveResult struct {
 	TimingsMs map[string]int64
 	Overlap   map[string]int32
 }
+
+type CreateSliceParams struct {
+	DocumentID  int64
+	Content     string
+	HeadingPath string
+	UserID      int64
+}
+type UpdateSliceParams struct {
+	SliceID     int64
+	Content     string
+	HeadingPath string
+	UserID      int64
+}
+
 type KnowledgeService interface {
 	CreateKnowledge(ctx context.Context, params CreateKnowledgeParams, userID int64) (*entity.Knowledge, error)
 
@@ -108,7 +122,13 @@ type KnowledgeService interface {
 
 	ResegmentDocuments(ctx context.Context, params ResegmentParams, userID int64) ([]int64, error)
 
-	// RetrieveForChat 对话侧检索：三路 + RRF，支持多知识库（逐库召回 → 3×N ranker 融合）。
-	// 返回带编号的 citations（Index 从 1 起，直接对应 LLM 写的 [n]）。
 	RetrieveForChat(ctx context.Context, params ChatRetrieveParams) (*ChatRetrieveResult, error)
+
+	CreateSlice(ctx context.Context, params CreateSliceParams) (*entity.Slice, error)
+
+	UpdateSlice(ctx context.Context, params UpdateSliceParams) (*entity.Slice, error)
+
+	DeleteSlice(ctx context.Context, sliceID, userID int64) error
+
+	GetSlice(ctx context.Context, sliceID int64) (*entity.Slice, error)
 }

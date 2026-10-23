@@ -8,6 +8,7 @@ const (
 	ErrKnowledgeInvalidParamCode     = 400000002
 	ErrKnowledgeDocumentNotFoundCode = 400000003
 	ErrKnowledgeMQSendFailCode       = 400000005
+	ErrKnowledgeSliceNotFoundCode    = 400000006
 )
 
 func init() {
@@ -28,6 +29,10 @@ func init() {
 	)
 	code.Register(
 		ErrKnowledgeMQSendFailCode,
+		"The Knowledge MQ send fail : {msg}",
+		code.WithAffectStability(false),
+	)
+	code.Register(ErrKnowledgeMQSendFailCode,
 		"The Knowledge MQ send fail : {msg}",
 		code.WithAffectStability(false),
 	)
