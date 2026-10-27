@@ -131,4 +131,8 @@ type KnowledgeService interface {
 	DeleteSlice(ctx context.Context, sliceID, userID int64) error
 
 	GetSlice(ctx context.Context, sliceID int64) (*entity.Slice, error)
+
+	GetDocumentReview(ctx context.Context, documentID int64) (*DocumentReviewResult, error)
+
+	ConfirmDocumentReview(ctx context.Context, params ConfirmReviewParams) (int, error)
 }

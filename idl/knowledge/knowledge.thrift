@@ -348,6 +348,10 @@ struct DocumentReviewData {
     5: required list<PreSliceInfo> slices
 }
 
+struct ConfirmDocumentReviewData {
+    1: required i32 slice_count
+}
+
 struct GetDocumentReviewResponse {
     1: required i32 code
     2: required string msg
@@ -362,7 +366,7 @@ struct ConfirmDocumentReviewRequest {
 struct ConfirmDocumentReviewResponse {
     1: required i32 code
     2: required string msg
-    3: required i32 slice_count
+    3: required ConfirmDocumentReviewData data
 }
 
 service KnowledgeService {

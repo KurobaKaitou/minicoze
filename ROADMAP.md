@@ -44,7 +44,7 @@
 | 3 | 对话与会话 | ✅ 完成 |
 | 4 | 智能体（Agent） | ✅ 完成（含三态发布模型） |
 | 5 | 插件与工具 | ✅ 完成（实现为 2 表，见 §5） |
-| 6 | 知识库（RAG） | 🟢 **M1~M4 已完成**（下一步 M5）→ [详情](docs/knowledge/PLAN.md) |
+| 6 | 知识库（RAG） | ✅ **完成**（M1~M5 + RAG 接入对话 + 切片管理 + Rerank 精排 + 预切片审阅 + MinerU）→ [详情](docs/knowledge/PLAN.md) |
 | 7 | 数据库表（Agent Database） | ⬜ 未开始 |
 | 8 | 工作流 | ⬜ 未开始 |
 | 9 | 应用与发布 | ⬜ 未开始 |
@@ -147,7 +147,7 @@
 
 ---
 
-### 阶段 6：知识库（RAG）🟢 M1~M4 已完成（下一步 M5）
+### 阶段 6：知识库（RAG）✅ 已完成（2026-10-27 收尾）
 
 > **完整设计、事件契约与分步计划见 [`docs/knowledge/PLAN.md`](docs/knowledge/PLAN.md)（交接级文档）。**
 
@@ -167,23 +167,25 @@ NSQ（事件总线）/ MinerU（PDF 解析）/ Attu（观测）。
 **核心原则**：PG 是唯一正本，其余全是可从正本重建的派生副本；
 写入顺序「正本 → 派生 → 状态」，删除顺序相反。
 
-**里程碑**：M1 ✅ 表 + MinIO → M2 ✅ NSQ + 异步切片 → M3 ✅ Milvus + dense →
-M4 ✅ ES + IK 底座 + 两路 BM25（端到端验收通过）→ M5 sparse 三路融合 + 召回对比视图 → M6 Rerank + MinerU + 图片/表格型。
-**每个里程碑只引入一个新中间件**，便于定位问题。
+**里程碑（全部完成，每步只新增一个中间件）**：
+M1 ✅ 表 + MinIO → M2 ✅ NSQ + 异步切片 → M3 ✅ Milvus + dense 召回 →
+M4 ✅ ES + IK + 两路 BM25（`probe/m4e2e` 41 ✅ / `m4backfill` PG 14 = ES 14）→
+M5 ✅ sparse 三路 + RRF + 召回对比视图（`probe/m5e2e` 34 ✅ / `m5backfill`）→
+M6-A ✅ Rerank 精排（复用 embedding 容器的 `POST /rerank`；阈值 0.3；失败降级 sparse 门）→
+M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 150,518 字符 → 150 条切片）。
 
-**进度（2026-10-14 实测）**：M1~M3 已端到端验收 ——
-上传 → 解析 → 切片 → BGE-M3 向量（1024 维 · COSINE）→ Milvus 写入 → 状态推进（切片 0→1、文档→1）
-→ 删文档清向量副本（按主键删）→ 删知识库 drop collection + 状态 2→3
-→ 召回调试接口（dense 路，返回各路命中 + 融合 + 耗时 + 切片全文）
-→ 前端「召回测试」Tab（左设置右结果、SCORE 比分条、单击看全文、选最多 3 条并排对比）。
-**M4 完成（2026-10-16 验收）**：ES 8.18.0 + IK 8.18.0 容器 healthy、集群 `green`、常驻 1.606 GiB；
-后端 `infra/es` + `indexToES` + `retrieveBM25` + 两路 RRF + `overlap` 全部落地；
-验收 = `probe/m4e2e` 41 ✅/0 ❌（两篇文档 → 两路 → RRF/overlap → 删文档删库 → IK 对照
-`ik_smart[重置 密码]` vs `standard[重 置 密 码]`）+ 老文档补副本 `probe/m4backfill`（PG 14 = ES 14 严格一致）；
-前端召回测试已展示「两路重叠」分段条（实测 1:2:2）、卡片来源标签（向量/全文）、路由切换下拉；坑条见 PLAN §8 第 28~32 条。
+**阶段内追加的三块（同样已验收）**：
 
-**验收标准**：上传一篇文档，对话中提问能命中切片并给出引用标注（`message.meta_info`）；
-召回调试接口能并排展示各路召回结果与重叠度。
+- **A · RAG 接入对话** —— SSE `conversation.knowledge.recall` + 注入门（先 sparse ≥ 0.05，rerank 上线后改
+  `rerank ≥ 0.3`；0 条命中则**不注入、不落卡片、不推事件**）+ knowledge 卡片消息（`meta_info.retrieval`）+
+  正文内联 `[n]` 引用（超范围渲染失效态；引用不跨轮复用）。
+- **B · 切片管理** —— IDL `slice/create|update|delete` + `NewIndexSliceEvent` 重新索引 + 前端 ChunksTab 行内编辑/删除。
+- **D · 预切片审阅** —— 解析结果落 MinIO JSON + 独立 review 表（靠 `uri` 关联，**零改表**），
+  `status=5` 待审阅，`review/confirm` 才落库建索引（`MINICOZE_REVIEW_ENABLED` 可关）。
+- **R3** 召回面板新增第 4 路 `rerank` 分数（零 IDL 改动 —— `routes` 本就是 map）。
+
+**验收标准（已达成）**：上传一篇文档（含 PDF）→ 解析 → 切片 → 对话中提问能命中并给出引用标注
+（`message.meta_info.retrieval`）；召回调试接口能并排展示各路结果、重叠度与精排分数。
 
 ---
 
@@ -301,15 +303,20 @@ Agent 的「状态」分两层：结构化变量（可读写）与对话记忆�
 
 ---
 
-## 7. 当前待办（阶段 6 进行中）
+## 7. 当前待办（阶段 6 已完成，准备进阶段 7）
 
-> 阶段 4 / 5 已收工；阶段 6 的 **M1~M4 已端到端验收通过**（详见 `docs/knowledge/PLAN.md` §5 与 §7.5），下一步 M5（sparse 三路）。
-> 以下是仍然挂着的项：
+> 阶段 0~6 全部收工（阶段 6 = 知识库，详见 `docs/knowledge/PLAN.md` §5 与 §7.5）。
+> 下面是**进阶段 7 之前建议清掉**的项，以及阶段 6 留下的打磨点（都不阻塞）：
 
-1. **插件域收尾** —— ✅ 4 项已修/无需修（curl 文案、auth「沿用旧 key」分支、工具消息 `Status` 由 `CreateMessage` 归一化、`conversation.go` 的 `Ext` 已有空串守卫）；
-   剩 **唯一约束映射**：方案 A 已定，`uniq_plugin_draft_space_name` 已落地并实测（撞名 → `23505`），**后端映射补丁待落码**。逐条见 PLAN §7.1。
-2. **挂 recovery 中间件** —— 🔴 仍未挂（`main.go` 目前只有 `ContextCacheMW` / `cors` / `SessionAuthMW`；补丁已在对话中给出）。
+1. **插件域唯一约束映射** —— 🔴 唯一还没落的补丁：`uniq_plugin_draft_space_name` 已建好并实测（撞名 → `23505`），
+   后端 `mapConstraintError` 尚未映射成友好错误。逐条见 PLAN §7.1。
+2. **挂 recovery 中间件** —— 🔴 仍未挂（`main.go` 目前只有 `ContextCacheMW` / `cors` / `SessionAuthMW`）。
    阶段 8 的工作流执行引擎 panic 风险远高于 CRUD，需要这层安全网。
-3. `errno/user.go` 的 `ErrUserResourceNotFound` 占位符（`{type} not found: {id}`）—— ✅ 调用点已改用 `ErrUserNotFoundCode`；
-   ⚠️ 该错误码现在无人使用且模板仍是占位符，建议顺手改模板或删掉，别留给下一个调用者踩。
-4. **`outcome.Usage` 未累加** —— ✅ **已修**（`application/chat/chat.go:563` 由 `!= nil` 改为 `== nil` 初始化后累加）。
+3. **知识库打磨（阶段 6 遗留）**：
+   - `MINICOZE_REVIEW_ENABLED` 是**全局**开关且默认 `true` —— 意味着所有文档都会停在「待审阅」；
+     想按库启用要加 `knowledge.enable_review` 列（DDL + 重跑 `types/ddl/gen_orm_query.go`）。
+   - MinerU 每次解析写 `./output/<uuid>/`，**不自动清理**（47 页论文几十 MB），长期跑要加定时清理或换 `tmpfs`。
+   - 解析大文档时 MinerU 占 ~3GB 内存，会把 rerank 挤到 8s 超时（降级 RRF）—— 调大 rerank 超时，或接受这个折衷。
+   - `entity.Document` 没有 `FormatType` 字段，review 行里暂时写死 `entity.FormatTypeText`。
+4. **`errno/user.go` 的 `ErrUserResourceNotFound`** 仍是占位符（`{type} not found: {id}`）—— 已无调用点，
+   建议改模板或删掉，别留给下一个调用者踩。

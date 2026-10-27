@@ -10,22 +10,21 @@
 | 2 | `ROADMAP.md` | 11 个阶段的划分、依赖与进度（**阶段状态的唯一事实来源**） |
 | 3 | **`docs/knowledge/PLAN.md`** | **当前阶段（阶段 6 · 知识库）的完整交接文档**：设计 + 事件契约 + 里程碑拆解 |
 
-## 当前状态（2026-10-16）
+## 当前状态（2026-10-27）
 
-- 阶段 0~5 已完成（用户空间 / 模型 / 对话 / 智能体含三态发布 / 插件与工具）
-- **阶段 6（知识库）进行中：M1 ✅ / M2 ✅ / M3 ✅ / M4 ✅ 均已端到端验收** →
-  下一步 **M5 = sparse 三路 + RRF + 召回对比视图**（不引入新中间件）
-- **M4 = Elasticsearch 8.18 + IK（自建镜像 `docker/es-ik/`）+ BM25 + 两路 RRF ✅**：
-  容器 healthy、集群 `green`、常驻 1.606 GiB；索引名与 Milvus collection 同名 `minicoze_<kid>`；
-  验收 = `probe/m4e2e`（41 ✅，含 IK 对照 `ik_smart[重置 密码]` vs `standard[重 置 密 码]`）+
-  老文档补 ES 副本 `probe/m4backfill`（PG 14 = ES 14 逐条对齐）+ 客户端层 `fixprobe/es`（21 ✅）
-- 已就绪中间件（全部 healthy）：postgres / redis / MinIO / NSQ×3 / etcd · Milvus 3.0.2 · Attu ·
-  BGE-M3 embedding 服务(8090，启动预热已加) · **Elasticsearch 8.18.0 + analysis-ik 8.18.0**
-- 前端：知识库详情页 = `[文档] [召回测试]` 两个 Tab；召回测试含 SCORE 比分条、
-  **两路重叠分段条（双路都命中/仅向量/仅全文）+ 卡片来源标签（向量/全文）+ 路由切换（RRF/BM25/dense）+ BM25 空路提示**、
-  单击卡片看切片全文、勾选最多 3 条并排对比、窄屏堆叠、查询历史本地留存
-- 环境：`.wslconfig` 已生效（`docker info` MemTotal ≈ 25.2GB）；`vm.max_map_count = 262144`（ES 前提，已达标）
-- 阶段 6 的收尾状态与 M4 验收记录：`docs/knowledge/PLAN.md` §7.5 与 §5 的 M4
+- 阶段 0~6 **全部完成**（用户空间 / 模型 / 对话 / 智能体含三态发布 / 插件与工具 / **知识库 RAG**）
+- **阶段 6（知识库）已收尾**：M1~M5 + RAG 接入对话 + 切片管理 + Rerank 精排 + 预切片审阅 + MinerU，
+  全部端到端验收 → `docs/knowledge/PLAN.md` §5 与 §7.5
+- 核心链路：解析（builtin / **MinerU**）→ 切片 → BGE-M3 dense+sparse 写 Milvus ∥ BM25 写 ES →
+  三路 RRF → **rerank 精排（阈值 0.3）** → 注入对话（**0 条命中就不注入、不落卡片、不推事件**）
+- 已就绪中间件（9 个，全部 healthy）：postgres / redis / MinIO / NSQ×3 / etcd · Milvus 3.0.2 · Attu ·
+  embedding 服务(8090，dense + sparse + **rerank**) · Elasticsearch 8.18 + IK · **MinerU 2.7.6(8080)**
+- 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
+  （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、卡片来源标签、单击看全文、最多 3 条并排对比
+- 环境：`.wslconfig` 已生效（MemTotal ≈ 25.2GB）；解析大 PDF 时 MinerU 占 ~3GB、把 CPU 打满，
+  rerank 可能被挤到 8s 超时并降级 RRF（功能不坏，只是不保证精排）
+- 下一步：**阶段 7（Agent Database）**；进阶段 7 前建议清掉 `ROADMAP.md` §7 的两项
+  （插件唯一约束映射、recovery 中间件）
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +
   给补丁；`docker/`、`frontend/`、`docs/`、`ROADMAP.md`、`AGENTS.md` 由 assistant 维护
 

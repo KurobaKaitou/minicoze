@@ -9,6 +9,8 @@ import type {
   FormatType,
   KnowledgeInfo,
   ParsingStrategy,
+  DocumentReviewData,
+  PreSliceInfo,
   SliceInfo,
   SliceListData,
   SourceType,
@@ -35,6 +37,7 @@ export const DOC_STATUS_TEXT: Record<DocumentStatus, { label: string; color: str
   2: { label: '已停用', color: 'default' },
   3: { label: '已删除', color: 'default' },
   4: { label: '处理中', color: 'processing' },
+  5: { label: '待审阅', color: 'warning' },
   9: { label: '失败', color: 'error' },
 };
 
@@ -130,6 +133,16 @@ export const knowledgeApi = {
   removeDoc: (documentId: number) =>
     post<null>('/knowledge/document/delete', { document_id: documentId }),
 
+  /**
+   * 重新解析 + 重新切片（也用来重试失败文档）。
+   * 后端会重新入队，文档状态回到「处理中」；不属于该库 / 没有原件的会被跳过。
+   */
+  resegmentDocs: (knowledgeId: number, documentIds: number[]) =>
+    post<{ document_ids: number[] }>('/knowledge/document/resegment', {
+      knowledge_id: knowledgeId,
+      document_ids: documentIds,
+    }),
+
   // ---------- 切片 ----------
 
   slices: (documentId: number, params?: { page?: number; size?: number }) => {
@@ -160,6 +173,25 @@ export const knowledgeApi = {
   /** 删切片：软删 PG，索引副本由 delete_knowledge_data 事件清（有几秒可见延迟） */
   deleteSlice: (sliceId: number) =>
     post<null>('/knowledge/slice/delete', { slice_id: sliceId }),
+
+  // ---------- 预切片审阅（M6） ----------
+
+  /** 取回预切片：解析+切分已完成、还没入库的那一版（文档 status=5 时可审） */
+  getDocumentReview: (documentId: number) =>
+    get<DocumentReviewData>(
+      `/knowledge/document/review?document_id=${documentId}`,
+    ),
+
+  /**
+   * 确认审阅：把（用户改过的）预切片正式入库并建索引。
+   * slices 传空数组 = 按后端上次保存的 JSON 原样入库。
+   * 返回的是实际入库条数（空正文会被后端跳过）。
+   */
+  confirmDocumentReview: (documentId: number, slices: PreSliceInfo[]) =>
+    post<{ slice_count: number }>('/knowledge/document/review/confirm', {
+      document_id: documentId,
+      slices,
+    }),
 
   // ---------- 检索测试（M3：dense 一路；M4 起多路 + RRF 融合） ----------
 

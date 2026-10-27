@@ -42,7 +42,7 @@ type ErrUnsupported struct {
 }
 
 func (e ErrUnsupported) Error() string {
-	return fmt.Sprintf("no parser supports .%s yet (builtin covers txt/md/csv/json; pdf/docx/xlsx/image come with MinerU in M6)", e.Ext)
+	return fmt.Sprintf("no parser supports .%s (builtin: txt/md/csv/json; mineru: pdf/docx/images)", e.Ext)
 }
 
 type ContentError struct {

@@ -463,7 +463,24 @@ export type KnowledgeStatus = 0 | 1 | 2;
  *   实现还没跟上）。这里如实列出来，由 docStatusMeta() 统一压成「处理中」，
  * 免得 UI 上冒出裸数字。
  */
-export type DocumentStatus = 0 | 1 | 2 | 3 | 9 | 4 | -1;
+export type DocumentStatus = 0 | 1 | 2 | 3 | 9 | 4 | -1 | 5;
+
+/** 预切片（审阅态）：后端 review JSON 里的一条，未入库、不参与检索 */
+export interface PreSliceInfo {
+  seq: number;
+  heading_path?: string;
+  context_summary?: string;
+  content: string;
+}
+
+/** 审阅页数据：status 0 处理中 / 1 可审阅 / 2 失败 / 3 已消费 */
+export interface DocumentReviewData {
+  document_id: number;
+  status: number;
+  engine?: string;
+  markdown_chars?: number;
+  slices: PreSliceInfo[];
+}
 /** 文档来源：0 本地上传 / 2 自定义文本 / 3 URL */
 export type SourceType = 0 | 2 | 3;
 /** 切片状态：0 处理中 / 1 生效 / 2 已停用 */

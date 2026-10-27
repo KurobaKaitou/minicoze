@@ -182,6 +182,7 @@ func (s *serviceImpl) chunkDocument(ctx context.Context, docDO *entity.Document)
 			return err
 		}
 		logs.CtxInfof(ctx, "[knowledge] document %d is waiting for review (%d chunks)", docDO.ID, len(chunks))
+		return nil
 	}
 
 	// 派生(PG 正文): 切片先落 status = 0 处理中

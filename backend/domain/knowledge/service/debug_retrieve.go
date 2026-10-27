@@ -11,6 +11,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/infra/milvus"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 )
 
@@ -24,7 +25,11 @@ const (
 	routeSparse = "sparse"
 	routeBM25   = "bm25"
 
+	routeRerank = "rerank"
+
 	rrfk = 60
+
+	rerankPassageRunes = 600
 )
 
 var allRoutes = []string{routeDense, routeSparse, routeBM25}
@@ -135,6 +140,12 @@ func (s *serviceImpl) DebugRetrieve(ctx context.Context, params DebugRetrievePar
 	result.TimingsMs["rrf"] = time.Since(rrfStart).Milliseconds()
 	result.Fused = buildFusedHits(fusedIDs, rrfScores, sliceByID, topK, contentPreviewRunes)
 
+	if s.Reranker != nil {
+		rerankStart := time.Now()
+		result.Routes[routeRerank] = s.rerankTopHits(ctx, query, result.Fused)
+		result.TimingsMs[routeRerank] = time.Since(rerankStart).Milliseconds()
+	}
+
 	result.Overlap = overlapOf(perRoute)
 
 	return result, nil
@@ -223,6 +234,43 @@ func (s *serviceImpl) retrieveBM25(ctx context.Context, knowledgeID int64, query
 		out = append(out, routeHit{sliceID: hit.ID, score: hit.Score})
 	}
 	return out, time.Since(start).Milliseconds(), nil
+}
+
+func (s *serviceImpl) rerankTopHits(ctx context.Context, query string, hits []*RetrieveHit) []*RetrieveHit {
+	if len(hits) == 0 {
+		return []*RetrieveHit{}
+	}
+	texts := make([]string, len(hits))
+	for i, hit := range hits {
+		texts[i] = truncateRunes(hit.Content, rerankPassageRunes)
+	}
+	rr, err := s.Reranker.Rerank(ctx, query, texts)
+	if err != nil {
+		logs.CtxWarnf(ctx, "[knowledge] debug rerank failed,err=%w", err)
+		return []*RetrieveHit{}
+	}
+	if len(rr.Scores) != len(hits) {
+		logs.CtxWarnf(ctx, "[knowledge] debug rerank score count mismatch, want %d, got %d", len(hits), len(rr.Scores))
+		return []*RetrieveHit{}
+	}
+	out := make([]*RetrieveHit, 0, len(hits))
+	for i, hit := range hits {
+		out = append(out, &RetrieveHit{
+			SliceID:        hit.SliceID,
+			DocumentID:     hit.DocumentID,
+			Score:          rr.Scores[i],
+			ContentPreview: hit.ContentPreview,
+			Content:        hit.Content,
+		})
+	}
+
+	sort.SliceStable(out, func(a, b int) bool {
+		if out[a].Score == out[b].Score {
+			return out[a].SliceID < out[b].SliceID
+		}
+		return out[a].Score > out[b].Score
+	})
+	return out
 }
 
 func wantedRoutes(routes []string) (dense, sparse, bm25 bool) {

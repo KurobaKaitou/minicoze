@@ -261,6 +261,29 @@ services:
     networks:
       - minicoze-net
 
+  mineru:
+    build:
+      context: ./mineru
+    container_name: minicoze-mineru
+    restart: always
+    environment:
+      # 模型源：国内走 modelscope；能直连 HF 就改成 huggingface
+      MINERU_MODEL_SOURCE: ${MINERU_MODEL_SOURCE:-modelscope}
+    ports:
+      - "8080:8000"                  # 宿主 8080 → 容器 8000（mineru-api 默认端口）
+    volumes:
+      - ./data/mineru/modelscope:/root/.cache/modelscope   # ModelScope 缓存（默认源，约 3.3GB）
+      - ./data/mineru/hf:/data/hf                          # HuggingFace 缓存（切 HF 源时才用）
+    healthcheck:
+      # v2.7.6 没有 /health，/openapi.json 是最轻的存活探针
+      test: [ "CMD-SHELL", "curl -fsS http://127.0.0.1:8000/openapi.json >/dev/null || exit 1" ]
+      interval: 30s
+      start_period: 300s             # 首次可能现下模型，给足时间
+      timeout: 10s
+      retries: 5
+    networks:
+      - minicoze-net
+
   elasticsearch:
     build:
       context: ./es-ik

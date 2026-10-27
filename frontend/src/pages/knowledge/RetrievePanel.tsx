@@ -41,11 +41,12 @@ function readHistory(knowledgeId: number): string[] {
   }
 }
 
-/** 检索方式（M4 起 routes 里会出现 sparse / bm25，标签直接复用这里） */
+/** 检索方式（M4 起 routes 里出现 sparse / bm25，M6 起再多一路 rerank，标签复用这里） */
 const ROUTE_LABEL: Record<string, string> = {
   dense: 'dense 向量',
   sparse: 'sparse 词权重',
   bm25: 'BM25 全文',
+  rerank: 'rerank 精排',
 };
 
 /** 卡片上的短标签（长标签留给下拉框） */
@@ -53,6 +54,7 @@ const ROUTE_SHORT: Record<string, string> = {
   dense: '向量',
   sparse: '词权重',
   bm25: '全文',
+  rerank: '精排',
 };
 
 const TIMING_LABEL: Record<string, string> = {
@@ -67,6 +69,7 @@ const TIMING_LABEL: Record<string, string> = {
   routeSparse: 'sparse',
   routeBm25: 'BM25',
   rrf: '融合',
+  rerank: '精排',
 };
 
 function formatTimings(timings: Record<string, number> | undefined): string {
@@ -293,6 +296,8 @@ export function RetrievePanel({knowledgeId}: Props) {
   const routeScoresBySlice = useMemo(() => {
     const m = new Map<number, {route: string; score: number}[]>();
     for (const [route, hits] of Object.entries(result?.routes ?? {})) {
+      // rerank 不是召回路，是精排分：不要混进「谁捞到的」来源标签里
+      if (route === 'rerank') continue;
       for (const h of hits ?? []) {
         const list = m.get(h.slice_id) ?? [];
         list.push({route, score: h.score});
@@ -306,6 +311,10 @@ export function RetrievePanel({knowledgeId}: Props) {
   const overlap = result?.overlap ?? {};
   /** 有 BM25 这一路但 0 命中：多半是这些文档在接入 ES 之前入库（那时没有全文副本） */
   const bm25Empty = multi && (result?.routes.bm25?.length ?? 0) === 0;
+  /** 有 rerank 这一路但 0 条：模型超时/没起来，面板已退回 RRF 排序 */
+  const rerankEmpty =
+    'rerank' in (result?.routes ?? {}) &&
+    (result?.routes.rerank?.length ?? 0) === 0;
 
   /**
    * 这次真的跑了的路线：从 timings 推。
@@ -321,8 +330,8 @@ export function RetrievePanel({knowledgeId}: Props) {
       <header className="kb-rs-head">
         <h2 className="kb-rs-title">召回测试</h2>
         <p className="kb-rs-sub">
-          输入一句话，走完整链路：向量化 → 向量检索 ∥ 全文检索（BM25）→ RRF 融合 → 回库取正文，
-          看看命中了哪些切片、两路各自捞到了什么。
+          输入一句话，走完整链路：向量化 → 向量检索 ∥ 全文检索（BM25）→ RRF 融合 → rerank 精排 → 回库取正文，
+          看看命中了哪些切片、各路各自捞到了什么、精排又把顺序调成了什么样。
         </p>
       </header>
 
@@ -428,7 +437,10 @@ export function RetrievePanel({knowledgeId}: Props) {
               <div className="kb-rs-result-head">
                 <h3 className="kb-rs-result-title">命中 {list.length} 条</h3>
                 {multi && routeKey !== 'fused' ? (
-                  <span className="kb-rs-hint">{ROUTE_LABEL[routeKey] ?? routeKey}</span>
+                  <span className="kb-rs-hint">
+                    {ROUTE_LABEL[routeKey] ?? routeKey}
+                    {routeKey === 'rerank' ? '（cross-encoder 分，0~1 越大越相关）' : ''}
+                  </span>
                 ) : null}
               </div>
               {ranRoutes.length > 1 ? (
@@ -441,6 +453,15 @@ export function RetrievePanel({knowledgeId}: Props) {
                   style={{marginBottom: 10}}
                   title="全文（BM25）这一路这次没有命中"
                   description="纯字面匹配不到时就会这样。若确认文档里有这些字，检查它是否在接入 ES 之前入库 —— 那些文档还没有全文副本，需要重新索引。"
+                />
+              ) : null}
+              {rerankEmpty ? (
+                <Alert
+                  type="warning"
+                  showIcon
+                  style={{marginBottom: 10}}
+                  title="精排（rerank）这一路这次没有结果"
+                  description="多半是 rerank 模型超时或没起来（面板已退回 RRF 排序）。可以看一下 embedding 服务 /healthz 里 rerank 是否可用。"
                 />
               ) : null}
               <div className="kb-rs-cards">

@@ -352,7 +352,12 @@ func GetDocumentReview(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	resp := new(knowledge.GetDocumentReviewResponse)
+	resp, err := application.ApplicationSVC.GetDocumentReview(ctx, &req)
+
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
 	c.JSON(http.StatusOK, resp)
 }
@@ -368,7 +373,12 @@ func ConfirmDocumentReview(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	resp := new(knowledge.ConfirmDocumentReviewResponse)
+	resp, err := application.ApplicationSVC.ConfirmDocumentReview(ctx, &req)
+
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
 	c.JSON(http.StatusOK, resp)
 }

@@ -30,8 +30,10 @@ import {
   CopyOutlined,
   DeleteOutlined,
   EditOutlined,
+  FileSearchOutlined,
   InboxOutlined,
   PlusOutlined,
+  ReloadOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
 import {PageHeader} from '@/components/PageHeader';
@@ -39,7 +41,13 @@ import {Fact, FactBar} from '@/components/FactBar';
 import {EmptyState} from '@/components/EmptyState';
 import {FORMAT_TYPE_TEXT, docStatusMeta, isDocPending, knowledgeApi} from '@/service/knowledge';
 import {formatTime} from '@/utils/format';
-import type {ChunkStrategy, DocumentInfo, KnowledgeStatus, SliceInfo} from '@/service/types';
+import type {
+  ChunkStrategy,
+  DocumentInfo,
+  KnowledgeStatus,
+  PreSliceInfo,
+  SliceInfo,
+} from '@/service/types';
 import {RetrievePanel} from './RetrievePanel';
 import './knowledge.css';
 
@@ -92,6 +100,9 @@ export function KnowledgeDetailPage() {
     },
   });
 
+  /** 正在审阅的文档（null = 面板关闭） */
+  const [reviewing, setReviewing] = useState<number | null>(null);
+
   const removeDocMutation = useMutation({
     mutationFn: (documentId: number) => knowledgeApi.removeDoc(documentId),
     onSuccess: () => {
@@ -109,6 +120,18 @@ export function KnowledgeDetailPage() {
       queryClient.invalidateQueries({queryKey: ['knowledge-docs']});
       setRenaming(null);
       message.success('已重命名');
+    },
+    onError: (e) => message.error(e.message),
+  });
+
+  /** 重新解析 / 重新切片：失败文档重试，也用于换了解析引擎后回填 */
+  const retryMutation = useMutation({
+    mutationFn: (documentIds: number[]) =>
+      knowledgeApi.resegmentDocs(kid, documentIds),
+    onSuccess: (r) => {
+      queryClient.invalidateQueries({queryKey: ['knowledge-docs']});
+      queryClient.invalidateQueries({queryKey: ['knowledge', kid]});
+      message.success(`已重新入队 ${r?.document_ids?.length ?? 0} 个文档`);
     },
     onError: (e) => message.error(e.message),
   });
@@ -204,6 +227,26 @@ export function KnowledgeDetailPage() {
       width: 96,
       render: (_, row) => (
         <Space size={0}>
+          {row.status === 5 ? (
+            <Tooltip title="审阅预切片">
+              <Button
+                type="text"
+                size="small"
+                icon={<FileSearchOutlined/>}
+                onClick={() => setReviewing(row.document_id)}
+              />
+            </Tooltip>
+          ) : null}
+          {row.status === 9 ? (
+            <Tooltip title="重试解析">
+              <Button
+                type="text"
+                size="small"
+                icon={<ReloadOutlined/>}
+                onClick={() => retryMutation.mutate([row.document_id])}
+              />
+            </Tooltip>
+          ) : null}
           <Tooltip title="重命名">
             <Button
               type="text"
@@ -265,6 +308,8 @@ export function KnowledgeDetailPage() {
         <Fact label="更新于" value={formatTime(kb.updated_at)}/>
       </FactBar>
 
+
+      <ReviewPanel documentId={reviewing} onClose={() => setReviewing(null)} />
       {docsQuery.isError ? (
         <Alert
           type="error"
@@ -304,7 +349,20 @@ export function KnowledgeDetailPage() {
                       </>
                     ) : null}
                     {failed > 0 ? (
-                      <span className="text-danger">失败 {failed} 个，原因见状态列</span>
+                      <>
+                        <span className="text-danger">失败 {failed} 个，原因见状态列</span>
+                        <Button
+                          type="link"
+                          size="small"
+                          onClick={() =>
+                            retryMutation.mutate(
+                              docs.filter((d) => d.status === 9).map((d) => d.document_id),
+                            )
+                          }
+                        >
+                          全部重试
+                        </Button>
+                      </>
                     ) : null}
                   </div>
                 ) : null}
@@ -1172,4 +1230,182 @@ function SliceReader({
   );
 }
 
+
+/** 预切片审阅：解析+切分已完成、还没入库的那一版；确认后才会建索引 */
+function ReviewPanel({
+  documentId,
+  onClose,
+}: {
+  documentId: number | null;
+  onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const {message} = App.useApp();
+  const [editing, setEditing] = useState<{index: number} | null>(null);
+
+  const {data, isLoading} = useQuery({
+    queryKey: ['doc-review', documentId],
+    queryFn: () => knowledgeApi.getDocumentReview(documentId as number),
+    enabled: documentId != null,
+  });
+
+  // 本地草稿：只存「用户改过的版本」，没改过就直接用服务端数据
+  //（不在 effect 里同步 state —— 那是 cascading render）
+  const [local, setLocal] = useState<{
+    docId: number | null;
+    items: PreSliceInfo[];
+  } | null>(null);
+  const items =
+    local && local.docId === documentId ? local.items : (data?.slices ?? []);
+  const setItems = (updater: (prev: PreSliceInfo[]) => PreSliceInfo[]) =>
+    setLocal({docId: documentId, items: updater(items)});
+
+  const confirmMut = useMutation({
+    mutationFn: () =>
+      knowledgeApi.confirmDocumentReview(documentId as number, items),
+    // 返回值是后端实际入库条数（空正文会被跳过），比自己数更准
+    onSuccess: (r) => {
+      message.success(`已入库 ${r?.slice_count ?? items.length} 条切片，索引重建完成`);
+      qc.invalidateQueries({queryKey: ['knowledge-docs']});
+      qc.invalidateQueries({queryKey: ['knowledge-chunks', documentId]});
+      setLocal(null);
+      onClose();
+    },
+    onError: (e: Error) => message.error(e.message),
+  });
+
+  const patch = (index: number, next: PreSliceInfo) =>
+    setItems((prev) => prev.map((it, i) => (i === index ? next : it)));
+  const remove = (index: number) =>
+    setItems((prev) => prev.filter((_, i) => i !== index));
+  const add = () =>
+    setItems((prev) => [
+      ...prev,
+      {seq: prev.length + 1, heading_path: '', content: ''},
+    ]);
+
+  return (
+    <Modal
+      open={documentId != null}
+      onCancel={onClose}
+      width={880}
+      centered
+      destroyOnHidden
+      title="审阅预切片"
+      okText="确认并索引"
+      cancelText="取消"
+      confirmLoading={confirmMut.isPending}
+      okButtonProps={{disabled: items.length === 0}}
+      onOk={() => confirmMut.mutate()}
+    >
+      <div className="kb-review">
+        <div className="kb-review-head">
+          <span className="kb-review-hint">
+            {isLoading
+              ? '加载中…'
+              : `共 ${items.length} 条${data?.engine ? ` · 引擎 ${data.engine}` : ''}${
+                  data?.markdown_chars ? ` · ${data.markdown_chars} 字` : ''
+                }`}
+          </span>
+          <Button size="small" icon={<PlusOutlined/>} onClick={add}>
+            新增
+          </Button>
+        </div>
+        <div className="kb-review-list">
+          {items.map((it, i) => (
+            <div key={`${it.seq}-${i}`} className="kb-review-item">
+              <span className="kb-review-seq">#{it.seq}</span>
+              <div className="kb-review-body">
+                {it.heading_path ? (
+                  <div className="kb-chunk-path">{it.heading_path}</div>
+                ) : null}
+                <p className="kb-review-text">{it.content || '（空）'}</p>
+              </div>
+              <Space size={0}>
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<EditOutlined/>}
+                  title="编辑这条"
+                  onClick={() => setEditing({index: i})}
+                />
+                <Button
+                  type="text"
+                  size="small"
+                  danger
+                  icon={<DeleteOutlined/>}
+                  title="删除这条"
+                  onClick={() => remove(i)}
+                />
+              </Space>
+            </div>
+          ))}
+          {!isLoading && items.length === 0 ? (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description="没有预切片，可能还在解析"
+            />
+          ) : null}
+        </div>
+      </div>
+
+      {editing ? (
+        <PreSliceEditModal
+          key={`${editing.index}-${items[editing.index]?.seq ?? 0}`}
+          item={items[editing.index]}
+          onCancel={() => setEditing(null)}
+          onSave={(next) => {
+            patch(editing.index, next);
+            setEditing(null);
+          }}
+        />
+      ) : null}
+    </Modal>
+  );
+}
+
+/** 单条预切片的编辑弹窗 */
+function PreSliceEditModal({
+  item,
+  onCancel,
+  onSave,
+}: {
+  item: PreSliceInfo;
+  onCancel: () => void;
+  onSave: (next: PreSliceInfo) => void;
+}) {
+  const [heading, setHeading] = useState(item.heading_path ?? '');
+  const [content, setContent] = useState(item.content ?? '');
+  return (
+    <Modal
+      open
+      centered
+      width={720}
+      destroyOnHidden
+      title={`编辑 #${item.seq}`}
+      okText="保存"
+      cancelText="取消"
+      okButtonProps={{disabled: !content.trim()}}
+      onCancel={onCancel}
+      onOk={() =>
+        onSave({...item, heading_path: heading.trim(), content: content.trim()})
+      }
+    >
+      <div className="kb-slice-edit">
+        <label className="kb-slice-edit-label">标题路径</label>
+        <Input
+          value={heading}
+          maxLength={200}
+          onChange={(e) => setHeading(e.target.value)}
+        />
+        <label className="kb-slice-edit-label">正文</label>
+        <Input.TextArea
+          value={content}
+          autoSize={{minRows: 8, maxRows: 16}}
+          onChange={(e) => setContent(e.target.value)}
+        />
+      </div>
+    </Modal>
+  );
+}
 export default KnowledgeDetailPage;

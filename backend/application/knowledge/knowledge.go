@@ -395,6 +395,85 @@ func (s *ApplicationService) DeleteSlice(ctx context.Context, req *knowledge.Del
 	}, nil
 }
 
+func (s *ApplicationService) GetDocumentReview(ctx context.Context, req *knowledge.GetDocumentReviewRequest) (resp *knowledge.GetDocumentReviewResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	documentDO, err := s.DomainSVC.GetDocument(ctx, req.GetDocumentID())
+	if err != nil {
+		return nil, err
+	}
+	knowledgeDO, err := s.DomainSVC.GetKnowledge(ctx, documentDO.KnowledgeID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, knowledgeDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	review, err := s.DomainSVC.GetDocumentReview(ctx, req.GetDocumentID())
+	if err != nil {
+		return nil, err
+	}
+	items := make([]*knowledge.PreSliceInfo, 0, len(review.Slices))
+	for _, e := range review.Slices {
+		items = append(items, &knowledge.PreSliceInfo{
+			Seq:            e.Seq,
+			HeadingPath:    ptr.Of(e.HeadingPath),
+			ContextSummary: ptr.Of(e.ContextSummary),
+			Content:        e.Content,
+		})
+	}
+	return &knowledge.GetDocumentReviewResponse{
+		Code: 0,
+		Data: &knowledge.DocumentReviewData{
+			DocumentID:    review.DocumentID,
+			Status:        int32(review.Status),
+			Engine:        ptr.Of(review.Engine),
+			MarkdownChars: ptr.Of(int32(review.MarkdownChars)),
+			Slices:        items,
+		},
+	}, nil
+}
+
+func (s *ApplicationService) ConfirmDocumentReview(ctx context.Context, req *knowledge.ConfirmDocumentReviewRequest) (resp *knowledge.ConfirmDocumentReviewResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	docDO, err := s.DomainSVC.GetDocument(ctx, req.GetDocumentID())
+	if err != nil {
+		return nil, err
+	}
+	knowledgeDO, err := s.DomainSVC.GetKnowledge(ctx, docDO.KnowledgeID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, knowledgeDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	entries := make([]knowledgeService.PreSliceEntry, 0, len(req.GetSlices()))
+	for _, it := range req.GetSlices() {
+		if it == nil {
+			continue
+		}
+		entries = append(entries, knowledgeService.PreSliceEntry{
+			Seq:            it.GetSeq(),
+			HeadingPath:    it.GetHeadingPath(),
+			ContextSummary: it.GetContextSummary(),
+			Content:        it.GetContent(),
+		})
+	}
+	count, err := s.DomainSVC.ConfirmDocumentReview(ctx, knowledgeService.ConfirmReviewParams{
+		DocumentID: req.GetDocumentID(),
+		Slices:     entries,
+		UserID:     uid,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &knowledge.ConfirmDocumentReviewResponse{
+		Code: 0,
+		Data: &knowledge.ConfirmDocumentReviewData{
+			SliceCount: int32(count),
+		},
+	}, nil
+}
+
 func knowledgeDo2To(knowledgeDO *entity.Knowledge) *knowledge.KnowledgeInfo {
 	return &knowledge.KnowledgeInfo{
 		KnowledgeID: knowledgeDO.ID,

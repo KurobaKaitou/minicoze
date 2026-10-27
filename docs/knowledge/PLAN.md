@@ -15,10 +15,10 @@
 | 问题 | 答案 |
 | --- | --- |
 | 这是什么项目 | 手写学习版 **coze-studio**：Go 1.25 / Hertz / GORM / PostgreSQL 18 + React 18 / Ant Design 6。DDD 分层 + Thrift IDL 驱动代码生成 |
-| 现在在哪 | 阶段 0~5 已完成（用户空间 / 模型 / 对话 / 智能体草稿 / **插件与工具已收工**）。**阶段 6 计划已定稿，尚未写一行代码** |
-| 下一步做什么 | 见 §5 的 **M1**。第一个具体动作：写 `docker/init/08-knowledge.sql`（4 张表） |
+| 现在在哪 | **阶段 0~6 全部完成**。阶段 6（知识库）含 M1~M5 + RAG 接入对话 + 切片管理 + Rerank 精排 + 预切片审阅 + MinerU，全部端到端验收。下一步是 **阶段 7（Agent Database）** |
+| 下一步做什么 | 阶段 7 见 `ROADMAP.md`；阶段 6 的打磨项见 §7.4 与 §8 |
 | 谁写什么 | **后端由用户自己写**；assistant 负责审查 / 实测 / 给方案，前端可由 assistant 写。详见 §1 |
-| 代码现状 | git HEAD `5b76891`，工作区干净。下列路径**全部尚不存在**：`backend/domain/knowledge`、`backend/application/knowledge`、`backend/infra/storage`、`backend/infra/eventbus`、`backend/infra/embedding`、`idl/knowledge` |
+| 代码现状 | 知识域已落地：`backend/domain/knowledge`、`backend/application/knowledge`、`backend/infra/{storage,eventbus,embedding,rerank,es,milvus,document}`、`idl/knowledge`。中间件从 8 个变 9 个（新增 MinerU） |
 | 本地服务 | 前端 vite `:5173`（`/api`→`127.0.0.1:8888`）、后端 `:8888`、PG + Redis（docker）已运行 |
 | 数据库现状 | `docker/init/` 已有 `01`~`07`，故本阶段 DDL 编号从 **`08-knowledge.sql`** 开始 |
 
@@ -55,18 +55,19 @@
 | D2 | **4 张表 1:1 保留**，含 `knowledge_document_review`（早期建议砍掉，已作废） |
 | D3 | 对象存储 / MQ / 多路召回**都要**，不砍 |
 
-### 2.2 中间件（8 个）
+### 2.2 中间件（9 个，全部已落地）
 
 | 中间件 | 角色 | 现状 |
 | --- | --- | --- |
 | PostgreSQL 18 | **唯一正本（source of truth）** | ✅ 已有 |
 | Redis 8 | 易失缓存（进度条、解析结果短期缓存） | ✅ 已有 |
-| MinIO | 文档原件 + MinerU 解析产物 + **Milvus 的底层存储**（一实例复用）。⚠️ 官方镜像已消失，改用社区 fork `pgsty/minio` + `pgsty/mc`（见 §8 第 19 条） | ⬜ M1 |
-| Milvus + etcd | 向量索引副本（etcd 是 Milvus 自身依赖，不是我们的组件）。**服务端 3.0.2**（比 coze 的 2.5.10 新） | ✅ M3 已起容器 |
-| Elasticsearch + IK | 全文索引副本（BM25） | ⬜ M4 |
-| NSQ | 事件总线（nsqlookupd + nsqd + nsqadmin 三容器） | ⬜ M2 |
-| MinerU | PDF/DOCX/PPTX/XLSX → Markdown 解析服务（自托管） | ⬜ M6 |
-| Attu | Milvus 可视化（`zilliz/attu:v3.0.0`，**v3 只支持 Milvus 2.6+/3.x**）。⚠️ Docker 下要设 `ATTU_AUTH_MODE=none`（否则 401）+ `ATTU_SSRF_ALLOWLIST=172.16.0.0/12`（否则探 9091 被 SSRF 拦） | ✅ M3 已起容器 |
+| MinIO | 文档原件 + 解析产物 + 预切片 JSON + **Milvus 的底层存储**（一实例复用）。⚠️ 官方镜像已消失，改用社区 fork `pgsty/minio` + `pgsty/mc`（见 §8 第 19 条） | ✅ M1 |
+| Milvus + etcd | 向量索引副本（etcd 是 Milvus 自身依赖，不是我们的组件）。**服务端 3.0.2**（比 coze 的 2.5.10 新） | ✅ M3 |
+| Elasticsearch + IK | 全文索引副本（BM25）。8.18.0 + IK 8.18.0，自建镜像 `docker/es-ik/` | ✅ M4 |
+| NSQ | 事件总线（nsqlookupd + nsqd + nsqadmin 三容器） | ✅ M2 |
+| MinerU | PDF / 图片 / DOCX → Markdown（自托管 **2.7.6 CPU**，`docker/mineru/`，宿主 8080） | ✅ M6-B |
+| Attu | Milvus 可视化（`zilliz/attu:v3.0.0`，**v3 只支持 Milvus 2.6+/3.x**）。⚠️ Docker 下要设 `ATTU_AUTH_MODE=none`（否则 401）+ `ATTU_SSRF_ALLOWLIST=172.16.0.0/12`（否则探 9091 被 SSRF 拦） | ✅ M3 |
+| embedding（自建） | BGE-M3 dense + sparse + **rerank**（`docker/embedding/`，宿主 8090） | ✅ M3 / M5 / M6-A |
 
 > **纪律：Attu 只用于观测，改数据一律走接口。** 否则会出现"正本与副本不一致"，极难排查。
 > **纪律：每个里程碑最多引入一个新中间件**，便于定位问题。
@@ -736,7 +737,7 @@ feedback            (人工反馈: message_id, run_id, user_id, rating, comment,
 | **验收标准** | ES 里能搜到中文（IK 生效，不是按单字切）；调试接口并排显示 dense/bm25 两路结果 + 重叠度；对话召回质量比 M3 明显提升 |
 | **卡点** | 版本严格对齐（ES 8.18.0 ↔ IK 8.18.0）；`vm.max_map_count`；ES 内存必须显式限制 |
 
-### M5 · sparse 三路 + RRF + 召回对比视图 UI
+### M5 · sparse 三路 + RRF + 召回对比视图 UI ✅ 已完成（2026-10-20 验收）
 
 | 项 | 内容 |
 | --- | --- |
@@ -745,20 +746,33 @@ feedback            (人工反馈: message_id, run_id, user_id, rating, comment,
 | **交付物** | ① embedding 服务支持 `return_sparse`；实现 `EmbedHybrid`<br>② Milvus collection 加 `sparse_vector` 字段与索引<br>③ `index_document` 同时写 dense + sparse<br>④ 三路统一 RRF 融合<br>⑤ `index_slice` 事件（手工编辑切片）<br>⑥ **前端召回对比视图**（挂在知识库详情页 tab）<br>⑦ 消融实验：只 dense / 只 bm25 / 两路 / 三路，记录指标 |
 | **验收标准** | 调试页并排显示三路 + 融合结果 + 重叠矩阵；能得出"融合比单路好多少"的实测结论 |
 | **卡点** | ⚠️ **sparse 与 BM25 功能高度重叠**（都是词袋级字面匹配）—— 不要期待"三路 > 两路"的显著提升。**真正拉开差距的是 chunk 质量 + rerank**。这一步的价值在**可观测性**与**理解多路融合** |
+| **实测** | `probe/m5e2e` 34 ✅（三路 + RRF + overlap 集合自洽）；`probe/m5backfill` 把老切片的 sparse 列补齐（PG ↔ Milvus 逐条对齐）；面板路切换含 `RRF / BM25 / dense`，BM25 空路有提示 |
 
-### M6 · Rerank + MinerU + 图片/表格型尝鲜
+### M6-A · Rerank 精排 ✅ 已完成（2026-10-22 验收）
 
 | 项 | 内容 |
 | --- | --- |
-| **目标** | 接交叉编码器精排；PDF/Word 解析；图片型/表格型知识库起步 |
-| **新引入** | MinerU（+ bge-reranker 模型服务） |
-| **交付物** | ① `infra/docparser/` 接口 + `impl/mineru`（HTTP，走 `/tasks` 异步）+ `impl/builtin`<br>② env 配置：`MINICOZE_DOCPARSER_ENDPOINT/BACKEND/TIMEOUT/EXTENSIONS`<br>③ 任务状态：task_id 存 document 行，404 就重投（**MinerU 任务状态只在进程内存，重启即丢**）<br>④ `document_review` 预切片链路（含 `review_id` 复用，见下）<br>⑤ `bge-reranker-base` 服务 + 精排接入<br>⑥ 图片型知识库（`format_type=2`）/ 表格型（与阶段 7 NL2SQL 合并） |
-| **验收标准** | 上传 PDF → MinerU 解析 → 切片 → 可检索；开启 rerank 后召回精度可量化提升 |
-| **卡点** | 显存：MinerU 4GB + reranker 1GB 与 embedding 争抢（见 §3.1）；MinerU 必须跑 `mineru-api` 而非 `mineru-sglang-server`；模型源可切 `MINERU_MODEL_SOURCE=modelscope` |
+| **目标** | 交叉编码器精排，并把它当注入门 |
+| **新引入** | 无新中间件 —— **复用 embedding 容器**加 `POST /rerank`（FlagReranker，`BAAI/bge-reranker-v2-m3`） |
+| **交付物** | ① `docker/embedding/app.py` 加 `/rerank`（sigmoid 归一、`RERANK_MAX_LENGTH=192`、batch 8）<br>② `infra/rerank` 接口 + `impl/http`（timeout 8s，可被 `MINICOZE_RERANK_ADDR` 覆盖）<br>③ `retrieve.go` 重构：RRF 候选 → 精排 → 按分排序 → `minRerank` 过滤；失败**降级到 sparse 门**<br>④ `Score` 外露口径改成 rerank 分；`timings_ms["rerank"]` |
+| **验收标准** | 精排分数可分性可量化 ✅ |
+| **实测** | 相关 **0.9559** / 间接相关 0.0027 / 无关 0.000016（差 5 个数量级）→ 阈值 **0.3**；热态 5 条 × 600 runes 约 2.5s |
+| **卡点** | 首次调用含模型加载（79.6s），容器刚起那一轮必然降级；**5s 超时会降级成 RRF 分**（`Scores=[1, 0.9787]` 是识别特征）→ 放 8s；解析大文档时 CPU 被 MinerU 抢，rerank 仍会超时降级 |
 
-**`review_id` 复用（D5 决策的落地）**：coze 前端会传 `review_id`，但它的后端 IDL 没这个字段 →
-**本仓预切片结果不被复用，正式索引会重新解析切片**。我们要修：上传接口的 `source_info` 加 `review_id`。
-**但必须加校验**：review 行的 `uri` 与 document 的 `uri` 要对得上（比对 hash 或 size），对不上就回退重新解析。
+### M6-B · MinerU（PDF / 图片 / 表格型解析）✅ 已完成（2026-10-27 验收）
+
+| 项 | 内容 |
+| --- | --- |
+| **目标** | 让 PDF / DOCX / 扫描图片能进知识库 |
+| **新引入** | MinerU **2.7.6**（`docker/mineru/`，CPU 版自建镜像 4.32GB，宿主 8080 → 容器 8000） |
+| **交付物** | ① 官方没有预构建镜像 → 自建 Dockerfile（CPU torch + `mineru[core]==2.7.6`）<br>② 模型走 ModelScope 预下载（3.3GB）挂到 `docker/data/mineru/modelscope`<br>③ `infra/document/parser/impl/mineru`：`CanParse` = pdf/docx/png/jpg/jpeg/bmp/webp/tif/tiff；`Parse` 走 `POST /file_parse`（`backend=pipeline`、`return_md=true`、`response_format_zip=false`）<br>④ 进程内 `parseSem` **串行** + 30 分钟超时；422/429/409 视为**可重试**（不判死文档）<br>⑤ 前端失败文档「重试解析」+「全部重试」（复用 `document/resegment`） |
+| **验收标准** | 上传 PDF → 解析 → 切片 → 可检索 ✅ |
+| **实测** | doc 5（arXiv 论文，3.1MB / **47 页**）：解析约 **11 分钟** → **150,518 字符** → **150 条切片** → `parse_engine=mineru`；confirm + 建索引 **224s**；`debug/retrieve` top1 = 标题切片，三路全命中 |
+| **卡点** | multipart 字段名是 `files`（写成 `fields` → FastAPI 422）；`results` 的 key **去掉扩展名**；v2.7.6 **没有 `/health`**（用 `/openapi.json` 探活）；CPU 单并发；解析期占约 3GB 内存 |
+
+**关于 `review_id` 复用**：coze 前端会传 `review_id`，我们改成**预切片 JSON + confirm** 的方案 ——
+解析完先进审阅态（`status=5`），用户改完点「确认并索引」才落库建索引。
+预切片结果**被复用**（不再重复解析），代价是文档多一步人工确认（可用 `MINICOZE_REVIEW_ENABLED` 关掉）。
 
 ---
 
@@ -938,6 +952,24 @@ probe/fixprobe-es（21 ✅ / 0 ❌）—— ES 客户端层：建索引/幂等/�
 
 **已知非阻塞**：`doc 5` 那篇 PDF 失败是**预期行为**（PDF 要等 M6 的 MinerU），`fail_reason` 里已如实写明。
 
+**M5 / A / B / M6 / 审阅 / R3 已完成（2026-10-27 验收）—— 阶段 6 收尾**
+
+| 里程碑 | 交付 | 关键实测 |
+| --- | --- | --- |
+| **M5** sparse 三路 + RRF + 面板 | embedding 服务 `return_sparse`、Milvus `sparse_vector` 列、三路 RRF、`overlap` 矩阵、前端路切换（RRF/BM25/dense） | `probe/m5e2e` 34 ✅；`m5backfill` 老数据补 sparse |
+| **A** RAG 接入对话 | SSE 事件 `conversation.knowledge.recall`、`injectKnowledgeContext`、knowledge 卡片消息落库（`meta_info.retrieval`） | 真应用 E2E：历史卡片恢复 + 流式新增 |
+| **A3/A4** 前端召回卡片 + 内联引用 | `KnowledgeRecallCard`、`[n]` 上标徽标（超范围渲染失效态）、`citationsBefore()` 不跨轮复用 | 真应用 E2E：`[1][3]` 连写渲染正确 |
+| **注入门** | 先用 sparse dot ≥ 0.05（实测 dense cosine 不可分：无关 top1 0.692 > 相关 0.62）；rerank 上线后主门换 **rerank ≥ 0.3** | 相关留 2~4 条；不相关 3 类问题**全 0 条 → 不落卡片、不推事件** |
+| **B** 切片管理 | IDL `slice/create|update|delete`、`NewIndexSliceEvent`、`SliceRepository`、`_slice` 路由组；前端 ChunksTab 工具栏 + 行内编辑/删除 | 新建切片 `slice_id=95`（IDENTITY 自增）；删后回 4 条 |
+| **M6-Rerank** | `docker/embedding/app.py` 加 `POST /rerank`（FlagReranker + sigmoid）、`infra/rerank` + `impl/http`、`retrieve.go` 重构（候选→精排→过滤） | 可分性 0.9559 / 0.0027 / 0.000016 → 阈值 **0.3**；热态 `rerank 2585ms` |
+| **document_review** | 预切片 JSON 落 MinIO（`knowledge/{kid}/document/{id}/review.json`）+ 独立 review 表（靠 `uri` 关联，零改表）+ `DocumentStatusReview=5` + GET/confirm 两接口 | E2E：改一条 → confirm → 索引命中改后内容 → review `status=3` |
+| **M6-MinerU** | `docker/mineru/`（2.7.6 CPU 镜像 4.32GB）+ `infra/document/parser/impl/mineru` + compose service（8080） | **47 页 PDF → 150,518 字符 → 150 条切片**，`parse_engine=mineru`，检索 top1 命中 |
+| **R3** 面板 rerank 分 | `routes["rerank"]` 第 4 路（零 IDL 改动）、耗时条 + 来源标签排除精排 | RRF `141>48>139>46` vs 精排 `46>139>48>141` |
+
+**踩过的坑（都已修，进 §8）**：MinerU 的 multipart 字段名是 `files` 不是 `fields`（写成 `fields` → FastAPI 422，
+且 4xx 被当 `ContentErr` 会**永久判死文档**）；`results` 的 key 是**去掉扩展名**的文件名；v2.7.6 **没有 `/health`**；
+CPU 上必须串行（`parseSem`）且超时给到 30 分钟（47 页约 11 分钟）；解析期 MinerU 占 3GB 内存，会把 rerank 挤到超时（降级 RRF）。
+
 ---
 
 ## 8. 已知的坑（踩过或已核实）
@@ -976,6 +1008,16 @@ probe/fixprobe-es（21 ✅ / 0 ❌）—— ES 客户端层：建索引/幂等/�
 | 30 | **coze 的知识库索引 `text_content` 是裸 `text`**（standard 分析器 → 中文按单字切）| 全文召回形同虚设：它的 `coze_resource` 索引模板反而显式用 `smartcn`，知识库索引漏了。**我们显式写 `analyzer: ik_max_word` + `search_analyzer: ik_smart`**，实测 `_analyze` 出的是词（`中华人民共和国`→`中华人民共和国/中华人民/中华/华人/人民共和国/人民/共和国/共和/国`）而不是单字 |
 | 31 | **`number_of_replicas` 单节点必须为 0** | coze 用 1 → 副本永远 unassigned → 集群**一直 `yellow`**（不报错，容易被忽略）；我们 0 → `green` |
 | 32 | **ES 响应里的 key 带下划线：`_score` / `_id` / `_source` / `hits.hits`** | 解析结构体 tag 顺手写成 `json:"score"` → **分数恒为 0**：不报错、静默失真（前端比分条全空、归一化基准变 0、`overlap` 看着正常）。抄 tag 时逐个核对下划线 —— 同理 `rerank` 的 `relevance_score`、Milvus 的 `distance` 字段名也都要按各家的原文抄 |
+| 33 | **MinerU 的 multipart 字段名是 `files`，不是 `fields`** | 写成 `fields` → FastAPI 找不到必填字段回 **422**；更坑的是当时把 4xx 一律当 `ContentErr`（= 不可重试）→ **文档直接被判死**（`status=9`）。定位手段：临时把 8080 换成抓包服务（dump 出 `Content-Disposition`）才看见 |
+| 34 | **MinerU `/file_parse` 的 `results` key 是「去掉扩展名」的文件名** | `dummy.pdf` → `results["dummy"]`。按全名取会取不到，必须再按 stem 兜底 + 最后退化成「唯一那个」 |
+| 35 | **MinerU 2.7.6 没有 `/health` 端点** | 只有 `/file_parse`（3.x/4.x 才有 `/health`、`/tasks`）。compose 的 healthcheck 用 `/openapi.json` 探活 |
+| 36 | **4xx 不能一律当"内容错误"** | `ContentErr` 的语义是"这文件永远解析不了"→ 判死。而上游忙/并发超限/限流（409/422/429）是**临时的**，必须当可重试错误，否则一次抖动就废掉文档 |
+| 37 | **CPU 上的 MinerU 必须串行 + 给足超时** | 实测 1 页约 40 秒，**47 页 ≈ 11 分钟**；并发提交没有收益（吃内存 + 抢核），进程内用 `parseSem` 排队，client 超时放到 30 分钟 |
+| 38 | **解析大文档会把 rerank 挤到超时** | 解析期 mineru 占 ~3GB 内存、embedding 容器 CPU 打满 → `timings.rerank=8001ms`（撞 8s 超时）→ 降级回 RRF。功能不坏，但"解析时对话侧不保证精排"要接受 |
+| 39 | **审阅分支必须 `return nil`** | 少了这句会继续走 `ReplaceByDocument + FinishChunking`，把刚设的 `status=5`（待审阅）**覆盖回 1**，前端永远看不到「待审阅」。症状：review 行 `status=1` 但 doc `status=1` |
+| 40 | **响应壳缺 `data` 会让 `request()` 返回 `undefined`** | 前端 `request()` 统一 `return body.data`；某接口 IDL 只有 `{code,msg,xxx}` 时 `onSuccess` 里读字段会抛错 → **弹窗不关、列表不刷新**（看起来像"点了没反应"）。要么统一 IDL 加 `data`，要么 `onSuccess` 不读返回值 |
+| 41 | **eslint 的 `set-state-in-effect` 会拦住"effect 里同步 setState"** | 表单/面板要跟随 props 变化时，用**本地草稿覆盖**模式：`const items = local?.key === cur ? local.items : server`，不要 `useEffect(() => setItems(...))` |
+| 42 | **MinerU 官方没有可 pull 的镜像** | 只有 Dockerfile，且默认是 vllm GPU 版。CPU 自建要点：`python:3.11-slim`（Docker Hub 拉不动时用 `docker.m.daocloud.io/library/python:3.11-slim` 再打本地 tag）+ CPU torch 源 + 构建期 `mineru-models-download -s modelscope -m pipeline`（3.3GB，落 `docker/data/mineru/modelscope`） |
 
 ---
 

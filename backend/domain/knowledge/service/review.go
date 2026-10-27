@@ -150,31 +150,31 @@ func (s *serviceImpl) ConfirmDocumentReview(ctx context.Context, params ConfirmR
 	if reviewDO == nil || reviewDO.ChunkRespURI == "" {
 		return 0, nonRetryable(errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "no pre-slice found for this document")))
 	}
-	engine := ""
+	meta := PreSliceJSON{}
+	rc, err := s.Storage.GetObject(ctx, reviewDO.ChunkRespURI)
+	if err != nil {
+		return 0, fmt.Errorf("get pre-slice json(%s) failed,err=%w", reviewDO.ChunkRespURI, err)
+	}
+	derr := json.NewDecoder(rc).Decode(&meta)
+	_ = rc.Close()
+	if derr != nil {
+		return 0, fmt.Errorf("decode pre-slice json(%s) failed,err=%w", reviewDO.ChunkRespURI, derr)
+	}
+	engine := meta.Engine
 	entries := params.Slices
 	if len(entries) == 0 {
-		rc, err := s.Storage.GetObject(ctx, reviewDO.ChunkRespURI)
-		if err != nil {
-			return 0, fmt.Errorf("get pre-slice json(%s) failed,err=%w", reviewDO.ChunkRespURI, err)
-		}
-		var payload PreSliceJSON
-		derr := json.NewDecoder(rc).Decode(&payload)
-		_ = rc.Close()
-		if derr != nil {
-			return 0, fmt.Errorf("decode pre-slice json(%s) failed,err=%w", reviewDO.ChunkRespURI, err)
-		}
-		engine = payload.Engine
-		entries = payload.Slices
+		entries = meta.Slices
 	}
 	if len(entries) == 0 {
 		return 0, errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "no slice to confirm"))
 	}
 	if len(params.Slices) > 0 {
 		payload := &PreSliceJSON{
-			Version:   entity.ReviewDefaultVersion,
-			Engine:    engine,
-			CreatedAt: time.Now().UnixMilli(),
-			Slices:    params.Slices,
+			Version:       entity.ReviewDefaultVersion,
+			Engine:        engine,
+			MarkdownChars: meta.MarkdownChars,
+			CreatedAt:     time.Now().UnixMilli(),
+			Slices:        params.Slices,
 		}
 		body, err := json.Marshal(payload)
 		if err != nil {

@@ -9,6 +9,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/infra/cache/impl/redis"
 	"github.com/KurobaKaitou/minicoze/backend/infra/document/parser"
 	"github.com/KurobaKaitou/minicoze/backend/infra/document/parser/impl/builtin"
+	"github.com/KurobaKaitou/minicoze/backend/infra/document/parser/impl/mineru"
 	"github.com/KurobaKaitou/minicoze/backend/infra/embedding"
 	embeddinghttp "github.com/KurobaKaitou/minicoze/backend/infra/embedding/impl/http"
 	"github.com/KurobaKaitou/minicoze/backend/infra/es"
@@ -82,7 +83,7 @@ func Init(ctx context.Context) (*AppDependencies, error) {
 	if err != nil {
 		return nil, fmt.Errorf("init nsq producer failed, err=%w", err)
 	}
-	deps.DocParser = parser.NewManager(builtin.New())
+	deps.DocParser = parser.NewManager(builtin.New(), mineru.New(""))
 	deps.Consumer = nsq.NewConsumer()
 
 	deps.Embedder, err = embeddinghttp.New()

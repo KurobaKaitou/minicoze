@@ -14292,6 +14292,154 @@ func (p *DocumentReviewData) String() string {
 
 }
 
+type ConfirmDocumentReviewData struct {
+	SliceCount int32 `thrift:"slice_count,1,required" form:"slice_count,required" json:"slice_count,required" query:"slice_count,required"`
+}
+
+func NewConfirmDocumentReviewData() *ConfirmDocumentReviewData {
+	return &ConfirmDocumentReviewData{}
+}
+
+func (p *ConfirmDocumentReviewData) InitDefault() {
+}
+
+func (p *ConfirmDocumentReviewData) GetSliceCount() (v int32) {
+	return p.SliceCount
+}
+
+var fieldIDToName_ConfirmDocumentReviewData = map[int16]string{
+	1: "slice_count",
+}
+
+func (p *ConfirmDocumentReviewData) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+	var issetSliceCount bool = false
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetSliceCount = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	if !issetSliceCount {
+		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_ConfirmDocumentReviewData[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+RequiredFieldNotSetError:
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_ConfirmDocumentReviewData[fieldId]))
+}
+
+func (p *ConfirmDocumentReviewData) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.SliceCount = _field
+	return nil
+}
+
+func (p *ConfirmDocumentReviewData) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("ConfirmDocumentReviewData"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *ConfirmDocumentReviewData) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("slice_count", thrift.I32, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI32(p.SliceCount); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *ConfirmDocumentReviewData) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ConfirmDocumentReviewData(%+v)", *p)
+
+}
+
 type GetDocumentReviewResponse struct {
 	Code int32               `thrift:"code,1,required" form:"code,required" json:"code,required" query:"code,required"`
 	Msg  string              `thrift:"msg,2,required" form:"msg,required" json:"msg,required" query:"msg,required"`
@@ -14774,9 +14922,9 @@ func (p *ConfirmDocumentReviewRequest) String() string {
 }
 
 type ConfirmDocumentReviewResponse struct {
-	Code       int32  `thrift:"code,1,required" form:"code,required" json:"code,required" query:"code,required"`
-	Msg        string `thrift:"msg,2,required" form:"msg,required" json:"msg,required" query:"msg,required"`
-	SliceCount int32  `thrift:"slice_count,3,required" form:"slice_count,required" json:"slice_count,required" query:"slice_count,required"`
+	Code int32                      `thrift:"code,1,required" form:"code,required" json:"code,required" query:"code,required"`
+	Msg  string                     `thrift:"msg,2,required" form:"msg,required" json:"msg,required" query:"msg,required"`
+	Data *ConfirmDocumentReviewData `thrift:"data,3,required" form:"data,required" json:"data,required" query:"data,required"`
 }
 
 func NewConfirmDocumentReviewResponse() *ConfirmDocumentReviewResponse {
@@ -14794,14 +14942,23 @@ func (p *ConfirmDocumentReviewResponse) GetMsg() (v string) {
 	return p.Msg
 }
 
-func (p *ConfirmDocumentReviewResponse) GetSliceCount() (v int32) {
-	return p.SliceCount
+var ConfirmDocumentReviewResponse_Data_DEFAULT *ConfirmDocumentReviewData
+
+func (p *ConfirmDocumentReviewResponse) GetData() (v *ConfirmDocumentReviewData) {
+	if !p.IsSetData() {
+		return ConfirmDocumentReviewResponse_Data_DEFAULT
+	}
+	return p.Data
 }
 
 var fieldIDToName_ConfirmDocumentReviewResponse = map[int16]string{
 	1: "code",
 	2: "msg",
-	3: "slice_count",
+	3: "data",
+}
+
+func (p *ConfirmDocumentReviewResponse) IsSetData() bool {
+	return p.Data != nil
 }
 
 func (p *ConfirmDocumentReviewResponse) Read(iprot thrift.TProtocol) (err error) {
@@ -14810,7 +14967,7 @@ func (p *ConfirmDocumentReviewResponse) Read(iprot thrift.TProtocol) (err error)
 	var fieldId int16
 	var issetCode bool = false
 	var issetMsg bool = false
-	var issetSliceCount bool = false
+	var issetData bool = false
 
 	if _, err = iprot.ReadStructBegin(); err != nil {
 		goto ReadStructBeginError
@@ -14845,11 +15002,11 @@ func (p *ConfirmDocumentReviewResponse) Read(iprot thrift.TProtocol) (err error)
 				goto SkipFieldError
 			}
 		case 3:
-			if fieldTypeId == thrift.I32 {
+			if fieldTypeId == thrift.STRUCT {
 				if err = p.ReadField3(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetSliceCount = true
+				issetData = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -14876,7 +15033,7 @@ func (p *ConfirmDocumentReviewResponse) Read(iprot thrift.TProtocol) (err error)
 		goto RequiredFieldNotSetError
 	}
 
-	if !issetSliceCount {
+	if !issetData {
 		fieldId = 3
 		goto RequiredFieldNotSetError
 	}
@@ -14921,14 +15078,11 @@ func (p *ConfirmDocumentReviewResponse) ReadField2(iprot thrift.TProtocol) error
 	return nil
 }
 func (p *ConfirmDocumentReviewResponse) ReadField3(iprot thrift.TProtocol) error {
-
-	var _field int32
-	if v, err := iprot.ReadI32(); err != nil {
+	_field := NewConfirmDocumentReviewData()
+	if err := _field.Read(iprot); err != nil {
 		return err
-	} else {
-		_field = v
 	}
-	p.SliceCount = _field
+	p.Data = _field
 	return nil
 }
 
@@ -15003,10 +15157,10 @@ WriteFieldEndError:
 }
 
 func (p *ConfirmDocumentReviewResponse) writeField3(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("slice_count", thrift.I32, 3); err != nil {
+	if err = oprot.WriteFieldBegin("data", thrift.STRUCT, 3); err != nil {
 		goto WriteFieldBeginError
 	}
-	if err := oprot.WriteI32(p.SliceCount); err != nil {
+	if err := p.Data.Write(oprot); err != nil {
 		return err
 	}
 	if err = oprot.WriteFieldEnd(); err != nil {
