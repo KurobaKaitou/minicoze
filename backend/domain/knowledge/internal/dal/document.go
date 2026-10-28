@@ -38,8 +38,12 @@ func (dao *DocumentDAO) ResetForReindex(ctx context.Context, documentID int64, p
 		updates.ParseRule = parseRule
 		fields = append(fields, d.ParseRule)
 	}
-	if _, err := d.WithContext(ctx).Where(d.ID.Eq(documentID)).Select(fields...).Updates(&updates); err != nil {
+	res, err := d.WithContext(ctx).Where(d.ID.Eq(documentID)).Select(fields...).Updates(&updates)
+	if err != nil {
 		return fmt.Errorf("reset document %d for reindex: %w", documentID, err)
+	}
+	if res.RowsAffected == 0 {
+		return errorx.New(errno.ErrKnowledgeDocumentNotFoundCode)
 	}
 	return nil
 }
@@ -154,9 +158,8 @@ func (dao *DocumentDAO) StartChunking(ctx context.Context, documentID int64, sta
 	info, err := d.WithContext(ctx).
 		Where(
 			d.ID.Eq(documentID),
-			// deleted_at IS NULL 由 gorm 的软删子句自动补（模型字段是 gorm.DeletedAt），这里不重复写
 			field.Or(
-				d.Status.In(int16(entity.DocumentStatusUploading), int16(entity.DocumentStatusFailed)),
+				d.Status.Eq(int16(entity.DocumentStatusUploading)),
 				field.And(
 					d.Status.Eq(int16(entity.DocumentStatusChunking)),
 					d.UpdatedAt.Lt(staleBefore),
@@ -197,7 +200,11 @@ func (dao *DocumentDAO) MarkFailed(ctx context.Context, documentID int64, reason
 		reason = string(runes[:maxFailReasonRunes])
 	}
 	_, err := dao.query.KnowledgeDocument.WithContext(ctx).
-		Where(dao.query.KnowledgeDocument.ID.Eq(documentID)).
+		Where(dao.query.KnowledgeDocument.ID.Eq(documentID),
+			dao.query.KnowledgeDocument.Status.In(
+				int16(entity.DocumentStatusUploading),
+				int16(entity.DocumentStatusChunking),
+			)).
 		Updates(map[string]interface{}{
 			"status":      int16(entity.DocumentStatusFailed),
 			"fail_reason": reason,

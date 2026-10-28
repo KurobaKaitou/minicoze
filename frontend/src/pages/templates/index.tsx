@@ -66,7 +66,10 @@ export function TemplatesPage() {
             <TemplateCard
               key={tpl.template_id}
               tpl={tpl}
-              loading={useMutationTpl.isPending}
+              loading={
+                useMutationTpl.isPending &&
+                useMutationTpl.variables?.template_id === tpl.template_id
+              }
               onUse={() =>
                 useMutationTpl.mutate({
                   template_id: tpl.template_id,

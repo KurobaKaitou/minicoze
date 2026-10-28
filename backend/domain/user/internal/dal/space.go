@@ -22,7 +22,9 @@ type SpaceDAO struct {
 }
 
 func (dao *SpaceDAO) IsSpaceMember(ctx context.Context, spaceID int64, userID int64) (bool, error) {
-	count, err := dao.query.SpaceUser.Where(dao.query.SpaceUser.SpaceID.Eq(spaceID), dao.query.SpaceUser.UserID.Eq(userID)).Count()
+	count, err := dao.query.SpaceUser.WithContext(ctx).
+		Where(dao.query.SpaceUser.SpaceID.Eq(spaceID), dao.query.SpaceUser.UserID.Eq(userID)).
+		Count()
 	if err != nil {
 		return false, fmt.Errorf("count space number :%w", err)
 	}

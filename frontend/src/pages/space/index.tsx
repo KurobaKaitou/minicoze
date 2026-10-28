@@ -31,11 +31,13 @@ export function SpacePage() {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
   const space = useSpaceStore((s) => s.currentSpace);
-  const spaceId = space?.space_id ?? 1;
+  // 空间未加载时不要兜底成 1 号：会去查别人的成员列表
+  const spaceId = space?.space_id ?? 0;
 
   const { data: members = [], isLoading } = useQuery({
     queryKey: ['space-members', spaceId],
     queryFn: () => spaceApi.members(spaceId),
+    enabled: !!spaceId,
   });
 
   const [inviteVisible, setInviteVisible] = useState(false);

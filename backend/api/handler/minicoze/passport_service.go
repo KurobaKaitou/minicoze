@@ -241,6 +241,8 @@ func UpdateAvatar(ctx context.Context, c *app.RequestContext) {
 		internalServerErrorResponse(ctx, c, err)
 		return
 	}
+	defer func() { _ = source.Close() }()
+
 	fileContent, err := io.ReadAll(source)
 	if err != nil {
 		internalServerErrorResponse(ctx, c, err)

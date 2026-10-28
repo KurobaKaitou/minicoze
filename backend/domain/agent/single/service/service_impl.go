@@ -46,8 +46,11 @@ func (s *serviceImpl) GetRunnableAgent(ctx context.Context, agentID int64, userI
 	if _, err := s.getOwnedAgentDraft(ctx, agentID, userID); err != nil {
 		return nil, err
 	}
-	snapshot, exists, err := s.AgentPublishRepo.GetVersion(ctx, agentID, version)
+	snapshot, snapshotExists, err := s.AgentPublishRepo.GetVersion(ctx, agentID, version)
 	if err != nil {
+		return nil, err
+	}
+	if !snapshotExists || snapshot == nil {
 		return nil, errorx.New(errno.ErrAgentInvalidParamCode, errorx.KV("msg", "agent version snapshot is missing"))
 	}
 	return snapshot, nil

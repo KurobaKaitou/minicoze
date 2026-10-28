@@ -80,6 +80,9 @@ func (s *storageImpl) StatObject(ctx context.Context, key string) (size int64, e
 	info, err := s.client.StatObject(ctx, s.bucket, key, minio.GetObjectOptions{})
 	if err != nil {
 		resp := minio.ToErrorResponse(err)
+		if resp.Code == "NoSuchBucket" {
+			return 0, false, fmt.Errorf("bucket [%q] does not exist", s.bucket)
+		}
 		if resp.StatusCode == 404 || resp.Code == "NoSuchKey" {
 			return 0, false, nil
 		}
@@ -100,10 +103,14 @@ func (s *storageImpl) DeletePrefix(ctx context.Context, prefix string) error {
 		Prefix:    prefix,
 		Recursive: true,
 	})
+	var firstErr error
 	for e := range s.client.RemoveObjects(ctx, s.bucket, objectCh, minio.RemoveObjectsOptions{}) {
 		if e.Err != nil {
-			return fmt.Errorf("delete prefix [%q][%q] failed, err=%w", s.bucket, prefix, e.Err)
+			firstErr = e.Err
 		}
+	}
+	if firstErr != nil {
+		return fmt.Errorf("delete prefix [%q][%q] failed,err=%w", s.bucket, prefix, firstErr)
 	}
 	return nil
 }

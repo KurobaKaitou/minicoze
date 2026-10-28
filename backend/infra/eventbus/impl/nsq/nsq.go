@@ -80,6 +80,7 @@ func (c consumerImpl) Consume(ctx context.Context, topic, channel string, handle
 	if err != nil {
 		return fmt.Errorf("create nsq consumer failed,err=%w", err)
 	}
+
 	consumer.AddHandler(nsq.HandlerFunc(func(message *nsq.Message) error {
 		msgCtx, cancel := context.WithTimeout(ctx, handleTimeout)
 		defer cancel()
@@ -89,6 +90,7 @@ func (c consumerImpl) Consume(ctx context.Context, topic, channel string, handle
 		}
 		return nil
 	}))
+
 	if err := consumer.ConnectToNSQD(addr); err != nil {
 		return fmt.Errorf("connect to nsqd(%s) failed,err=%w", addr, err)
 	}

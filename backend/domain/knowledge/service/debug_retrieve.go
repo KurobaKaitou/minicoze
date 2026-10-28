@@ -366,7 +366,7 @@ func rrfFuse(perRoute map[string][]routeHit, k int) ([]int64, map[int64]float64)
 // overlapOf 重叠度：三路两两交集 + 单路独占 + 三路共命中。
 //
 // 口径是"本次 topK 内的集合运算"，不是全库统计。`*_only` 的语义是"只被这一路命中"，
-// 所以两路场景（sparse 关掉）下它与 M4 完全一致：dense_only = dense 减 bm25。
+// 所以只跑 dense + bm25 两路（sparse 关掉）时，dense_only 就等于 dense 减去 bm25。
 // 没跑的那一路集合为空，它相关的 key 自然是 0。
 func overlapOf(perRoute map[string][]routeHit) map[string]int32 {
 	in := make(map[string]map[int64]struct{}, len(allRoutes))

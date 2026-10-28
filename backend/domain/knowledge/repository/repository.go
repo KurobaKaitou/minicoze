@@ -83,7 +83,7 @@ type DocumentRepository interface {
 }
 
 type SliceRepository interface {
-	// ListByDocument 按 sequence 升序；M1 表是空的，接口先就位
+	// ListByDocument 按 sequence 升序返回某文档的切片
 	ListByDocument(ctx context.Context, documentID int64, offset, limit int) ([]*entity.Slice, int64, error)
 
 	ListIDsByDocument(ctx context.Context, documentID int64) ([]int64, error)
@@ -91,7 +91,7 @@ type SliceRepository interface {
 	// ReplaceByDocument 原子替换某文档的切片（软删旧 + 插新，同事务），返回被软删的旧切片 ID
 	ReplaceByDocument(ctx context.Context, documentID int64, slices []*entity.Slice) (oldSliceIDs []int64, err error)
 
-	// UpdateStatus 批量改切片状态（M3：0 处理中 → 1 生效）
+	// UpdateStatus 批量改切片状态（0 处理中 → 1 生效）
 	UpdateStatus(ctx context.Context, sliceIDs []int64, status int16) error
 
 	ListByIDs(ctx context.Context, sliceIDs []int64) ([]*entity.Slice, error)

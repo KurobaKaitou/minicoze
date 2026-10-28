@@ -9,6 +9,7 @@ import (
 	chat "github.com/KurobaKaitou/minicoze/backend/api/model/chat"
 	application "github.com/KurobaKaitou/minicoze/backend/application/chat"
 	sseImpl "github.com/KurobaKaitou/minicoze/backend/infra/sse/impl/hertz"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/cloudwego/hertz/pkg/app"
 )
 
@@ -38,12 +39,21 @@ func StreamChat(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 	sender := sseImpl.NewSender(ctx, c)
-
+	streamStarted := false
 	resp, err := application.ApplicationSVC.StreamChat(ctx, &req, func(event string, data any) error {
+		streamStarted = true
 		return sender.Send(ctx, event, data)
 	})
 	if err != nil {
+		if streamStarted {
+			// 头已经发出去了，再写 JSON 会污染 SSE 流；失败信息应该由流内事件传给前端
+			logs.CtxErrorf(ctx, "[chat] stream failed after SSE started: %v", err)
+			return
+		}
 		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+	if streamStarted {
 		return
 	}
 

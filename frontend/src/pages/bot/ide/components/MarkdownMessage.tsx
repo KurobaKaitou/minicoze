@@ -67,7 +67,15 @@ export function MarkdownMessage({
               className?: string;
               children?: React.ReactNode;
             };
-            const isBlock = /language-/.test(className ?? '');
+            // 没写语言标注的围栏代码块拿不到 language- 前缀（pre 又被上面的 override 拆掉了），
+            // 用「内容里有没有换行」补判：行内 code 不会带换行
+            const text =
+              typeof children === 'string'
+                ? children
+                : Array.isArray(children)
+                  ? children.join('')
+                  : '';
+            const isBlock = /language-/.test(className ?? '') || text.includes('\n');
             if (isBlock) {
               return (
                 <pre>

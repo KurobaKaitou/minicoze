@@ -41,6 +41,9 @@ export async function streamSSE(
     const { done, value } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
+    // 行尾归一：SSE 规范允许服务端用 \r\n\r\n 分帧（Java/Node 实现常见），
+    // 只认 \n\n 的话会一直攒不到完整帧，表现为「流一直不触发事件」。
+    buffer = buffer.replace(/\r\n/g, '\n');
     let sep = buffer.indexOf('\n\n');
     while (sep >= 0) {
       dispatch(buffer.slice(0, sep));
@@ -48,5 +51,8 @@ export async function streamSSE(
       sep = buffer.indexOf('\n\n');
     }
   }
+  // flush：最后一个 chunk 可能把多字节字符截断，必须收尾解码
+  buffer += decoder.decode();
+  buffer = buffer.replace(/\r\n/g, '\n');
   if (buffer.trim()) dispatch(buffer);
 }

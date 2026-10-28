@@ -214,7 +214,7 @@ func (u *userImpl) UpdateProfile(ctx context.Context, req *UpdateProfileRequest)
 func (u *userImpl) ValidateSession(ctx context.Context, sessionKey string) (session *userEntity.Session, exist bool, err error) {
 	sessionModel, err := u.verifySessionKey(sessionKey)
 	if err != nil {
-		return nil, false, fmt.Errorf("session key verification failed: %w", err)
+		return nil, false, nil
 	}
 	// retrieve user information from the database
 	userModel, exist, err := u.UserRepo.GetUserBySessionKey(ctx, sessionKey)
@@ -269,6 +269,7 @@ func (u *userImpl) Create(ctx context.Context, req *CreateUserRequest) (user *us
 
 	now := time.Now().UnixMilli()
 	spaceID := req.SpaceID
+	var newSpace *userEntity.Space
 	if spaceID <= 0 {
 		var sid int64
 		sid, err = u.IDGen.GenID(ctx)
@@ -276,7 +277,7 @@ func (u *userImpl) Create(ctx context.Context, req *CreateUserRequest) (user *us
 			return nil, fmt.Errorf("failed to generate space id: %w", err)
 		}
 
-		err = u.SpaceRepo.CreateSpace(ctx, &userEntity.Space{
+		newSpace = &userEntity.Space{
 			ID:          sid,
 			Name:        "Personal Space",
 			Description: "This is your personal space",
@@ -285,9 +286,6 @@ func (u *userImpl) Create(ctx context.Context, req *CreateUserRequest) (user *us
 			CreatorID:   userID,
 			CreatedAt:   now,
 			UpdatedAt:   now,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("create personal space failed: %w", err)
 		}
 		spaceID = sid
 	}
@@ -303,19 +301,14 @@ func (u *userImpl) Create(ctx context.Context, req *CreateUserRequest) (user *us
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
-	err = u.UserRepo.CreateUser(ctx, newUser)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create user: %w", err)
-	}
-	err = u.SpaceRepo.AddSpaceUser(ctx, &userEntity.SpaceUser{
+	if err = u.UserRepo.CreateUserWithSpace(ctx, newUser, newSpace, &userEntity.SpaceUser{
 		SpaceID:   spaceID,
 		UserID:    userID,
 		RoleType:  1,
 		CreatedAt: now,
 		UpdatedAt: now,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to add user to space: %w", err)
+	}); err != nil {
+		return nil, fmt.Errorf("create user with space failed: %w", err)
 	}
 	userDO, err := u.UserRepo.GetUserByID(ctx, newUser.ID)
 	if err != nil {

@@ -28,7 +28,7 @@ type VectorStore interface {
 	// Upsert 按主键写/覆盖，天然幂等（重切重投都会走到这里）
 	Upsert(ctx context.Context, collection string, rows []Row) error
 
-	// DeleteByIDs 按主键（切片 id）批量删；M3 删文档 / 删切片后清副本用。
+	// DeleteByIDs 按主键（切片 id）批量删；删文档 / 删切片后清副本用。
 	DeleteByIDs(ctx context.Context, collection string, ids []int64) error
 
 	// Search 只查 dense 路

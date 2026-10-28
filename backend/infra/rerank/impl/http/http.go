@@ -31,7 +31,7 @@ type rerankResponse struct {
 }
 
 func New() (rerank.Reranker, error) {
-	addr := strings.TrimSpace(envkey.GetString("MINICOZE_REARNK_ADDR"))
+	addr := strings.TrimSpace(envkey.GetString("MINICOZE_RERANK_ADDR"))
 	if addr == "" {
 		addr = strings.TrimSpace(envkey.GetString("MINICOZE_EMBEDDING_ADDR"))
 	}

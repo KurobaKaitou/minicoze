@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	pluginEntity "github.com/KurobaKaitou/minicoze/backend/domain/plugin/entity"
@@ -18,12 +21,49 @@ import (
 const (
 	defaultTimeout   = 30 * time.Second
 	maxResponseBytes = 1 << 20
+	maxRedirects     = 3
 )
 
 func NewExecutor() Executor {
+	dialer := &net.Dialer{
+		Timeout:   10 * time.Second,
+		KeepAlive: 30 * time.Second,
+
+		Control: func(network, address string, _ syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return err
+			}
+			ip := net.ParseIP(host)
+			if ip == nil {
+				return fmt.Errorf("tool call: cannot parse target ip %s", host)
+			}
+			if allowPrivateTarget() || !isBlockedIP(ip) {
+				return nil
+			}
+			return fmt.Errorf("tool call refused: %s is a private/loopback address", ip)
+		},
+	}
+	transport := &http.Transport{
+		DialContext:           dialer.DialContext,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 25 * time.Second,
+		MaxIdleConns:          32,
+		IdleConnTimeout:       60 * time.Second,
+	}
 	return &executor{
 		client: &http.Client{
-			Timeout: defaultTimeout,
+			Timeout:   defaultTimeout,
+			Transport: transport,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) >= maxRedirects {
+					return fmt.Errorf("tool call: too many redirects (>%d)", maxRedirects)
+				}
+				if req.URL.Scheme != via[0].URL.Scheme || req.URL.Host != via[0].URL.Host {
+					return fmt.Errorf("tool call: cross-host redirect refused (%s -> %s)", via[0].URL.Host, req.URL.Host)
+				}
+				return nil
+			},
 		},
 	}
 }
@@ -192,4 +232,30 @@ func flattenHeader(headers http.Header) map[string]string {
 		out[k] = strings.Join(v, ",")
 	}
 	return out
+}
+
+func allowPrivateTarget() bool {
+	v := strings.TrimSpace(os.Getenv("MINICOZE_TOOL_ALLOW_PRIVATE"))
+	if v == "" {
+		return false
+	}
+	ok, err := strconv.ParseBool(v)
+	return err == nil && ok
+}
+
+func isBlockedIP(ip net.IP) bool {
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsUnspecified() ||
+		ip.IsMulticast() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
+		return true
+	}
+
+	if ip4 := ip.To4(); ip4 != nil {
+		if ip4[0] == 169 && ip4[1] == 254 {
+			return true
+		}
+		if ip4[0] == 100 && ip4[1] >= 64 && ip4[2] <= 127 {
+			return true
+		}
+	}
+	return false
 }

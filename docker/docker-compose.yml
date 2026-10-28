@@ -274,6 +274,12 @@ services:
     volumes:
       - ./data/mineru/modelscope:/root/.cache/modelscope   # ModelScope 缓存（默认源，约 3.3GB）
       - ./data/mineru/hf:/data/hf                          # HuggingFace 缓存（切 HF 源时才用）
+    # mineru 每次解析都在 /output/<uuid>/ 落一份产物且从不清理：后台每小时删一次
+    # 6 小时前的目录，再 exec 回镜像原本的 CMD（TTL 想改就改下面的 +360）
+    command:
+      - /bin/sh
+      - -c
+      - "(while true; do find /output -mindepth 1 -maxdepth 1 -type d -mmin +360 -exec rm -rf {} + 2>/dev/null; sleep 3600; done) & exec mineru-api --host 0.0.0.0 --port 8000"
     healthcheck:
       # v2.7.6 没有 /health，/openapi.json 是最轻的存活探针
       test: [ "CMD-SHELL", "curl -fsS http://127.0.0.1:8000/openapi.json >/dev/null || exit 1" ]

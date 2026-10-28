@@ -1018,6 +1018,9 @@ CPU 上必须串行（`parseSem`）且超时给到 30 分钟（47 页约 11 分�
 | 40 | **响应壳缺 `data` 会让 `request()` 返回 `undefined`** | 前端 `request()` 统一 `return body.data`；某接口 IDL 只有 `{code,msg,xxx}` 时 `onSuccess` 里读字段会抛错 → **弹窗不关、列表不刷新**（看起来像"点了没反应"）。要么统一 IDL 加 `data`，要么 `onSuccess` 不读返回值 |
 | 41 | **eslint 的 `set-state-in-effect` 会拦住"effect 里同步 setState"** | 表单/面板要跟随 props 变化时，用**本地草稿覆盖**模式：`const items = local?.key === cur ? local.items : server`，不要 `useEffect(() => setItems(...))` |
 | 42 | **MinerU 官方没有可 pull 的镜像** | 只有 Dockerfile，且默认是 vllm GPU 版。CPU 自建要点：`python:3.11-slim`（Docker Hub 拉不动时用 `docker.m.daocloud.io/library/python:3.11-slim` 再打本地 tag）+ CPU torch 源 + 构建期 `mineru-models-download -s modelscope -m pipeline`（3.3GB，落 `docker/data/mineru/modelscope`） |
+| 43 | **MinerU 的 `/output/<uuid>/` 从不清理** | 每次解析都在容器 `/output` 下留一份产物（含切图），长期只涨不降。compose 里给 `mineru` 加 `command:` 覆盖：后台每小时跑一次 `find /output -mindepth 1 -maxdepth 1 -type d -mmin +360 -exec rm -rf {} +`，再 `exec mineru-api --host 0.0.0.0 --port 8000` 保留镜像原 CMD。验证：`docker top minicoze-mineru` 里应能看到 `sleep 3600` 子进程 |
+| 44 | **`knowledge_document_review` 要有 `(knowledge_id, uri)` 唯一索引** | 表最早只有普通索引，Upsert 是"先读后写"，事件重投/并发会插出重复行；`GetByURI`（`ORDER BY id DESC`）与 Upsert 探查口径不一致时还会读写到不同行。DDL 补 partial unique index（`WHERE deleted_at IS NULL`）；活库直接 `CREATE UNIQUE INDEX`（建之前先查有没有重复） |
+| 45 | **rerank 超时是环境变量，不是硬编码** | `MINICOZE_RERANK_TIMEOUT_SEC`（默认 8s）。解析大文档时 mineru 吃满 CPU 会把 rerank 挤到超时 → 降级 RRF（坑 38）；在 `docker/.env` 调大（如 20）即可，不用改代码 |
 
 ---
 

@@ -6,15 +6,13 @@ type EventType string
 const (
 	// EventTypeIndexDocuments 批量入口：HTTP 创建文档后投递，消费者 fan-out 成 N 条 index_document
 	EventTypeIndexDocuments EventType = "index_documents"
-	// EventTypeIndexDocument 单文档全流程：解析 → 切片（M3 起加向量化）
+	// EventTypeIndexDocument 单文档全流程：解析 → 切片 → 写向量库与全文索引
 	EventTypeIndexDocument EventType = "index_document"
-	// EventTypeIndexSlice 单切片：只把该切片写进检索引擎（手工改切片后用，M5）
+	// EventTypeIndexSlice 单切片：只把该切片写进检索引擎（手工改切片后用）
 	EventTypeIndexSlice EventType = "index_slice"
 	// EventTypeDeleteKnowledgeData 按 SliceIDs 删检索引擎里的副本（删文档/删切片后）
 	EventTypeDeleteKnowledgeData EventType = "delete_knowledge_data"
-	// EventTypeDocumentReview 预切片审阅（M6）
-	EventTypeDocumentReview EventType = "document_review"
-	// EventTypeDropKnowledge 删知识库：清整个 collection / index / 对象存储前缀（M3 起真正有活干）
+	// EventTypeDropKnowledge 删知识库：清整个 collection / index / 对象存储前缀
 	EventTypeDropKnowledge EventType = "drop_knowledge"
 )
 

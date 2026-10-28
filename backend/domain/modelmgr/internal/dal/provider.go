@@ -106,8 +106,9 @@ func (dao *ProviderDAO) UpdateProviderCredential(ctx context.Context, providerID
 
 func (dao *ProviderDAO) UpdateProvider(ctx context.Context, providerDO *entity.Provider) error {
 	providerPO := providerDo2Po(providerDO)
-	providerDO.UpdatedAt = time.Now().UnixMilli()
-	_, err := dao.query.ModelProvider.WithContext(ctx).
+	now := time.Now().UnixMilli()
+	providerDO.UpdatedAt = now
+	res, err := dao.query.ModelProvider.WithContext(ctx).
 		Where(dao.query.ModelProvider.ID.Eq(providerPO.ID)).
 		Select(
 			dao.query.ModelProvider.Name,
@@ -115,10 +116,14 @@ func (dao *ProviderDAO) UpdateProvider(ctx context.Context, providerDO *entity.P
 			dao.query.ModelProvider.APIProtocol,
 			dao.query.ModelProvider.BaseURL,
 			dao.query.ModelProvider.UpdatedAt,
-		).Updates(providerDO)
+		).Updates(providerPO)
 	if err != nil {
 		return fmt.Errorf("update provider: %w", err)
 	}
+	if res.RowsAffected == 0 {
+		return fmt.Errorf("update provider: provider %d not found", providerDO.ID)
+	}
+	providerDO.UpdatedAt = now
 	return nil
 }
 

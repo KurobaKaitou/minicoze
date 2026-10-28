@@ -51,9 +51,14 @@ func stack() string {
 
 	b := strings.Builder{}
 	for i := 0; i < n; i++ {
-		fn := runtime.FuncForPC(pcs[i])
+		pc := pcs[i]
+		fn := runtime.FuncForPC(pc)
+		if fn == nil {
+			b.WriteString(fmt.Sprintf("pc=%#x\n", pc))
+			continue
+		}
 
-		file, line := fn.FileLine(pcs[i])
+		file, line := fn.FileLine(pc)
 		name := trimPathPrefix(fn.Name())
 		b.WriteString(fmt.Sprintf("%s:%d %s\n", file, line, name))
 	}

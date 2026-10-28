@@ -24,6 +24,8 @@ type UserRepository interface {
 	CheckUniqueNameExist(ctx context.Context, uniqueName string) (bool, error)
 	CheckEmailExist(ctx context.Context, email string) (bool, error)
 	CreateUser(ctx context.Context, user *entity.User) error
+	// CreateUserWithSpace 在同一事务内完成「建空间（space 为 nil 时跳过）→ 建用户 → 加入空间」
+	CreateUserWithSpace(ctx context.Context, user *entity.User, space *entity.Space, spaceUser *entity.SpaceUser) error
 	GetUserBySessionKey(ctx context.Context, sessionKey string) (*entity.User, bool, error)
 	UpdateProfile(ctx context.Context, userID int64, updates map[string]interface{}) error
 	UpdateAvatar(ctx context.Context, userID int64, iconURI string) error

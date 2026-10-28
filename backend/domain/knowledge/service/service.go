@@ -70,8 +70,8 @@ type RetrieveHit struct {
 type DebugRetrieveResult struct {
 	Query     string
 	TopK      int32
-	Routes    map[string][]*RetrieveHit // key = "dense"（M5 加 "sparse" / "bm25"）
-	Fused     []*RetrieveHit            // M3 = dense 原样；M5 = RRF 融合
+	Routes    map[string][]*RetrieveHit // key = dense / sparse / bm25 / rerank（rerank 只在 Reranker 可用时出现）
+	Fused     []*RetrieveHit            // RRF 融合后的结果（分值是融合分归一化后的 0~1）
 	TimingsMs map[string]int64
 	Overlap   map[string]int32
 }

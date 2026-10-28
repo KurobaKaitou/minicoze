@@ -187,17 +187,21 @@ function TestRunContent() {
               />
             </div>
           ))}
-          <Button
-            type="primary"
-            block
-            icon={<CaretRightOutlined />}
-            loading={running}
-            onClick={run}
-          >
-            运行
-          </Button>
         </div>
       )}
+
+      {/* 运行按钮必须始终可见：开始节点没有输入时，上面的输入区整段不渲染，
+          按钮放进去就一起消失了（这种工作流会完全没有入口） */}
+      <Button
+        type="primary"
+        block
+        icon={<CaretRightOutlined />}
+        loading={running}
+        onClick={run}
+        style={{ marginBottom: 12 }}
+      >
+        运行
+      </Button>
 
       <div className="testrun-section">
         <div className="testrun-section-title">执行过程</div>

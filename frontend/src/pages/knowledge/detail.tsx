@@ -897,8 +897,10 @@ function DocChunks({documentId}: { documentId: number }) {
 
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
-  const readingSlice =
-    reading === null ? null : (items[reading % CHUNK_PAGE_SIZE] ?? null);
+  // reading 是「整表下标」，items 只有当前页；删掉切片或切文档后 total 会变小，
+  // 不收敛的话会停在越界位置（行内详情读不到、按钮还高亮着）
+  const readingValid = reading !== null && reading < total;
+  const readingSlice = readingValid ? (items[reading % CHUNK_PAGE_SIZE] ?? null) : null;
 
   return (
     <div className="kb-chunks">
@@ -937,10 +939,14 @@ function DocChunks({documentId}: { documentId: number }) {
           <ChunkRow
             key={s.slice_id}
             slice={s}
-            active={reading === globalIndex}
+            active={readingValid && reading === globalIndex}
             onOpen={() => setReading(globalIndex)}
             onEdit={() => setEditing({slice: s})}
-            onDelete={() => delMut.mutate(s.slice_id)}
+            onDelete={() => {
+              // 删的正好是正在看的那条或它前面的：把阅读位置清掉，避免下标悬空
+              if (reading !== null && globalIndex <= reading) setReading(null);
+              delMut.mutate(s.slice_id);
+            }}
           />
         );
       })}

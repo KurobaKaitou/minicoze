@@ -196,15 +196,26 @@ func (s *ApplicationService) CreateModel(ctx context.Context, req *model.CreateM
 }
 
 func (s *ApplicationService) UpdateModel(ctx context.Context, req *model.UpdateModelRequest) (resp *model.UpdateModelResponse, err error) {
-	modelDO := &entity.Model{
-		ID:              req.GetModelID(),
-		DisplayName:     req.GetDisplayName(),
-		Type:            entity.ModelType(req.GetType()),
-		ContextWindow:   req.GetContextWindow(),
-		MaxOutputTokens: req.GetMaxOutputTokens(),
+	modelDO, err := s.DomainSVC.GetModel(ctx, req.GetModelID())
+	if err != nil {
+		return nil, err
 	}
-	capability := req.GetCapability()
-	if capability != nil {
+	if modelDO == nil {
+		return nil, errorx.New(errno.ErrModelNotFoundCode)
+	}
+	if v := req.GetDisplayName(); v != "" {
+		modelDO.DisplayName = v
+	}
+	if v := req.GetType(); v != 0 {
+		modelDO.Type = entity.ModelType(v)
+	}
+	if v := req.GetContextWindow(); v > 0 {
+		modelDO.ContextWindow = v
+	}
+	if v := req.GetMaxOutputTokens(); v > 0 {
+		modelDO.MaxOutputTokens = v
+	}
+	if capability := req.GetCapability(); capability != nil {
 		modelDO.Capability = entity.Capability{
 			FunctionCall:       ptr.From(capability.FunctionCall),
 			JSONOutput:         ptr.From(capability.JSONOutput),
@@ -212,8 +223,7 @@ func (s *ApplicationService) UpdateModel(ctx context.Context, req *model.UpdateM
 			ImageUnderstanding: ptr.From(capability.ImageUnderstanding),
 		}
 	}
-	err = s.DomainSVC.UpdateModel(ctx, modelDO)
-	if err != nil {
+	if err := s.DomainSVC.UpdateModel(ctx, modelDO); err != nil {
 		return nil, err
 	}
 	modelDO, err = s.DomainSVC.GetModel(ctx, req.GetModelID())

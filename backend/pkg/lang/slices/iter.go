@@ -95,6 +95,12 @@ func Fill[T any](val T, size int) []T {
 }
 
 func Chunks[T any](s []T, chunkSize int) [][]T {
+	if chunkSize <= 0 {
+		if len(s) == 0 {
+			return nil
+		}
+		return [][]T{s}
+	}
 	sliceLen := len(s)
 	chunks := make([][]T, 0, sliceLen/chunkSize)
 

@@ -6,6 +6,21 @@ import { TrajectoryToolbar } from './TrajectoryToolbar';
 import type { TrajectoryRecord, TrajectoryTurn } from './types';
 // 轨迹样式随组件从 chat.css 迁入：不再依赖任何页面级样式表
 import './trajectory.css';
+/** 选中记录只存 id，渲染时从最新的 turns 现查（含子记录），避免快照与数据脱节 */
+function findSelectedRecord(
+  turns: TrajectoryTurn[],
+  id: string | null,
+): { turn: TrajectoryTurn; record: TrajectoryRecord } | null {
+  if (id === null) return null;
+  for (const turn of turns) {
+    for (const record of turn.records) {
+      if (record.id === id) return { turn, record };
+      const child = (record.children ?? []).find((c) => c.id === id);
+      if (child) return { turn, record: child };
+    }
+  }
+  return null;
+}
 
 /**
  * 调用轨迹视图（对齐 deepseek-harness 的 Trajectory 标签页）：
@@ -40,10 +55,8 @@ export function TrajectoryPanel({
 }) {
   const [keyword, setKeyword] = useState('');
   const [collapsedTurns, setCollapsedTurns] = useState<Set<number>>(new Set());
-  const [selected, setSelected] = useState<{
-    turn: TrajectoryTurn;
-    record: TrajectoryRecord;
-  } | null>(null);
+  /** 选中记录只存 id：存快照会在续跑/状态变化后与 turns 脱节 */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selection, setSelection] = useState<{ from: number; to: number } | null>(
     null,
   );
@@ -114,6 +127,9 @@ export function TrajectoryPanel({
     });
   };
 
+  /** 选中记录只存 id，渲染时从最新 turns 现查：续跑 / 状态变化都能跟着刷新 */
+  const selected = findSelectedRecord(turns, selectedId);
+
   // 选中记录后若被搜索/折叠隐藏，检查器保持打开（对齐 harness：选择不随过滤失效）
   const selectedVisible = selected !== null;
 
@@ -159,20 +175,7 @@ export function TrajectoryPanel({
           <TrajectoryLedger
             turns={turns}
             selectedId={selected?.record.id ?? null}
-            onSelect={(record) => {
-              if (record === null) {
-                setSelected(null);
-                return;
-              }
-              const turn = turns.find((t) =>
-                t.records.some(
-                  (r) =>
-                    r.id === record.id ||
-                    (r.children ?? []).some((c) => c.id === record.id),
-                ),
-              );
-              setSelected(turn ? { turn, record } : null);
-            }}
+            onSelect={(record) => setSelectedId(record === null ? null : record.id)}
             outsideIds={outsideIds}
             activeRecordId={activeRecordId}
             onActiveRecordChange={setActiveRecordId}
@@ -188,7 +191,7 @@ export function TrajectoryPanel({
           <TrajectoryInspector
             turn={selected.turn}
             record={selected.record}
-            onClose={() => setSelected(null)}
+            onClose={() => setSelectedId(null)}
           />
         )}
       </div>

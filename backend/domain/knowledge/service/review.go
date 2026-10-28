@@ -74,7 +74,7 @@ func (s *serviceImpl) savePreSlices(ctx context.Context, docDO *entity.Document,
 		Name:          docDO.Name,
 		FileExtension: docDO.FileExtension,
 		URI:           docDO.URI,
-		FormatType:    entity.FormatTypeText,
+		FormatType:    reviewFormatType(docDO.DocumentType),
 		Status:        entity.ReviewStatusCompleted,
 		ChunkRespURI:  key,
 		CreatorID:     docDO.CreatorID,
@@ -150,6 +150,17 @@ func (s *serviceImpl) ConfirmDocumentReview(ctx context.Context, params ConfirmR
 	if reviewDO == nil || reviewDO.ChunkRespURI == "" {
 		return 0, nonRetryable(errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "no pre-slice found for this document")))
 	}
+
+	// 只有「文档在待审阅 + review 行还是已完成」才允许确认。
+	// 否则重复确认、已过期确认都会再走一遍 ReplaceByDocument，把已生效的切片又替换一次。
+	if docDO.Status != entity.DocumentStatusReview {
+		return 0, errorx.New(errno.ErrKnowledgeInvalidParamCode,
+			errorx.KV("msg", "document is not waiting for review"))
+	}
+	if reviewDO.Status != entity.ReviewStatusCompleted {
+		return 0, errorx.New(errno.ErrKnowledgeInvalidParamCode,
+			errorx.KV("msg", "review is not pending (already confirmed or expired)"))
+	}
 	meta := PreSliceJSON{}
 	rc, err := s.Storage.GetObject(ctx, reviewDO.ChunkRespURI)
 	if err != nil {
@@ -168,6 +179,12 @@ func (s *serviceImpl) ConfirmDocumentReview(ctx context.Context, params ConfirmR
 	if len(entries) == 0 {
 		return 0, errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "no slice to confirm"))
 	}
+
+	count, err := s.applySlices(ctx, docDO, engine, entries)
+	if err != nil {
+		return 0, err
+	}
+
 	if len(params.Slices) > 0 {
 		payload := &PreSliceJSON{
 			Version:       entity.ReviewDefaultVersion,
@@ -176,17 +193,12 @@ func (s *serviceImpl) ConfirmDocumentReview(ctx context.Context, params ConfirmR
 			CreatedAt:     time.Now().UnixMilli(),
 			Slices:        params.Slices,
 		}
-		body, err := json.Marshal(payload)
-		if err != nil {
-			return 0, fmt.Errorf("marshal confirmed pre-slice json failed,err=%w", err)
-		}
-		if err := s.Storage.PutObject(ctx, reviewDO.ChunkRespURI, bytes.NewReader(body), int64(len(body)), "application/json"); err != nil {
+		body, merr := json.Marshal(payload)
+		if merr != nil {
+			return 0, fmt.Errorf("marshal confirmed pre-slice json failed: %v", merr)
+		} else if perr := s.Storage.PutObject(ctx, reviewDO.ChunkRespURI, bytes.NewReader(body), int64(len(body)), "application/json"); perr != nil {
 			return 0, fmt.Errorf("put confirmed pre-slice json(%s) failed,err=%w", reviewDO.ChunkRespURI, err)
 		}
-	}
-	count, err := s.applySlices(ctx, docDO, engine, entries)
-	if err != nil {
-		return 0, err
 	}
 	if err := s.ReviewRepo.UpdateStatus(ctx, reviewDO.ID, entity.ReviewStatusExpired); err != nil {
 		logs.CtxWarnf(ctx, "[knowledge] mark review %d expired failed: %v", reviewDO.ID, err)
@@ -228,16 +240,18 @@ func (s *serviceImpl) applySlices(ctx context.Context, docDO *entity.Document, e
 	if err != nil {
 		return 0, err
 	}
-	if len(oldSliceIDs) > 0 {
-		if eerr := s.emit(ctx, entity.NewDeleteKnowledgeDataEvent(docDO.KnowledgeID, oldSliceIDs)); eerr != nil {
-			logs.CtxWarnf(ctx, "[knowledge] emit delete event for stale slices of doc %d failed: %v", docDO.ID, eerr)
-		}
-	}
+
 	if err := s.indexToMilvus(ctx, docDO, sliceDOs); err != nil {
 		return 0, err
 	}
 	if err := s.indexToES(ctx, docDO, sliceDOs); err != nil {
 		return 0, err
+	}
+
+	if len(oldSliceIDs) > 0 {
+		if eerr := s.emit(ctx, entity.NewDeleteKnowledgeDataEvent(docDO.KnowledgeID, oldSliceIDs)); eerr != nil {
+			logs.CtxWarnf(ctx, "[knowledge] emit delete event for stale slices of doc %d failed: %v", docDO.ID, eerr)
+		}
 	}
 	ids := make([]int64, 0, len(sliceDOs))
 	for _, sl := range sliceDOs {
@@ -250,4 +264,15 @@ func (s *serviceImpl) applySlices(ctx context.Context, docDO *entity.Document, e
 		return 0, err
 	}
 	return len(sliceDOs), nil
+}
+
+func reviewFormatType(t entity.DocumentType) entity.FormatType {
+	switch t {
+	case entity.DocumentTypeTable:
+		return entity.FormatTypeTable
+	case entity.DocumentTypeImage:
+		return entity.FormatTypeImage
+	default:
+		return entity.FormatTypeText
+	}
 }

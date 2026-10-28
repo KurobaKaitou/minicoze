@@ -106,7 +106,7 @@ func (m *ModelDAO) CreateModel(ctx context.Context, modelDO *entity.Model) error
 func (m *ModelDAO) UpdateModel(ctx context.Context, modelDO *entity.Model) error {
 	modelPO := modelDo2Po(modelDO)
 	modelPO.UpdatedAt = time.Now().UnixMilli()
-	_, err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ID.Eq(modelPO.ID)).Select(
+	res, err := m.query.ModelInstance.WithContext(ctx).Where(m.query.ModelInstance.ID.Eq(modelPO.ID)).Select(
 		m.query.ModelInstance.DisplayName,
 		m.query.ModelInstance.Type,
 		m.query.ModelInstance.ContextWindow,
@@ -117,6 +117,10 @@ func (m *ModelDAO) UpdateModel(ctx context.Context, modelDO *entity.Model) error
 	if err != nil {
 		return fmt.Errorf("update model: %w", err)
 	}
+	if res.RowsAffected == 0 {
+		return fmt.Errorf("update model: model %d not found", modelDO.ID)
+	}
+	modelDO.UpdatedAt = modelPO.UpdatedAt
 	return nil
 }
 

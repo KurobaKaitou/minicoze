@@ -111,6 +111,9 @@ func (dao *PluginDAO) ListBySpace(ctx context.Context, spaceID int64) ([]*entity
 		Where(dao.query.PluginTool.PluginID.In(pluginPOIds...)).
 		Order(dao.query.PluginTool.ID.Asc()).Find()
 
+	if err != nil {
+		return nil, fmt.Errorf("list plugin tools: %w", err)
+	}
 	pluginToolMaps := slices.GroupBy(toolPOs, func(toolPO *model.PluginTool) (int64, *model.PluginTool) {
 		return toolPO.PluginID, toolPO
 	})

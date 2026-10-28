@@ -81,12 +81,20 @@ export function DatabaseDetailPage() {
 
   const table = tableQuery.data;
 
+  // antd 的 render 第三参是「当前页内下标」（pageSize=20 时第 2 页又从 0 开始），
+  // 后端 row_index 要的却是整表行号 —— 用对象身份回查 table.rows 才不会错位。
+  const rowIndexOf = (row: Record<string, unknown>) => table.rows.indexOf(row);
+
   const columns: TableProps<Record<string, unknown>>['columns'] = [
     // 行号：行是按 row_index 寻址的，给它一个可见编号，编辑/删除时对得上
     {
       title: '',
       width: 52,
-      render: (_, _r, index) => <span className="db-row-no">#{index + 1}</span>,
+      render: (_, row) => (
+        <span className="db-row-no">
+          #{rowIndexOf(row as Record<string, unknown>) + 1}
+        </span>
+      ),
     },
     ...table.fields.map((f) => ({
       // 列头分两级：字段名是主体，类型是注解（所以字号与颜色都弱一档）
@@ -107,29 +115,39 @@ export function DatabaseDetailPage() {
     {
       title: '',
       width: 110,
-      render: (_, _r, index) => (
-        <div className="db-row-actions">
-          <Button size="small" type="text" onClick={() => setRowModal({ index })}>
-            编辑
-          </Button>
-          <Popconfirm
-            title="删除该行"
-            okText="删除"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => {
-              databaseApi
-                .deleteRow({ database_id: table.database_id, row_index: index })
-                .then(() => {
-                  invalidate();
-                  message.success('已删除');
-                })
-                .catch((e: Error) => message.error(e.message));
-            }}
-          >
-            <Button size="small" type="text" danger icon={<DeleteOutlined />} />
-          </Popconfirm>
-        </div>
-      ),
+      render: (_, row) => {
+        const rowIndex = rowIndexOf(row as Record<string, unknown>);
+        return (
+          <div className="db-row-actions">
+            <Button
+              size="small"
+              type="text"
+              onClick={() => setRowModal({ index: rowIndex })}
+            >
+              编辑
+            </Button>
+            <Popconfirm
+              title="删除该行"
+              okText="删除"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => {
+                databaseApi
+                  .deleteRow({
+                    database_id: table.database_id,
+                    row_index: rowIndex,
+                  })
+                  .then(() => {
+                    invalidate();
+                    message.success('已删除');
+                  })
+                  .catch((e: Error) => message.error(e.message));
+              }}
+            >
+              <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+            </Popconfirm>
+          </div>
+        );
+      },
     },
   ];
 
@@ -177,7 +195,7 @@ export function DatabaseDetailPage() {
         <Table
           columns={columns}
           dataSource={table.rows}
-          rowKey={(_, i) => String(i)}
+                rowKey={(row) => String(rowIndexOf(row as Record<string, unknown>))}
           pagination={{
             pageSize: 20,
             size: 'small',

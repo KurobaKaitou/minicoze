@@ -16,6 +16,7 @@ import { PromptHighlight } from './PromptHighlight';
 import { modelApi } from '@/service/model';
 import { promptApi } from '@/service/prompt';
 import type { BotConfig } from '@/service/types';
+import { useSpaceStore } from '@/stores/space';
 
 interface Props {
   config: BotConfig;
@@ -41,10 +42,13 @@ export function PersonaPanel({ config, onChange }: Props) {
   });
   const enabledModels = models.filter((m) => m.status === 1);
 
-  // 提示词库：一键引用
+  // 提示词库按当前空间查：写死 1 的话换空间后看到的是别人的提示词
+  const space = useSpaceStore((s) => s.currentSpace);
+  const spaceId = space ? Number(space.space_id) : 0;
   const { data: prompts = [] } = useQuery({
-    queryKey: ['prompts', 1],
-    queryFn: () => promptApi.list(1),
+    queryKey: ['prompts', spaceId],
+    queryFn: () => promptApi.list(spaceId),
+    enabled: !!spaceId,
   });
 
   return (

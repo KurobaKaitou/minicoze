@@ -26,11 +26,13 @@ export function WorkflowList() {
   const space = useSpaceStore((s) => s.currentSpace);
 
   const [createVisible, setCreateVisible] = useState(false);
-  const spaceId = space?.space_id ?? 1;
+  // 空间还没加载出来时不要兜底成 1 号：那会把工作流建/查到别人的空间里
+  const spaceId = space?.space_id ?? 0;
 
   const { data: workflows = [], isLoading } = useQuery({
     queryKey: ['workflows', spaceId],
     queryFn: () => workflowApi.list(spaceId),
+    enabled: !!spaceId,
   });
 
   const createMutation = useMutation({
@@ -79,6 +81,7 @@ export function WorkflowList() {
         <Button
           type="primary"
           icon={<PlusOutlined />}
+          disabled={!spaceId}
           onClick={() => setCreateVisible(true)}
         >
           创建工作流
@@ -90,6 +93,7 @@ export function WorkflowList() {
           <Button
             type="primary"
             icon={<PlusOutlined />}
+            disabled={!spaceId}
             onClick={() => setCreateVisible(true)}
           >
             创建工作流

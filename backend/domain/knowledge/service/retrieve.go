@@ -229,7 +229,7 @@ func (s *serviceImpl) RetrieveForChat(ctx context.Context, params ChatRetrievePa
 				c.rerank = rr.Scores[i]
 			}
 			sort.SliceStable(candidates, func(a, b int) bool {
-				return candidates[a].rerank < candidates[b].rerank
+				return candidates[a].rerank > candidates[b].rerank
 			})
 		}
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/infra/rerank"
 	"github.com/KurobaKaitou/minicoze/backend/infra/storage"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/KurobaKaitou/minicoze/backend/types/consts"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 	"github.com/cloudwego/hertz/pkg/common/json"
@@ -306,6 +307,9 @@ func (s *serviceImpl) CreateDocument(ctx context.Context, params CreateDocumentP
 	if params.URI == "" && strings.TrimSpace(params.CustomContent) == "" {
 		return nil, errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "either uri or custom_content is required"))
 	}
+	if params.URI != "" && !strings.HasPrefix(params.URI, knowledgeObjectPrefix(knowledgeDO.ID)) {
+		return nil, errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "uri does not belong to this knowledge base"))
+	}
 	// source_type 显式传了就用,否则按来源推断
 	sourceType := params.SourceType
 	if sourceType == 0 && params.URI == "" {
@@ -341,12 +345,16 @@ func (s *serviceImpl) CreateDocument(ctx context.Context, params CreateDocumentP
 	case params.CustomContent != "":
 		objectID, idErr := s.IDGen.GenID(ctx)
 		if idErr != nil {
-			_ = s.DocumentRepo.Delete(ctx, documentDO.ID)
+			if delErr := s.DocumentRepo.Delete(ctx, documentDO.ID); delErr != nil {
+				logs.CtxWarnf(ctx, "[knowledge] rollback document %d failed: %v", documentDO.ID, delErr)
+			}
 			return nil, idErr
 		}
 		key := objectKey(knowledgeDO.ID, objectID, ext)
 		if putErr := s.Storage.PutObject(ctx, key, strings.NewReader(params.CustomContent), int64(len(params.CustomContent)), contentTypeOf(ext)); putErr != nil {
-			_ = s.DocumentRepo.Delete(ctx, documentDO.ID)
+			if delErr := s.DocumentRepo.Delete(ctx, documentDO.ID); delErr != nil {
+				logs.CtxWarnf(ctx, "[knowledge] rollback document %d failed: %v", documentDO.ID, delErr)
+			}
 			return nil, putErr
 		}
 		if err := s.DocumentRepo.UpdateURI(ctx, documentDO.ID, key, int64(len(params.CustomContent)), int64(len([]rune(params.CustomContent)))); err != nil {
@@ -494,12 +502,20 @@ func (s *serviceImpl) emit(ctx context.Context, event *entity.Event) error {
 	return nil
 }
 
+const (
+	defaultPageSize = 20
+	maxPageSize     = 200
+)
+
 func pageToOffsetLimit(page, size int) (int, int) {
 	if page <= 0 {
 		page = 1
 	}
 	if size <= 0 {
-		size = 20
+		size = defaultPageSize
+	}
+	if size > maxPageSize {
+		size = maxPageSize
 	}
 	return (page - 1) * size, size
 }
@@ -515,6 +531,9 @@ func contentTypeOf(ext string) string {
 	default:
 		return "application/octet-stream"
 	}
+}
+func knowledgeObjectPrefix(knowledgeID int64) string {
+	return fmt.Sprintf("knowledge/%d/document/", knowledgeID)
 }
 
 func objectKey(knowledgeID, objectID int64, ext string) string {

@@ -64,13 +64,21 @@ export function SkillTab({ config, onChange }: Props) {
         queryFn: () => pluginApi.list(spaceId),
         enabled: !!spaceId,
       },
-      { queryKey: ['workflows'], queryFn: () => workflowApi.list(1) },
+      {
+        queryKey: ['workflows', spaceId],
+        queryFn: () => workflowApi.list(Number(spaceId)),
+        enabled: !!spaceId,
+      },
       {
         queryKey: ['knowledges', spaceId],
         queryFn: () => knowledgeApi.list(spaceId),
         enabled: !!spaceId,
       },
-      { queryKey: ['databases'], queryFn: () => databaseApi.list(1) },
+      {
+        queryKey: ['databases', spaceId],
+        queryFn: () => databaseApi.list(Number(spaceId)),
+        enabled: !!spaceId,
+      },
     ],
   });
   const isLoading = results.some((r) => r.isLoading);

@@ -3,6 +3,7 @@ package dal
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/user/entity"
@@ -21,6 +22,23 @@ func NewUserDAO(db *gorm.DB) *UserDAO {
 
 type UserDAO struct {
 	query *query.Query
+}
+
+func (dao *UserDAO) CreateUserWithSpace(ctx context.Context, userDO *entity.User, spaceDO *entity.Space, spaceUserDO *entity.SpaceUser) error {
+	return dao.query.Transaction(func(tx *query.Query) error {
+		if spaceDO != nil {
+			if err := tx.Space.WithContext(ctx).Create(spaceDo2Po(spaceDO)); err != nil {
+				return fmt.Errorf("create space: %w", err)
+			}
+		}
+		if err := tx.User.WithContext(ctx).Create(userDo2Po(userDO)); err != nil {
+			return fmt.Errorf("create user: %w", err)
+		}
+		if err := tx.SpaceUser.WithContext(ctx).Create(spaceUserDo2Po(spaceUserDO)); err != nil {
+			return fmt.Errorf("add space user: %w", err)
+		}
+		return nil
+	})
 }
 
 func (dao *UserDAO) ChangePassword(ctx context.Context, userID int64, password string) error {
@@ -99,8 +117,11 @@ func (dao *UserDAO) CheckUniqueNameExist(ctx context.Context, uniqueName string)
 
 func (dao *UserDAO) GetUserByEmail(ctx context.Context, email string) (*entity.User, bool, error) {
 	userPO, err := dao.query.User.WithContext(ctx).Where(dao.query.User.Email.Eq(email)).First()
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, false, nil
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, false, nil
+		}
+		return nil, false, err
 	}
 	return userPo2Do(userPO), true, err
 }

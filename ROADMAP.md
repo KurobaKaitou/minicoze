@@ -308,15 +308,22 @@ Agent 的「状态」分两层：结构化变量（可读写）与对话记忆�
 > 阶段 0~6 全部收工（阶段 6 = 知识库，详见 `docs/knowledge/PLAN.md` §5 与 §7.5）。
 > 下面是**进阶段 7 之前建议清掉**的项，以及阶段 6 留下的打磨点（都不阻塞）：
 
-1. **插件域唯一约束映射** —— 🔴 唯一还没落的补丁：`uniq_plugin_draft_space_name` 已建好并实测（撞名 → `23505`），
-   后端 `mapConstraintError` 尚未映射成友好错误。逐条见 PLAN §7.1。
+1. ✅ **插件域唯一约束映射（2026-10-28 实测通过，此前记录有误）** —— `mapConstraintError`
+   （`domain/plugin/internal/dal/plugin.go:385`）早已实现并生效：三条唯一索引都能映射成友好 errno。
+   实测「同名再建」返回 `{"code":500000004,"msg":"Plugin name already exist : <name>"}`，
+   不再是裸 500 + `duplicate key value violates unique constraint`。
 2. **挂 recovery 中间件** —— 🔴 仍未挂（`main.go` 目前只有 `ContextCacheMW` / `cors` / `SessionAuthMW`）。
    阶段 8 的工作流执行引擎 panic 风险远高于 CRUD，需要这层安全网。
 3. **知识库打磨（阶段 6 遗留）**：
-   - `MINICOZE_REVIEW_ENABLED` 是**全局**开关且默认 `true` —— 意味着所有文档都会停在「待审阅」；
-     想按库启用要加 `knowledge.enable_review` 列（DDL + 重跑 `types/ddl/gen_orm_query.go`）。
-   - MinerU 每次解析写 `./output/<uuid>/`，**不自动清理**（47 页论文几十 MB），长期跑要加定时清理或换 `tmpfs`。
-   - 解析大文档时 MinerU 占 ~3GB 内存，会把 rerank 挤到 8s 超时（降级 RRF）—— 调大 rerank 超时，或接受这个折衷。
-   - `entity.Document` 没有 `FormatType` 字段，review 行里暂时写死 `entity.FormatTypeText`。
+   - ⏳ **留到阶段 7**：`MINICOZE_REVIEW_ENABLED` 是**全局**开关且默认 `true` —— 意味着所有文档都会停在「待审阅」；
+     想按库启用要加 `knowledge.enable_review` 列（DDL + IDL + 后端判定 `全局 && 知识库` + 前端开关），本轮已决定不做。
+   - ✅ **已解决**（2026-10-28）：MinerU 的 `/output/<uuid>/` 定时清理 —— compose 里给 `mineru` 加 `command:`
+     后台每小时删 6 小时前的目录，再 `exec mineru-api`；`docker top` 可见 `sleep 3600` 子进程。
+   - ✅ **已解决**（2026-10-28）：rerank 超时本来就有开关 `MINICOZE_RERANK_TIMEOUT_SEC`（默认 8s），
+     解析大文档被挤超时时在 `docker/.env` 调大即可，不用改代码。
+   - ✅ **已解决**（2026-10-28）：review 行不再写死 `entity.FormatTypeText`，改为按 `doc.DocumentType` 映射
+     （文本/表格/图片）；`entity.Document` 仍无独立 `FormatType` 列，需要真正区分时再加。
+   - ✅ **已解决**（2026-10-28）：`knowledge_document_review` 补了 partial unique index
+     `uniq_knowledge_document_review_knowledge_uri (knowledge_id, uri) WHERE deleted_at IS NULL`，Upsert 不会插重。
 4. **`errno/user.go` 的 `ErrUserResourceNotFound`** 仍是占位符（`{type} not found: {id}`）—— 已无调用点，
    建议改模板或删掉，别留给下一个调用者踩。

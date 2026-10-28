@@ -16,7 +16,7 @@ type FormatType int16
 const (
 	FormatTypeText     FormatType = 0 // 文本
 	FormatTypeTable    FormatType = 1 // 表格（与阶段 7 合并）
-	FormatTypeImage    FormatType = 2 // 图片（M6）
+	FormatTypeImage    FormatType = 2 // 图片
 	FormatTypeDatabase FormatType = 3 // 数据库（阶段 7，暂不实现）
 )
 

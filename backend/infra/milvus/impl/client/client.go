@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -78,6 +79,8 @@ func (i *impl) EnsureCollection(ctx context.Context, collection string, dim int)
 			return fmt.Errorf("create sparse index(%s) failed,err=%w", collection, err)
 		}
 		logs.CtxInfof(ctx, "[milvus] collection(%s) created (dim=%d)", collection, dim)
+	} else if err := i.verifyCollection(ctx, collection, dim); err != nil {
+		return err
 	}
 	task, err := i.cli.LoadCollection(ctx, milvusclient.NewLoadCollectionOption(collection))
 	if err != nil {
@@ -211,6 +214,39 @@ func (i *impl) DropCollection(ctx context.Context, collection string) error {
 	i.mu.Lock()
 	delete(i.ensured, collection)
 	i.mu.Unlock()
+	return nil
+}
+
+func (i *impl) verifyCollection(ctx context.Context, collection string, dim int) error {
+	desc, err := i.cli.DescribeCollection(ctx, milvusclient.NewDescribeCollectionOption(collection))
+	if err != nil {
+		return fmt.Errorf("describe collection %s failed,err=%w", collection, err)
+	}
+	if desc != nil && desc.Schema != nil {
+		for _, f := range desc.Schema.Fields {
+			if f.Name != fieldDense {
+				continue
+			}
+			raw, ok := f.TypeParams[entity.TypeParamDim]
+			if !ok {
+				continue
+			}
+			found, convErr := strconv.Atoi(raw)
+			if convErr != nil {
+				return fmt.Errorf("collection(%s) dense dim parse(%q) unparseable,err=%w", collection, raw, convErr)
+			}
+			if found != dim {
+				return fmt.Errorf("collection(%s) dense dim mismatch: existing=%d want=%d", collection, found, dim)
+			}
+		}
+	}
+	indexes, err := i.cli.ListIndexes(ctx, milvusclient.NewListIndexOption(collection))
+	if err != nil {
+		return fmt.Errorf("list indexes(%s) failed,err=%w", collection, err)
+	}
+	if len(indexes) == 0 {
+		return fmt.Errorf("collection(%s) exists but has no index", collection)
+	}
 	return nil
 }
 

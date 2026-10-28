@@ -164,6 +164,9 @@ export function TrajectoryTimeline({
   // 滚轮缩放时间域。
   // React 把 wheel 挂成 passive 监听，onWheel 里 preventDefault 会报错，
   // 所以这里手动以 { passive: false } 注册原生监听。
+  // 依赖必须跟着「轨道是否已渲染」走：首屏 turns 为空时 axis 为 null、轨道元素根本没挂载，
+  // 用 [] 的话监听会永久缺失（等数据来了也不会重挂）。
+  const hasTrack = axis !== null;
   useEffect(() => {
     const el = trackRef.current;
     if (!el) return;
@@ -173,7 +176,7 @@ export function TrajectoryTimeline({
     };
     el.addEventListener('wheel', onWheelNative, { passive: false });
     return () => el.removeEventListener('wheel', onWheelNative);
-  }, []);
+  }, [hasTrack]);
 
   // 右键清除选区（并复位缩放）
   const onContextMenu = (e: React.MouseEvent) => {

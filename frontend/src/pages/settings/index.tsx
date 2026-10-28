@@ -14,16 +14,11 @@ export function SettingsPage() {
   const setUser = useAuthStore((s) => s.setUser);
   const [profileForm] = Form.useForm();
   const [pwdForm] = Form.useForm();
-  const [emoji, setEmoji] = useState<string>('🙂');
-
-  // user 变化时同步到本地 UI 状态(渲染期重置模式)
-  const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
-  if (user && user.id !== syncedUserId) {
-    setSyncedUserId(user.id);
-    profileForm.setFieldsValue({ name: user.name });
-    // emoji 头像是前端本地扩展,持久化在 localStorage
-    setEmoji(localStorage.getItem('minicoze_avatar_emoji') ?? '🙂');
-  }
+  // 头像 emoji 是前端本地扩展：只在首次挂载读一次 localStorage，
+  // 不在 render 里读（render 必须是纯函数），也不在 render 里写 form store
+  const [emoji, setEmoji] = useState<string>(
+    () => localStorage.getItem('minicoze_avatar_emoji') ?? '🙂',
+  );
 
   const updateMutation = useMutation({
     mutationFn: authApi.update,
@@ -49,7 +44,10 @@ export function SettingsPage() {
 
       <Card title="个人资料" style={{ marginBottom: 16 }}>
         <Form
+          // 换用户时用 key 强制重建表单，替代「在 render 里 setFieldsValue」
+          key={user?.id ?? 'anonymous'}
           form={profileForm}
+          initialValues={{ name: user?.name ?? '' }}
           layout="vertical"
           requiredMark={false}
           onFinish={(values) => {

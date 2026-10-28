@@ -143,7 +143,7 @@ func (u *ApplicationService) UpdateAvatar(ctx context.Context, mimeType string, 
 	case "image/webp":
 		ext = "webp"
 	default:
-		return nil, errorx.WrapByCode(err, errno.ErrUserInvalidParamCode,
+		return nil, errorx.New(errno.ErrUserInvalidParamCode,
 			errorx.KV("msg", "unsupported image type"))
 	}
 	uid := ctxutil.MustGetUIDFromCtx(ctx)

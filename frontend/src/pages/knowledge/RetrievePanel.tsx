@@ -251,18 +251,19 @@ export function RetrievePanel({knowledgeId}: Props) {
   const isPicked = (hit: DebugRetrieveHit) => picked.some((p) => p.slice_id === hit.slice_id);
 
   const togglePick = (hit: DebugRetrieveHit) => {
-    setPicked((prev) => {
-      if (prev.some((p) => p.slice_id === hit.slice_id)) {
-        const next = prev.filter((p) => p.slice_id !== hit.slice_id);
-        if (next.length < 2) setCompareOpen(false);
-        return next;
-      }
-      if (prev.length >= MAX_COMPARE) {
-        message.warning(`最多对比 ${MAX_COMPARE} 个切片`);
-        return prev;
-      }
-      return [...prev, hit];
-    });
+    // 副作用（关对比面板 / 弹提示）必须放在 updater 外面：
+    // React 可能重复调用 updater，在里头 setState 或弹 message 会重复执行
+    if (picked.some((p) => p.slice_id === hit.slice_id)) {
+      const next = picked.filter((p) => p.slice_id !== hit.slice_id);
+      setPicked(next);
+      if (next.length < 2) setCompareOpen(false);
+      return;
+    }
+    if (picked.length >= MAX_COMPARE) {
+      message.warning(`最多对比 ${MAX_COMPARE} 个切片`);
+      return;
+    }
+    setPicked([...picked, hit]);
   };
 
   const openCompare = () => {

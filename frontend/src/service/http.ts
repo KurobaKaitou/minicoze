@@ -24,14 +24,21 @@ export async function request<T>(
   init?: RequestInit & { json?: unknown },
 ): Promise<T> {
   const { json, ...rest } = init ?? {};
-  const res = await fetch(`/api${path}`, {
-    ...rest,
-    headers: {
-      ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(rest.headers ?? {}),
-    },
-    body: json !== undefined ? JSON.stringify(json) : rest.body,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      ...rest,
+      headers: {
+        ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(rest.headers ?? {}),
+      },
+      body: json !== undefined ? JSON.stringify(json) : rest.body,
+    });
+  } catch (e) {
+    // fetch 只在网络层失败（离线 / CORS / DNS）时 reject，抛的是原始 TypeError。
+    // 不包成 ApiError 的话，上层 `e.message` 拿到的是「Failed to fetch」这种英文噪音。
+    throw new ApiError(e instanceof Error ? `网络请求失败：${e.message}` : '网络请求失败', 0);
+  }
 
   if (res.status === 401) {
     if (!location.pathname.startsWith('/login')) {
@@ -56,7 +63,17 @@ export async function request<T>(
     throw new ApiError(msg, code);
   }
 
-  const body = (await res.json()) as ApiEnvelope<T>;
+  // 204 / 空 body 不能无条件 res.json()（会抛 SyntaxError），非 JSON 也不能
+  const text = await res.text();
+  if (!text) {
+    return undefined as T;
+  }
+  let body: ApiEnvelope<T>;
+  try {
+    body = JSON.parse(text) as ApiEnvelope<T>;
+  } catch {
+    throw new ApiError(`响应不是合法 JSON（HTTP ${res.status}）`, res.status);
+  }
   if (body.code !== 0) {
     throw new ApiError(body.msg || `请求失败（${body.code}）`, body.code);
   }

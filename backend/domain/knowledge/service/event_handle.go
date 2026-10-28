@@ -21,7 +21,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 )
 
-const staleProcessingAfter = 15 * time.Minute
+const staleProcessingAfter = 45 * time.Minute
 
 type nonRetryableError struct {
 	err error
@@ -74,8 +74,6 @@ func (s *serviceImpl) HandleMessage(ctx context.Context, body []byte) error {
 		err = s.handleDropKnowledge(ctx, ev)
 	case entity.EventTypeIndexSlice:
 		err = s.handleIndexSlice(ctx, ev)
-	case entity.EventTypeDocumentReview:
-		logs.CtxInfof(ctx, "[knowledge] event %s not implemented until M6, ack and skip", ev.Type)
 	default:
 		logs.CtxWarnf(ctx, "[knowledge] unknown event type %q, ack and skip", ev.Type)
 	}
@@ -206,13 +204,6 @@ func (s *serviceImpl) chunkDocument(ctx context.Context, docDO *entity.Document)
 		return err
 	}
 
-	if len(oldSliceIDs) > 0 {
-		// 清理副本
-		if err := s.emit(ctx, entity.NewDeleteKnowledgeDataEvent(docDO.KnowledgeID, oldSliceIDs)); err != nil {
-			logs.CtxWarnf(ctx, "[knowledge] emit delete event for stale slices of doc %d failed: %v", docDO.ID, err)
-		}
-	}
-
 	// 向量化 + 写 milvus
 	if err := s.indexToMilvus(ctx, docDO, sliceDOs); err != nil {
 		return err
@@ -220,6 +211,14 @@ func (s *serviceImpl) chunkDocument(ctx context.Context, docDO *entity.Document)
 	if err := s.indexToES(ctx, docDO, sliceDOs); err != nil {
 		return err
 	}
+
+	if len(oldSliceIDs) > 0 {
+		// 清理副本
+		if err := s.emit(ctx, entity.NewDeleteKnowledgeDataEvent(docDO.KnowledgeID, oldSliceIDs)); err != nil {
+			logs.CtxWarnf(ctx, "[knowledge] emit delete event for stale slices of doc %d failed: %v", docDO.ID, err)
+		}
+	}
+
 	// 修改切片状态使得切片生效
 	sliceIDs := make([]int64, 0, len(sliceDOs))
 	for _, sl := range sliceDOs {
@@ -241,7 +240,7 @@ func (s *serviceImpl) parseDocument(ctx context.Context, docDO *entity.Document,
 
 	p, err := s.DocParser.ParserFor(docDO.FileExtension)
 	if err != nil {
-		// 没有引擎支持这种扩展名（pdf/docx/图片留给 M6 的 MinerU）→ 判死并写进 fail_reason
+		// 没有引擎支持这种扩展名（见 parser.ErrUnsupported 列出的可解析范围）→ 判死并写进 fail_reason
 		return "", "", nonRetryable(err)
 	}
 	engine = p.Name()

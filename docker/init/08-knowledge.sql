@@ -195,6 +195,11 @@ CREATE INDEX IF NOT EXISTS idx_knowledge_document_review_knowledge_id
 CREATE INDEX IF NOT EXISTS idx_knowledge_document_review_uri
     ON knowledge_document_review (left(uri, 100)) WHERE deleted_at IS NULL;
 
+-- 同一文档（knowledge_id + uri）只允许一条有效审阅行：预切片是幂等的 Upsert，
+-- 没有这条唯一索引时并发（事件重投）会插出重复行；用 partial index 配合 deleted_at IS NULL
+CREATE UNIQUE INDEX IF NOT EXISTS uniq_knowledge_document_review_knowledge_uri
+    ON knowledge_document_review (knowledge_id, uri) WHERE deleted_at IS NULL;
+
 -- ============================================================
 -- 切片表：检索的最小单位；id 就是 Milvus 主键 / ES 的 _id
 --

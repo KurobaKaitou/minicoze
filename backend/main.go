@@ -65,15 +65,17 @@ func startHttpServer() {
 
 	useSSL := getEnv(consts.UseSSL, "0")
 	if useSSL == "1" {
-		cert, err := tls.LoadX509KeyPair(getEnv(consts.SSLCertFile, ""),
-			getEnv(consts.SSLKeyFile, ""))
+		certFile := getEnv(consts.SSLCertFile, "")
+		keyFile := getEnv(consts.SSLKeyFile, "")
+		cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 		if err != nil {
-			fmt.Println(err.Error())
+			panic(fmt.Sprintf("load ssl key pair failed, cert=%q key=%q, err=%v", certFile, keyFile, err))
 		}
-		cfg := &tls.Config{}
-		cfg.Certificates = append(cfg.Certificates, cert)
-		options = append(options, server.WithTLS(cfg))
-		logs.Infof("Use SSL")
+		options = append(options, server.WithTLS(&tls.Config{
+			Certificates: []tls.Certificate{cert},
+			MinVersion:   tls.VersionTLS12,
+		}))
+		logs.Infof("Use SSL,cert=%s", certFile)
 	}
 
 	s := server.Default(options...)

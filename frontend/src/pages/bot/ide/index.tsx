@@ -115,6 +115,8 @@ export function AgentIdePage() {
   // 自动保存（800ms 防抖）：基线记录「哪个智能体 + 哪份内容」已保存，
   // 切换智能体后的第一个周期只重置基线，不触发保存
   const savedBaselineRef = useRef<{ botId?: string; config?: string }>({});
+  /** 自动保存代次：慢请求回包不能覆盖后发内容，也不能把基线写回旧值 */
+  const saveSeqRef = useRef(0);
   useEffect(() => {
     if (!config || !agentId) return;
     const serialized = JSON.stringify(config);
@@ -127,16 +129,25 @@ export function AgentIdePage() {
 
     setSaveState('saving');
     const timer = setTimeout(() => {
+      const seq = ++saveSeqRef.current;
       botApi
         .update({ agent_id: agentId, config })
         .then(() => {
+          // 已有更新的保存发出：让最新那次收尾，这里不碰基线也不改状态
+          if (seq !== saveSeqRef.current) return;
           savedBaselineRef.current = { botId: agentId, config: serialized };
           setSaveState('saved');
         })
-        .catch(() => setSaveState('idle'));
+        .catch((e: unknown) => {
+          if (seq !== saveSeqRef.current) return;
+          setSaveState('idle');
+          message.error(
+            `自动保存失败：${e instanceof Error ? e.message : String(e)}`,
+          );
+        });
     }, 800);
     return () => clearTimeout(timer);
-  }, [config, agentId]);
+  }, [config, agentId, message]);
 
   const settingsMutation = useMutation({
     mutationFn: (values: {

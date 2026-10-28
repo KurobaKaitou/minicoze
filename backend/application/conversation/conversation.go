@@ -49,7 +49,7 @@ func (s *ApplicationService) ClearHistory(ctx context.Context, req *conversation
 func (s *ApplicationService) ListTrajectory(ctx context.Context, req *conversation.ListTrajectoryRequest) (resp *conversation.ListTrajectoryResponse, err error) {
 	uid := ctxutil.MustGetUIDFromCtx(ctx)
 	sectionOnly := true
-	if req.GetCurrentSectionOnly() {
+	if req.CurrentSectionOnly != nil {
 		sectionOnly = req.GetCurrentSectionOnly()
 	}
 	runDOs, err := s.DomainSVC.ListRuns(ctx, req.GetConversationID(), uid, sectionOnly, int(req.GetLimit()))

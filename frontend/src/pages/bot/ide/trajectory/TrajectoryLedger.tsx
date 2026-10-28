@@ -149,7 +149,13 @@ export function TrajectoryLedger({
           }
 
           const r = row.record!;
-          const meta = KIND_META[r.kind];
+          // 服务端可能下发 KIND_META 里还没有的新事件类型：直接取会拿到 undefined，
+          // 后面渲染 meta.tone / meta.label 就整块崩掉
+          const meta =
+            (KIND_META as Record<string, { label: string; tone: string } | undefined>)[r.kind] ?? {
+              label: r.kind,
+              tone: 'neutral',
+            };
           const selected = selectedId === r.id;
           const classes = [
             'traj-record-row',

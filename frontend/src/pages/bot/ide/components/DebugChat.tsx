@@ -361,13 +361,35 @@ export function DebugChat({
    */
   const convIdRef = useRef<string | null>(null);
 
+  /**
+   * 流的代次：每次发送 +1，切 agent / 组件卸载时也 +1。
+   * 回调只在自己仍是「最新那一代」时才写 state 与轨迹，
+   * 否则切走后旧流还会往列表里塞消息、把新一轮的轨迹覆盖掉。
+   */
+  const streamSeqRef = useRef(0);
+
+  useEffect(
+    () => () => {
+      // 卸载即作废所有在途流
+      streamSeqRef.current += 1;
+    },
+    [],
+  );
+
   // 进入面板时恢复调试上下文：后端按 (user, agent) 返回调试会话与近期消息。
   // 刷新/重进后不再出现「UI 空白但模型带着旧历史」的错位；失败则静默按新会话处理。
   useEffect(() => {
     let cancelled = false;
-    // restoring 的置位放进微任务,避免在 effect 内同步 setState(级联渲染反模式)
+    // 换 agent 的第一时间就断开旧会话：否则新的 debug_session 回来之前（或请求失败时），
+    // 用户一发送就会带着上一个 agent 的 conversation_id 继续聊
+    convIdRef.current = null;
+    streamSeqRef.current += 1; // 旧 agent 的在途流也一并作废
+    // setState 放进微任务,避免在 effect 内同步 setState(级联渲染反模式)
     Promise.resolve().then(() => {
-      if (!cancelled) setRestoring(true);
+      if (cancelled) return;
+      setRestoring(true);
+      setMessages([]);
+      onConversationIdChange(null);
     });
     conversationApi
       .getDebugSession(agentId)
@@ -422,6 +444,8 @@ export function DebugChat({
     ]);
     setVerboseSteps([]);
     setStreaming(true);
+    // 本次流的代次：切 agent / 卸载后再回来的回调直接丢弃
+    const mySeq = (streamSeqRef.current += 1);
 
     // ── 轨迹打点：开启本轮 ──
     // 智能体对话的模型与上下文由 agent 配置决定，这里不传 model/usage，
@@ -455,6 +479,9 @@ export function DebugChat({
         ? { conversation_id: convIdRef.current, content, draft_mode: true }
         : { agent_id: agentId, content, draft_mode: true };
       await streamChat(streamParams, (event, data) => {
+        // 已经被后来的一轮（或切 agent / 卸载）取代：这条流的事件一律丢弃，
+        // 否则会往新会话里塞旧消息、把新一轮的轨迹覆盖掉
+        if (mySeq !== streamSeqRef.current) return;
         const d = data as {
           conversation_id?: string;
           content?: string;
@@ -662,14 +689,16 @@ export function DebugChat({
             `${d.title ?? d.node_id ?? '节点'} 执行完成`,
           );
         } else if (event === SSE_EVENTS.MESSAGE_COMPLETED) {
-          assistantText = d.content ?? assistantText;
+          // completed 可能带回空串（纯工具轮次很常见）：非空才覆盖，
+          // 否则会把已经流式拼出来的正文清空
+          if (d.content) assistantText = d.content;
           if (d.run_id) liveRunId = d.run_id;
           setMessages((prev) =>
             prev.map((m) =>
               m.id === asstId
                 ? {
                     ...m,
-                    content: d.content ?? m.content,
+                    content: assistantText || m.content,
                     status: 'completed',
                   }
                 : m,
@@ -684,6 +713,8 @@ export function DebugChat({
           }
           traj.updateRecord(turnNumber, assistantId, assistantText);
         } else if (event === SSE_EVENTS.CHAT_FAILED) {
+          // 记下失败：finally 里的轨迹收口靠这个标记决定 error / complete
+          failed = true;
           setMessages((prev) =>
             prev.map((m) =>
               m.id === asstId

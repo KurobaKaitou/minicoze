@@ -34,12 +34,15 @@ func (r *RunDAO) Create(ctx context.Context, runDO *entity.Run) error {
 }
 
 func (r *RunDAO) StepToInProgress(ctx context.Context, runID int64) error {
-	_, err := r.query.RunRecord.WithContext(ctx).Where(r.query.RunRecord.ID.Eq(runID)).
+	res, err := r.query.RunRecord.WithContext(ctx).Where(r.query.RunRecord.ID.Eq(runID)).
 		Updates(
 			r.query.RunRecord.Status.Value(string(entity.RunStatusInProgress)),
 		)
 	if err != nil {
 		return fmt.Errorf("update run record: %w", err)
+	}
+	if res.RowsAffected == 0 {
+		return fmt.Errorf("update run record: run %d not found", runID)
 	}
 	return nil
 }
@@ -52,7 +55,7 @@ func (r *RunDAO) StepToCompleted(ctx context.Context, runID, firstTokenAt int64,
 		CompletedAt:  time.Now().UnixMilli(),
 		UpdatedAt:    time.Now().UnixMilli(),
 	}
-	_, err := r.query.RunRecord.WithContext(ctx).Where(r.query.RunRecord.ID.Eq(runID)).
+	res, err := r.query.RunRecord.WithContext(ctx).Where(r.query.RunRecord.ID.Eq(runID)).
 		Select(
 			r.query.RunRecord.Status,
 			r.query.RunRecord.FirstTokenAt,
@@ -62,6 +65,9 @@ func (r *RunDAO) StepToCompleted(ctx context.Context, runID, firstTokenAt int64,
 		).Updates(runPO)
 	if err != nil {
 		return fmt.Errorf("update run record: %w", err)
+	}
+	if res.RowsAffected == 0 {
+		return fmt.Errorf("update run record: run %d not found", runID)
 	}
 	return nil
 }
@@ -73,7 +79,7 @@ func (r *RunDAO) StepToFailed(ctx context.Context, runID int64, lastErr string) 
 		FailedAt:  time.Now().UnixMilli(),
 		UpdatedAt: time.Now().UnixMilli(),
 	}
-	_, err := r.query.RunRecord.WithContext(ctx).Where(r.query.RunRecord.ID.Eq(runID)).
+	res, err := r.query.RunRecord.WithContext(ctx).Where(r.query.RunRecord.ID.Eq(runID)).
 		Select(
 			r.query.RunRecord.Status,
 			r.query.RunRecord.LastError,
@@ -82,6 +88,9 @@ func (r *RunDAO) StepToFailed(ctx context.Context, runID int64, lastErr string) 
 		).Updates(runPO)
 	if err != nil {
 		return fmt.Errorf("update run record: %w", err)
+	}
+	if res.RowsAffected == 0 {
+		return fmt.Errorf("update run record: run %d not found", runID)
 	}
 	return nil
 }

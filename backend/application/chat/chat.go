@@ -505,9 +505,13 @@ func (s *ApplicationService) resolveAgentTarget(ctx context.Context, agentID int
 			AgentID:   agentID,
 		})
 		if err != nil {
-			retryDO, retryExists, err := s.ConversationSVC.GetConversationByAgent(ctx, agentID, userID)
-			if err != nil || !retryExists {
-				return nil, err
+			createErr := err
+			retryDO, retryExists, retryErr := s.ConversationSVC.GetConversationByAgent(ctx, agentID, userID)
+			if retryErr != nil {
+				return nil, retryErr
+			}
+			if !retryExists {
+				return nil, createErr
 			}
 			conversationDO = retryDO
 		}
