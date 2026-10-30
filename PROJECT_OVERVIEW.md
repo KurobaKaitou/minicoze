@@ -16,7 +16,7 @@
 | 前端 | React 18 · TypeScript 5.6 · Vite 5 · **Ant Design 6** · `@ant-design/x` · **FlowGram**(工作流画布) · Zustand · TanStack Query · MSW |
 | 契约 | Thrift IDL（`idl/*.thrift`）→ `hz` 生成 Hertz handler / model / router |
 | 通信 | REST + 统一响应壳 `{ code, msg, data }`，`code=0` 成功；对话走 **SSE** 流式 |
-| 构建 | `docker/` 提供 PG+Redis（compose）；前端 pnpm + husky + lint-staged + commitlint |
+| 构建 | `docker/` compose 一键拉起全套中间件（15 容器：PG / Redis / MinIO / NSQ×3 / etcd / Milvus / Attu / embedding / ES / MinerU）；前端 pnpm + husky + lint-staged + commitlint |
 
 **核心设计取向**：前端先行（P1–P3 已完成大量页面），后端按领域逐个补齐，每个领域遵循
 **IDL → hz 生成骨架 → domain 分层 → application 装配 → handler 绑定** 的固定节奏。
@@ -28,27 +28,25 @@
 ```
 minicoze/
 ├── idl/                      # 接口契约（单一事实来源）
-│   ├── api.thrift            # 聚合入口：PassportService / ModelService / ConversationService
-│   ├── passport/passport.thrift    # 用户 / 账号 / 空间
-│   ├── model/model.thrift          # 供应商 / 模型
-│   ├── conversation/conversation.thrift  # 会话 / 消息
-│   └── chat/chat.thrift            # SSE 流式对话（WIP）
+│   ├── api.thrift            # 聚合入口：8 个 Service
+│   ├── passport/ · model/ · conversation/ · chat/
+│   └── agent/ · plugin/ · knowledge/ · prompt/
 ├── backend/                  # Go 服务
 │   ├── main.go               # 入口：loadEnv → application.Init → Hertz
-│   ├── api/                  # 【生成 + 手写】HTTP 接入层
-│   ├── application/          # 应用编排层（跨领域组合）
-│   ├── domain/               # 领域层（user / modelmgr / conversation）
-│   ├── infra/               # 基础设施（cache / idgen / llm / modelfetch / orm）
+│   ├── api/                  # 【生成 + 手写】HTTP 接入层（handler / model / router / middleware）
+│   ├── application/          # 应用编排层（8 个应用服务，跨领域组合）
+│   ├── domain/               # 领域层（user / modelmgr / conversation / agent / plugin / knowledge / prompt）
+│   ├── infra/                # 基础设施 15 包（cache/orm/idgen/llm/milvus/es/embedding/rerank/eventbus/storage/document/oparser/toolcall/sse/modelfetch）
 │   ├── pkg/                  # 通用工具包
 │   ├── types/                # consts / errno / ddl
-│   ├── docs/                 # swaggo 生成的 Swagger（1512 行）
+│   ├── docs/                 # swaggo 生成的 Swagger
 │   └── .hz                   # hz 代码生成配置
 ├── frontend/                 # React SPA
 │   └── src/{app,components,i18n,layouts,mocks,pages,service,stores,styles,utils}
-└── docker/                   # PG + Redis + 建库 DDL
-    ├── docker-compose.yml
+└── docker/                   # 全套中间件 compose + 建库 DDL
+    ├── docker-compose.yml    # 15 容器
     ├── .env / .env.example
-    └── init/01..05-*.sql     # 按领域分文件的 DDL
+    └── init/01..09-*.sql     # 按领域分文件的 DDL
 ```
 
 ---
@@ -148,7 +146,43 @@ IDL 中的关键约定（写在 thrift 注释里）：
 | POST | `/api/conversation/clear_history` | 滚新 section，旧消息归档不删除 |
 | GET | `/api/conversation/trajectory` | 执行轨迹（run_record 台账），默认 50 条 |
 | GET | `/api/conversation/debug_session` | Agent IDE 打开时恢复调试上下文 |
-**Chat（WIP）**：`POST /api/chat/stream` —— SSE，不走 JSON 壳。
+
+**Agent（`idl/agent/agent.thrift`，阶段 4）**
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/agent/create` | 创建草稿 |
+| GET | `/api/agent/detail` · `/api/agent/list` | 草稿详情 / 列表 |
+| POST | `/api/agent/update` · `/api/agent/delete` | 更新 / 删除草稿 |
+| POST | `/api/agent/publish` | 发布（draft → version 快照 + publish 记录） |
+| GET | `/api/agent/publish_history` | 发布历史 |
+
+**Plugin（`idl/plugin/plugin.thrift`，阶段 5）**
+
+| 方法 | 路径 |
+| --- | --- |
+| POST | `/api/plugin/create` · `/update` · `/delete` · `/auth/update`（鉴权配置）· `/spec/update`（重导入）· `/ai-generate` · `/tool/debug` |
+| GET | `/api/plugin/detail` · `/api/plugin/list` |
+
+**Knowledge（`idl/knowledge/knowledge.thrift`，阶段 6）**
+
+| 方法 | 路径 |
+| --- | --- |
+| POST | `/api/knowledge/create` · `/update` · `/delete` |
+| GET | `/api/knowledge/list` · `/detail` |
+| POST | `/api/knowledge/document/create` · `/update` · `/delete` · `/upload` · `/resegment` · `/review/confirm` |
+| GET | `/api/knowledge/document/list` · `/review` |
+| POST | `/api/knowledge/slice/create` · `/update` · `/delete`；GET `/api/knowledge/slice/list` |
+| POST | `/api/knowledge/debug/retrieve`（召回调试：RRF / BM25 / dense / rerank 四路对比） |
+
+**Prompt（`idl/prompt/prompt.thrift`，阶段 6.5）**
+
+| 方法 | 路径 |
+| --- | --- |
+| GET | `/api/prompt/list` |
+| POST | `/api/prompt/create` · `/update` · `/delete` |
+
+**Chat**：`POST /api/chat/stream` —— SSE，不走 JSON 壳。
 
 另有 `GET /swagger/*any` 提供 Swagger UI。
 
@@ -162,7 +196,8 @@ s.Use(corsHandler)                   // 2. CORS AllowAllOrigins
 s.Use(middleware.SessionAuthMW())    // 3. 校验 session_key Cookie
 ```
 
-`SessionAuthMW` 白名单仅 `/api/auth/register`、`/api/auth/login`；校验通过后把
+`SessionAuthMW` 白名单 4 条：`/api/auth/register`、`/api/auth/login`、
+`/api/auth/password_reset/request`、`/api/auth/password_reset/confirm`；校验通过后把
 `*entity.Session` 存入 ctx（key `consts.SessionDataKeyInCtx`），后续用
 `ctxutil.GetUserSessionFromCtx / MustGetUIDFromCtx` 取出。
 
@@ -172,7 +207,8 @@ s.Use(middleware.SessionAuthMW())    // 3. 校验 session_key Cookie
 - `session_key` 存在 `user` 表列上（单端登录语义：重新登录覆盖旧 key）
 - API Key：AES-GCM 加密（`pkg/secret`，密钥来自 `MINICOZE_SECRET_KEY`）
 
-> ⚠️ 注意：`hmacSecret` 目前是源码内硬编码的 `[]byte("opencoze-session-hmac-key")`，应移到环境变量。
+> HMAC 密钥来自环境变量 `MINICOZE_SESSION_HMAC_KEY`（`appinfra` 启动时读取，未设置直接报错；
+> `.env.example` 已含示例值）。API Key 加密密钥为 `MINICOZE_SECRET_KEY`。
 
 ### 3.5 领域模型
 
@@ -195,6 +231,20 @@ openai-completions/responses，`api_key` 加密存储）、`model_instance`（`t
 **「清空历史」的巧思**：不删消息，而是用 IDGen 滚出**新的 section_id**（O(1)），
 历史消息留在旧 section 中自然隔离。`AssembleHistory` 只读当前 section 的最近 N 个 run。
 
+**agent 域**（阶段 4）：三态三表 `single_agent_draft` / `single_agent_version` / `single_agent_publish`；
+对工具 / 知识库的引用是 jsonb 弱引用（id + 配置快照），无独立关联表。运行时按 version 执行。
+
+**plugin 域**（阶段 5）：`plugin_draft`（spec 原文 + 解析结果）+ `plugin_tool` 两表简化实现；
+OpenAPI / curl 双解析器在 `infra/oparser`，工具实际执行在 `infra/toolcall`（含 SSRF 防护）。
+
+**knowledge 域**（阶段 6，最大领域）：四表 `knowledge` / `knowledge_document` /
+`knowledge_document_slice` / `knowledge_document_review`；NSQ 异步索引流水线（解析 → 切片 →
+Milvus dense+sparse ∥ ES BM25）+ 每分钟补偿扫描；三路召回 RRF + rerank 精排（阈值 0.3）；
+PG 唯一正本，其余派生可重建。详见 `docs/knowledge/PLAN.md`。
+
+**prompt 域**（阶段 6.5）：`prompt_resource` 空间级提示词库；快捷指令存
+`single_agent_draft.shortcut_command` jsonb 随草稿保存。
+
 ### 3.6 应用层装配
 
 `application.Init(ctx)` 的启动顺序：
@@ -216,11 +266,13 @@ type AppDependencies struct {
 }
 ```
 
-四个应用服务：`user`、`modelmgr`、`conversation`、`chat`。
-`chat` 是唯一**跨领域组合**的例子 —— 它同时持有 conversation 领域服务和 modelmgr 应用服务，
-用于把「读历史消息 → 调模型 → 落库」串起来。流式入口 `StreamChat` 已实现：
-按 `agent_id`（首轮，内部建会话）或 `conversation_id`（后续轮次）解析目标，
-组装历史 → eino 流式输出 → 落库 message / run_record（见 §6）。
+八个应用服务，初始化顺序即依赖顺序：`user` → `modelmgr` → `agent` → `conversation` →
+`plugin` → `knowledge` → `chat` → `prompt`（前者的领域服务作为后者的构造参数注入）。
+`chat` 是最重的**跨领域组合** —— 同时持有 conversation / modelmgr / agent / plugin / knowledge
+五个领域服务 + oparser.Executor，把「解析目标（agent_id 建会话 / conversation_id 复用）→
+组装历史 → 建 run → RAG 召回 → ReAct 工具循环 → 落库 message / run_record」串起来
+（`application/chat/chat.go`）。`knowledge` 的 init 额外启动两个后台 goroutine：
+NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 
 ### 3.7 基础设施抽象
 
@@ -233,6 +285,16 @@ type AppDependencies struct {
 | `infra/idgen` | `IDGenerator` | `impl/idgen`（雪花算法，依赖 Redis） |
 | `infra/modelfetch` | `ModelListFetcher` | `impl/openai`（按 protocol 分发） |
 | `infra/llm` | — | `BuildChatModel()` 基于 **eino-ext openai**，openai/ollama 走同一实现（ollama 补 `/v1`） |
+| `infra/milvus` | `VectorStore` | `impl/client`（EnsureCollection / Upsert / dense Search） |
+| `infra/es` | `Client` | `impl/elasticsearch`（IndexDocs / BM25 Search / DropIndex） |
+| `infra/embedding` | `Embedder` | `impl/http`（dense + sparse，BGE-M3 风格，:8090） |
+| `infra/rerank` | `Reranker` | `impl/http`（失败降级由调用方处理） |
+| `infra/eventbus` | `Producer / Consumer` | `impl/nsq`（ACK / ReQueue / MaxAttempts 语义） |
+| `infra/storage` | `Storage` | `impl/minio`（PutObject / PresignedGetURL） |
+| `infra/document/parser` | 文档解析 Manager | `impl/builtin`（纯文本类）+ `impl/mineru`（PDF / 图片 / DOCX） |
+| `infra/oparser` | 插件解析 `Parser` / 执行 `Executor` | `impl/openapi` + `impl/curl`；Executor 带私网拦截 / 重定向限制 / 1MB 响应上限 |
+| `infra/toolcall` | 工具绑定 | `BuildBindings`（call 名 `p{pluginID}_{tool}`）+ `Binding.Invoke`（结果截断 4000 字符） |
+| `infra/sse` | `Sender` | `impl/hertz`（hertz-contrib/sse） |
 
 ### 3.8 pkg 工具包
 
@@ -276,6 +338,7 @@ type AppDependencies struct {
   /library                  → 资源库
   /workflow/:workflowId     → 工作流编辑器（FlowGram）
   /knowledge/:knowledgeId   → 知识库详情
+  /plugin/:pluginId         → 插件详情
   /database/:databaseId     → 数据库详情
   /develop                  → 开发（PAT / API）
   /space                    → 空间管理
@@ -334,8 +397,18 @@ type AppDependencies struct {
 | `model_provider` | modelmgr | `api_key` 加密；`protocol` 与 `api_protocol` 分离 |
 | `model_instance` | modelmgr | `capability`/`parameters` jsonb；部分唯一索引去重 |
 | `conversation` | conversation | `section_id` 清空历史机制 |
-| `run_record` | conversation | `status` 字符串枚举；`chat_request`/`usage` jsonb |
-| `message` | conversation | `section_id` + `run_id`；`reasoning_content` |
+| `run_record` | conversation | `status` 字符串枚举；`chat_request`/`usage` jsonb；`first_token_at` |
+| `message` | conversation | `section_id` + `run_id`；`reasoning_content`；`meta_info`（引用/检索信息） |
+| `single_agent_draft` | agent | 三态之草稿；工具/知识库引用为 jsonb 弱引用；`shortcut_command` jsonb |
+| `single_agent_version` | agent | 发布时全量快照，不可变；运行时只认它 |
+| `single_agent_publish` | agent | 发布记录 |
+| `plugin_draft` | plugin | `spec` 原文 + 解析出的工具 schema jsonb |
+| `plugin_tool` | plugin | `sub_url` + `method` + operation schema |
+| `knowledge` | knowledge | 知识库本体 |
+| `knowledge_document` | knowledge | `parse_rule`/`table_info` 切分配置 |
+| `knowledge_document_slice` | knowledge | 切片；向量写 Milvus、全文写 ES |
+| `knowledge_document_review` | knowledge | 预切片审阅；partial unique `(knowledge_id, uri)` |
+| `prompt_resource` | prompt | 空间级提示词库 |
 
 `01-extensions.sql` 启用 **pgvector** 扩展，但**阶段 6 起向量不用它**：
 向量存 **Milvus**、全文检索用 **Elasticsearch + IK**（M4），设计见 PLAN §2.2。pgvector 保留不用。
@@ -355,46 +428,57 @@ type AppDependencies struct {
 
 ## 6. 当前进度与未完事项
 
-> **状态时标**（2026-10-16）：阶段 0~5 已完成；**阶段 6（知识库）进行中 —— M1 / M2 / M3 / M4
-> 均已端到端验收，下一步 M5（sparse 三路 + RRF + 召回对比视图）**。
-> 分阶段进度以 **`ROADMAP.md`** 为准；阶段 6 的详细设计 / 事件契约 / 里程碑拆解见
-> **[`docs/knowledge/PLAN.md`](docs/knowledge/PLAN.md)**（交接级文档，自包含；收尾状态见其 §7.5）。
+> **状态时标**（2026-10-30）：阶段 0~6.5 全部完成；路线图已升级 **v2**
+> （定位：可版本化、可观测、可评测的 Agent 架构平台），**当前阶段：阶段 7 · 可观测性基座**。
+> 分阶段进度以 **`ROADMAP.md`（v2）** 为准；阶段 6 详情见
+> **[`docs/knowledge/PLAN.md`](docs/knowledge/PLAN.md)**。
 
 ### 已完成（按 git 历史）
 
 1. **前端先行**：工作流编辑器、Agent IDE、资源库、空间管理、i18n、视觉规范（多个 P 阶段提交）
-2. **passport 域**：注册/登录/登出/资料/头像/改密/重置密码/空间列表 —— 前后端已打通
-3. **modelmgr 域**：供应商与模型的完整 CRUD + 远端同步 —— 前端已对接
-4. **chat 域（SSE 流式）**：`POST /api/chat/stream` 打通首轮（agent_id 建会话）与
+2. **passport 域**（阶段 1）：注册/登录/登出/资料/头像/改密/重置密码/空间列表 —— 前后端已打通
+3. **modelmgr 域**（阶段 2）：供应商与模型的完整 CRUD + 远端同步 —— 前端已对接
+4. **chat 域（SSE 流式）**（阶段 3）：`POST /api/chat/stream` 打通首轮（agent_id 建会话）与
    后续轮次（conversation_id 复用）两条路径；message / run_record 落库、执行轨迹查询可用
 5. **Agent IDE 重排**：四栏（人设 / 配置图标栏 / 对话 / 轨迹），配置改为图标栏 + 浮层面板
-6. **conversation 域瘦身**：裸模型对话页下线，只保留 clear_history / trajectory /
-   debug_session 三个接口；前端 service、mock、Swagger 同步清理
-7. **插件与工具域（阶段 5）**：实现为 2 表（`plugin_draft` + `plugin_tool`，非原版 7 表）；
-   双解析器（OpenAPI + **curl**）落在 `infra/oparser/impl/`；`infra/toolcall` 负责工具绑定，
-   被 chat 域的 ReAct 循环复用。验收通过：Agent 绑定 HTTP 工具后轨迹里有真实 `getStockQuote` 调用
-8. **智能体三态发布（阶段 4 收尾）**：`single_agent_version` + `single_agent_publish` 两表 +
-   发布 IDL/handler；运行时按 version 执行
+6. **agent 域**（阶段 4）：三态发布（draft → version 快照 → publish）+ 发布 IDL/handler；
+   运行时按 version 执行，草稿改动不影响已发布版本
+7. **plugin 域**（阶段 5）：2 表简化（非原版 7 表）；双解析器（OpenAPI + **curl**）落在
+   `infra/oparser/impl/`；`infra/toolcall` 负责工具绑定，被 chat 域的 ReAct 循环复用。
+   验收通过：Agent 绑定 HTTP 工具后轨迹里有真实 `getStockQuote` 调用
+8. **knowledge 域**（阶段 6）：MinIO → NSQ 异步切片 → Milvus dense+sparse ∥ ES BM25 →
+   三路 RRF → rerank 精排（阈值 0.3）→ RAG 注入对话（召回卡片 + `[n]` 引用）→
+   切片管理 → 预切片审阅 → MinerU 解析（详见 `docs/knowledge/PLAN.md`）
+9. **prompt 域**（阶段 6.5，2026-10-30）：`prompt_resource` 提示词库四接口 +
+   资源库「提示词」Tab 接真实后端；快捷指令迁入 `single_agent_draft.shortcut_command`
 
 ### 未完事项
 
 | 位置 | 事项 |
 | --- | --- |
-| `spaceApi.members` / `invite` | 前端仍在调用但后端尚未提供，需补接口或前端降级 |
-| SSE `workflow.node.*` | 后端未下发，轨迹里的插件/RAG 等中间步骤尚不可见 |
-| `AssembleHistory` | 无 token 预算裁剪，长会话可能超上下文 |
-| `docs/docs.go` | Swagger 为生成物，改动 IDL/handler 后需重跑 `swag init` |
+| `spaceApi.members` / `invite` | 前端仍在调用但后端尚未提供（阶段 13 权限中心一并考虑） |
+| SSE `workflow.node.*` | 节点级中间步骤事件，阶段 9 M4 落地 |
+| `AssembleHistory` | 无 token 预算裁剪，长会话可能超上下文（`chat.go:113`） |
+| `user_impl.go:77,99` | 两处 `// TODO fetch Icon url`，头像/空间图标 URL 未接 |
+
+### 已修复（旧版文档记录过的问题，2026-10-30 实测确认）
+
+| 位置 | 原问题 | 现状 |
+| --- | --- | --- |
+| `appinfra/app_infra.go:66` | `hmacSecret` 源码硬编码 | ✅ 已改环境变量 `MINICOZE_SESSION_HMAC_KEY`（未设置启动报错） |
+| `api/middleware/session.go` | session 校验失败返 500 | ✅ 已返 `Unauthorized`（401），前端可触发重新登录 |
+| 插件唯一约束 | 疑似裸 500 | ✅ `mapConstraintError` 已生效（2026-10-28 实测） |
 
 ### 建议关注的问题
 
 | 类型 | 位置 | 问题 |
 | --- | --- | --- |
-| 安全 | `domain/user/service/user_impl.go:391` | `hmacSecret` 源码中硬编码，应移入环境变量 |
-| 一致性 | `SessionAuthMW` | session 校验失败返回 `InternalError` 而非 401，前端无法触发重新登录 |
+| 安全 | `main.go:84` | CORS `AllowAllOrigins = true` 全放开，上生产前需收紧 |
 | 健壮性 | `application/chat/chat.go` | `AssembleHistory` 无 token 预算裁剪 |
-| 待办 | `user_impl.go:62,84` | 两处 `// TODO fetch Icon url`，头像/空间图标 URL 未接 |
 | 一致性 | `ctxutil.MustGetUIDFromCtx` | 直接 panic，非白名单路由若无 session 会 500 |
-| 工程 | `docs/docs.go` | Swagger 为生成物（1512 行），需与 IDL 保持同步 |
+| 工程 | `docs/docs.go` | Swagger 为生成物，改动 IDL/handler 后需重跑 `swag init` |
+| 测试 | 全局 | 单测仅 4 处（ctxcache / errorx / secret）；阶段 7 开工前建议补 RRF / session / 切片器 |
+| 待办 | `types/errno/user.go:31` | `ErrUserResourceNotFound` 占位符已无业务调用点，建议清理 |
 | 兼容 | `consts.go` | 大量 coze-studio 遗留常量（MinIO/TOS/S3/MQ）当前未使用 |
 
 ---
@@ -402,9 +486,9 @@ type AppDependencies struct {
 ## 7. 本地启动
 
 ```bash
-# 1. 基础设施（PostgreSQL 18+pgvector、Redis 8）
+# 1. 基础设施（PG / Redis / MinIO / NSQ / etcd / Milvus / ES / embedding / MinerU 全套 compose）
 cd docker
-cp .env.example .env          # 按需填写，注意设置 MINICOZE_SECRET_KEY
+cp .env.example .env          # 按需填写，注意 MINICOZE_SECRET_KEY 与 MINICOZE_SESSION_HMAC_KEY
 docker compose up -d
 # 首次建库自动执行 init/*.sql；已初始化的库需手动补执行新增 DDL：
 #   docker exec -i minicoze-postgres psql -U minicoze -d minicoze < docker/init/05-conversation.sql
@@ -453,6 +537,9 @@ pnpm dev                      # http://localhost:5173
 | IDL 契约 | `idl/api.thrift` 及各域 thrift |
 | 生成路由聚合 | `backend/api/router/register.go`（含 `//INSERT_POINT`） |
 | 对话核心逻辑 | `backend/domain/conversation/service/service_impl.go` |
+| ReAct 工具循环 / SSE 编排 | `backend/application/chat/chat.go`、`infra/toolcall/`、`infra/sse/` |
+| RAG 召回与融合 | `backend/domain/knowledge/service/retrieve.go`、`debug_retrieve.go` |
+| 知识异步索引流水线 | `backend/domain/knowledge/service/event_handle.go`、`internal/splitter/` |
 | LLM 接入 | `backend/infra/llm/llm.go`、`infra/modelfetch/` |
 | 表结构事实来源 | `docker/init/01..05-*.sql` |
 | 前端路由 | `frontend/src/app/App.tsx`、`app/AuthGuard.tsx` |
