@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/agent/single/entity"
@@ -191,6 +192,14 @@ func (s *serviceImpl) UpdateDraft(ctx context.Context, params UpdateDraftParams,
 	}
 	if params.DatabaseConfig != nil {
 		draftDO.DatabaseConfig = *params.DatabaseConfig
+	}
+	if params.ShortcutCommand != nil {
+		var arr []json.RawMessage
+		if err := json.Unmarshal([]byte(*params.ShortcutCommand), &arr); err != nil {
+			return nil, errorx.New(errno.ErrAgentInvalidParamCode,
+				errorx.KV("msg", "shortcut_command must be a JSON array"))
+		}
+		draftDO.ShortcutCommand = *params.ShortcutCommand
 	}
 	err = s.AgentDraftRepo.Update(ctx, draftDO)
 	if err != nil {

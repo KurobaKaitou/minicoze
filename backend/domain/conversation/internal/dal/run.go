@@ -35,7 +35,7 @@ func (r *RunDAO) Create(ctx context.Context, runDO *entity.Run) error {
 
 func (r *RunDAO) StepToInProgress(ctx context.Context, runID int64) error {
 	res, err := r.query.RunRecord.WithContext(ctx).Where(r.query.RunRecord.ID.Eq(runID)).
-		Updates(
+		UpdateSimple(
 			r.query.RunRecord.Status.Value(string(entity.RunStatusInProgress)),
 		)
 	if err != nil {

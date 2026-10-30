@@ -46,6 +46,7 @@ func newSingleAgentDraft(db *gorm.DB, opts ...gen.DOOption) singleAgentDraft {
 	_singleAgentDraft.CreatedAt = field.NewInt64(tableName, "created_at")
 	_singleAgentDraft.UpdatedAt = field.NewInt64(tableName, "updated_at")
 	_singleAgentDraft.DeletedAt = field.NewField(tableName, "deleted_at")
+	_singleAgentDraft.ShortcutCommand = field.NewString(tableName, "shortcut_command")
 
 	_singleAgentDraft.fillFieldMap()
 
@@ -55,25 +56,26 @@ func newSingleAgentDraft(db *gorm.DB, opts ...gen.DOOption) singleAgentDraft {
 type singleAgentDraft struct {
 	singleAgentDraftDo
 
-	ALL            field.Asterisk
-	ID             field.Int64  // Primary Key ID
-	AgentID        field.Int64  // Agent ID (IDGen, Stable Entity ID for Addressing)
-	SpaceID        field.Int64  // Space ID
-	CreatorID      field.Int64  // Creator ID
-	Name           field.String // Agent Name
-	Description    field.String // Agent Description
-	IconURI        field.String // Icon URI
-	ModelInfo      field.Field  // Model Configuration: {model_id, temperature, top_p, max_tokens, context_rounds}
-	Prompt         field.String // Agent Prompt (Persona and Reply Logic, Plain Text for Now)
-	OnboardingInfo field.Field  // Onboarding Information: {opening_statement, suggested_questions[]}
-	Plugin         field.String // Agent Plugin Configuration (Stage 5, Empty for Now)
-	Knowledge      field.String // Agent Knowledge Base Configuration (Stage 6, Empty for Now)
-	Workflow       field.String // Agent Workflow Configuration (Stage 8, Empty for Now)
-	DatabaseConfig field.String // Agent Database Configuration (Stage 7, Empty for Now)
-	BotMode        field.Int16  // Bot Mode: 0-single agent 2-chatflow
-	CreatedAt      field.Int64  // Creation Time (Milliseconds)
-	UpdatedAt      field.Int64  // Update Time (Milliseconds)
-	DeletedAt      field.Field  // Deletion Time (Milliseconds)
+	ALL             field.Asterisk
+	ID              field.Int64  // Primary Key ID
+	AgentID         field.Int64  // Agent ID (IDGen, Stable Entity ID for Addressing)
+	SpaceID         field.Int64  // Space ID
+	CreatorID       field.Int64  // Creator ID
+	Name            field.String // Agent Name
+	Description     field.String // Agent Description
+	IconURI         field.String // Icon URI
+	ModelInfo       field.Field  // Model Configuration: {model_id, temperature, top_p, max_tokens, context_rounds}
+	Prompt          field.String // Agent Prompt (Persona and Reply Logic, Plain Text for Now)
+	OnboardingInfo  field.Field  // Onboarding Information: {opening_statement, suggested_questions[]}
+	Plugin          field.String // Agent Plugin Configuration (Stage 5, Empty for Now)
+	Knowledge       field.String // Agent Knowledge Base Configuration (Stage 6, Empty for Now)
+	Workflow        field.String // Agent Workflow Configuration (Stage 8, Empty for Now)
+	DatabaseConfig  field.String // Agent Database Configuration (Stage 7, Empty for Now)
+	BotMode         field.Int16  // Bot Mode: 0-single agent 2-chatflow
+	CreatedAt       field.Int64  // Creation Time (Milliseconds)
+	UpdatedAt       field.Int64  // Update Time (Milliseconds)
+	DeletedAt       field.Field  // Deletion Time (Milliseconds)
+	ShortcutCommand field.String
 
 	fieldMap map[string]field.Expr
 }
@@ -108,6 +110,7 @@ func (s *singleAgentDraft) updateTableName(table string) *singleAgentDraft {
 	s.CreatedAt = field.NewInt64(table, "created_at")
 	s.UpdatedAt = field.NewInt64(table, "updated_at")
 	s.DeletedAt = field.NewField(table, "deleted_at")
+	s.ShortcutCommand = field.NewString(table, "shortcut_command")
 
 	s.fillFieldMap()
 
@@ -124,7 +127,7 @@ func (s *singleAgentDraft) GetFieldByName(fieldName string) (field.OrderExpr, bo
 }
 
 func (s *singleAgentDraft) fillFieldMap() {
-	s.fieldMap = make(map[string]field.Expr, 18)
+	s.fieldMap = make(map[string]field.Expr, 19)
 	s.fieldMap["id"] = s.ID
 	s.fieldMap["agent_id"] = s.AgentID
 	s.fieldMap["space_id"] = s.SpaceID
@@ -143,6 +146,7 @@ func (s *singleAgentDraft) fillFieldMap() {
 	s.fieldMap["created_at"] = s.CreatedAt
 	s.fieldMap["updated_at"] = s.UpdatedAt
 	s.fieldMap["deleted_at"] = s.DeletedAt
+	s.fieldMap["shortcut_command"] = s.ShortcutCommand
 }
 
 func (s singleAgentDraft) clone(db *gorm.DB) singleAgentDraft {

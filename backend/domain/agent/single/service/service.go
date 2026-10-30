@@ -17,17 +17,18 @@ type CreateDraftParams struct {
 }
 
 type UpdateDraftParams struct {
-	AgentID        int64
-	Name           *string
-	Description    *string
-	IconURI        *string
-	ModelInfo      *entity.ModelInfo
-	Prompt         *string
-	OnboardingInfo *entity.OnboardingInfo
-	Plugin         *string
-	Knowledge      *string
-	Workflow       *string
-	DatabaseConfig *string
+	AgentID         int64
+	Name            *string
+	Description     *string
+	IconURI         *string
+	ModelInfo       *entity.ModelInfo
+	Prompt          *string
+	OnboardingInfo  *entity.OnboardingInfo
+	Plugin          *string
+	Knowledge       *string
+	Workflow        *string
+	DatabaseConfig  *string
+	ShortcutCommand *string
 }
 
 type PublishVersionParams struct {

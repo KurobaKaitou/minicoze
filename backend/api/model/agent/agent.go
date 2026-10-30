@@ -750,6 +750,8 @@ type AgentDraftInfo struct {
 	CreatedAt int64 `thrift:"created_at,14,required" form:"created_at,required" json:"created_at,required" query:"created_at,required"`
 	// unix milliseconds
 	UpdatedAt int64 `thrift:"updated_at,15,required" form:"updated_at,required" json:"updated_at,required" query:"updated_at,required"`
+	// jsonb 原样透传(阶段 6.5:快捷指令)
+	ShortcutCommand string `thrift:"shortcut_command,16,required" form:"shortcut_command,required" json:"shortcut_command,required" query:"shortcut_command,required"`
 }
 
 func NewAgentDraftInfo() *AgentDraftInfo {
@@ -829,6 +831,10 @@ func (p *AgentDraftInfo) GetUpdatedAt() (v int64) {
 	return p.UpdatedAt
 }
 
+func (p *AgentDraftInfo) GetShortcutCommand() (v string) {
+	return p.ShortcutCommand
+}
+
 var fieldIDToName_AgentDraftInfo = map[int16]string{
 	1:  "agent_id",
 	2:  "space_id",
@@ -845,6 +851,7 @@ var fieldIDToName_AgentDraftInfo = map[int16]string{
 	13: "bot_mode",
 	14: "created_at",
 	15: "updated_at",
+	16: "shortcut_command",
 }
 
 func (p *AgentDraftInfo) IsSetModelInfo() bool {
@@ -874,6 +881,7 @@ func (p *AgentDraftInfo) Read(iprot thrift.TProtocol) (err error) {
 	var issetBotMode bool = false
 	var issetCreatedAt bool = false
 	var issetUpdatedAt bool = false
+	var issetShortcutCommand bool = false
 
 	if _, err = iprot.ReadStructBegin(); err != nil {
 		goto ReadStructBeginError
@@ -1024,6 +1032,15 @@ func (p *AgentDraftInfo) Read(iprot thrift.TProtocol) (err error) {
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
+		case 16:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField16(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetShortcutCommand = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
 		default:
 			if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
@@ -1109,6 +1126,11 @@ func (p *AgentDraftInfo) Read(iprot thrift.TProtocol) (err error) {
 
 	if !issetUpdatedAt {
 		fieldId = 15
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetShortcutCommand {
+		fieldId = 16
 		goto RequiredFieldNotSetError
 	}
 	return nil
@@ -1288,6 +1310,17 @@ func (p *AgentDraftInfo) ReadField15(iprot thrift.TProtocol) error {
 	p.UpdatedAt = _field
 	return nil
 }
+func (p *AgentDraftInfo) ReadField16(iprot thrift.TProtocol) error {
+
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.ShortcutCommand = _field
+	return nil
+}
 
 func (p *AgentDraftInfo) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
@@ -1353,6 +1386,10 @@ func (p *AgentDraftInfo) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField15(oprot); err != nil {
 			fieldId = 15
+			goto WriteFieldError
+		}
+		if err = p.writeField16(oprot); err != nil {
+			fieldId = 16
 			goto WriteFieldError
 		}
 	}
@@ -1626,6 +1663,23 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 15 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 15 end error: ", p), err)
+}
+
+func (p *AgentDraftInfo) writeField16(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("shortcut_command", thrift.STRING, 16); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.ShortcutCommand); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 16 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 16 end error: ", p), err)
 }
 
 func (p *AgentDraftInfo) String() string {
@@ -3170,6 +3224,8 @@ type UpdateAgentDraftRequest struct {
 	Knowledge      *string         `thrift:"knowledge,9,optional" form:"knowledge" json:"knowledge,omitempty" query:"knowledge"`
 	Workflow       *string         `thrift:"workflow,10,optional" form:"workflow" json:"workflow,omitempty" query:"workflow"`
 	DatabaseConfig *string         `thrift:"database_config,11,optional" form:"database_config" json:"database_config,omitempty" query:"database_config"`
+	// jsonb 原样透传(阶段 6.5:快捷指令)
+	ShortcutCommand *string `thrift:"shortcut_command,12,optional" form:"shortcut_command" json:"shortcut_command,omitempty" query:"shortcut_command"`
 }
 
 func NewUpdateAgentDraftRequest() *UpdateAgentDraftRequest {
@@ -3273,6 +3329,15 @@ func (p *UpdateAgentDraftRequest) GetDatabaseConfig() (v string) {
 	return *p.DatabaseConfig
 }
 
+var UpdateAgentDraftRequest_ShortcutCommand_DEFAULT string
+
+func (p *UpdateAgentDraftRequest) GetShortcutCommand() (v string) {
+	if !p.IsSetShortcutCommand() {
+		return UpdateAgentDraftRequest_ShortcutCommand_DEFAULT
+	}
+	return *p.ShortcutCommand
+}
+
 var fieldIDToName_UpdateAgentDraftRequest = map[int16]string{
 	1:  "agent_id",
 	2:  "name",
@@ -3285,6 +3350,7 @@ var fieldIDToName_UpdateAgentDraftRequest = map[int16]string{
 	9:  "knowledge",
 	10: "workflow",
 	11: "database_config",
+	12: "shortcut_command",
 }
 
 func (p *UpdateAgentDraftRequest) IsSetName() bool {
@@ -3325,6 +3391,10 @@ func (p *UpdateAgentDraftRequest) IsSetWorkflow() bool {
 
 func (p *UpdateAgentDraftRequest) IsSetDatabaseConfig() bool {
 	return p.DatabaseConfig != nil
+}
+
+func (p *UpdateAgentDraftRequest) IsSetShortcutCommand() bool {
+	return p.ShortcutCommand != nil
 }
 
 func (p *UpdateAgentDraftRequest) Read(iprot thrift.TProtocol) (err error) {
@@ -3431,6 +3501,14 @@ func (p *UpdateAgentDraftRequest) Read(iprot thrift.TProtocol) (err error) {
 		case 11:
 			if fieldTypeId == thrift.STRING {
 				if err = p.ReadField11(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 12:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField12(iprot); err != nil {
 					goto ReadFieldError
 				}
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
@@ -3586,6 +3664,17 @@ func (p *UpdateAgentDraftRequest) ReadField11(iprot thrift.TProtocol) error {
 	p.DatabaseConfig = _field
 	return nil
 }
+func (p *UpdateAgentDraftRequest) ReadField12(iprot thrift.TProtocol) error {
+
+	var _field *string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.ShortcutCommand = _field
+	return nil
+}
 
 func (p *UpdateAgentDraftRequest) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
@@ -3635,6 +3724,10 @@ func (p *UpdateAgentDraftRequest) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField11(oprot); err != nil {
 			fieldId = 11
+			goto WriteFieldError
+		}
+		if err = p.writeField12(oprot); err != nil {
+			fieldId = 12
 			goto WriteFieldError
 		}
 	}
@@ -3860,6 +3953,25 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 11 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 11 end error: ", p), err)
+}
+
+func (p *UpdateAgentDraftRequest) writeField12(oprot thrift.TProtocol) (err error) {
+	if p.IsSetShortcutCommand() {
+		if err = oprot.WriteFieldBegin("shortcut_command", thrift.STRING, 12); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteString(*p.ShortcutCommand); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 12 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 12 end error: ", p), err)
 }
 
 func (p *UpdateAgentDraftRequest) String() string {

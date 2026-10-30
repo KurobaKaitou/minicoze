@@ -87,6 +87,9 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 		"knowledge_document_review": {},
 		"knowledge_document_slice":  {},
 	},
+	"domain/prompt/internal/dal/query": {
+		"prompt_resource": {},
+	},
 }
 
 var fieldNullablePath = map[string]bool{}

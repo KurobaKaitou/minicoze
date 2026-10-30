@@ -74,17 +74,18 @@ func (s *ApplicationService) ListDrafts(ctx context.Context, req *agent.ListAgen
 func (s *ApplicationService) UpdateDraft(ctx context.Context, req *agent.UpdateAgentDraftRequest) (resp *agent.UpdateAgentDraftResponse, err error) {
 	uid := ctxutil.MustGetUIDFromCtx(ctx)
 	draftDO, err := s.DomainSVC.UpdateDraft(ctx, singleagent.UpdateDraftParams{
-		AgentID:        req.GetAgentID(),
-		Name:           req.Name,
-		Description:    req.Description,
-		IconURI:        req.IconURI,
-		ModelInfo:      modelInfoTo2DoPtr(req.GetModelInfo()),
-		Prompt:         req.Prompt,
-		OnboardingInfo: onboardingInfoTo2DoPtr(req.GetOnboardingInfo()),
-		Plugin:         req.Plugin,
-		Knowledge:      req.Knowledge,
-		Workflow:       req.Workflow,
-		DatabaseConfig: req.DatabaseConfig,
+		AgentID:         req.GetAgentID(),
+		Name:            req.Name,
+		Description:     req.Description,
+		IconURI:         req.IconURI,
+		ModelInfo:       modelInfoTo2DoPtr(req.GetModelInfo()),
+		Prompt:          req.Prompt,
+		OnboardingInfo:  onboardingInfoTo2DoPtr(req.GetOnboardingInfo()),
+		Plugin:          req.Plugin,
+		Knowledge:       req.Knowledge,
+		Workflow:        req.Workflow,
+		DatabaseConfig:  req.DatabaseConfig,
+		ShortcutCommand: req.ShortcutCommand,
 	}, uid)
 	if err != nil {
 		return nil, err
@@ -147,21 +148,22 @@ func (s *ApplicationService) ListPublishHistory(ctx context.Context, req *agent.
 
 func draftDo2To(draftDO *entity.AgentDraft) *agent.AgentDraftInfo {
 	return &agent.AgentDraftInfo{
-		AgentID:        draftDO.AgentID,
-		SpaceID:        draftDO.SpaceID,
-		Name:           draftDO.Name,
-		Description:    draftDO.Description,
-		IconURI:        draftDO.IconURI,
-		ModelInfo:      modelInfoDo2To(draftDO.ModelInfo),
-		Prompt:         draftDO.Prompt,
-		OnboardingInfo: onboardingInfoDo2To(draftDO.OnboardingInfo),
-		Plugin:         draftDO.Plugin,
-		Knowledge:      draftDO.Knowledge,
-		Workflow:       draftDO.Workflow,
-		DatabaseConfig: draftDO.DatabaseConfig,
-		BotMode:        int16(draftDO.BotMode),
-		CreatedAt:      draftDO.CreatedAt,
-		UpdatedAt:      draftDO.UpdatedAt,
+		AgentID:         draftDO.AgentID,
+		SpaceID:         draftDO.SpaceID,
+		Name:            draftDO.Name,
+		Description:     draftDO.Description,
+		IconURI:         draftDO.IconURI,
+		ModelInfo:       modelInfoDo2To(draftDO.ModelInfo),
+		Prompt:          draftDO.Prompt,
+		OnboardingInfo:  onboardingInfoDo2To(draftDO.OnboardingInfo),
+		Plugin:          draftDO.Plugin,
+		Knowledge:       draftDO.Knowledge,
+		Workflow:        draftDO.Workflow,
+		DatabaseConfig:  draftDO.DatabaseConfig,
+		ShortcutCommand: draftDO.ShortcutCommand,
+		BotMode:         int16(draftDO.BotMode),
+		CreatedAt:       draftDO.CreatedAt,
+		UpdatedAt:       draftDO.UpdatedAt,
 	}
 }
 

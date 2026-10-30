@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS single_agent_draft
     knowledge       jsonb        NOT NULL DEFAULT '{}',
     workflow        jsonb        NOT NULL DEFAULT '[]',
     database_config jsonb        NOT NULL DEFAULT '[]',
+    shortcut_command jsonb       NOT NULL DEFAULT '[]',
     bot_mode        smallint     NOT NULL DEFAULT 0,
     created_at      bigint       NOT NULL DEFAULT 0,
     updated_at      bigint       NOT NULL DEFAULT 0,
@@ -53,6 +54,7 @@ COMMENT ON COLUMN single_agent_draft.plugin IS 'Agent Plugin Configuration (Stag
 COMMENT ON COLUMN single_agent_draft.knowledge IS 'Agent Knowledge Base Configuration (Stage 6, Empty for Now)';
 COMMENT ON COLUMN single_agent_draft.workflow IS 'Agent Workflow Configuration (Stage 8, Empty for Now)';
 COMMENT ON COLUMN single_agent_draft.database_config IS 'Agent Database Configuration (Stage 7, Empty for Now)';
+COMMENT ON COLUMN single_agent_draft.shortcut_command IS 'Shortcut Commands: [{name, description, content}] (Stage 6.5)';
 COMMENT ON COLUMN single_agent_draft.bot_mode IS 'Bot Mode: 0-single agent 2-chatflow';
 COMMENT ON COLUMN single_agent_draft.created_at IS 'Creation Time (Milliseconds)';
 COMMENT ON COLUMN single_agent_draft.updated_at IS 'Update Time (Milliseconds)';
@@ -61,6 +63,9 @@ COMMENT ON COLUMN single_agent_draft.deleted_at IS 'Deletion Time (Milliseconds)
 CREATE UNIQUE INDEX IF NOT EXISTS uniq_agent_id ON single_agent_draft (agent_id);
 CREATE INDEX IF NOT EXISTS idx_draft_creator_id ON single_agent_draft (creator_id);
 CREATE INDEX IF NOT EXISTS idx_draft_space_id ON single_agent_draft (space_id);
+
+-- 老库补列（幂等）：阶段 6.5 起快捷指令从 localStorage 迁到草稿，随 update 一起落库
+ALTER TABLE single_agent_draft ADD COLUMN IF NOT EXISTS shortcut_command jsonb NOT NULL DEFAULT '[]';
 
 
 -- ============================================================

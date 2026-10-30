@@ -55,6 +55,7 @@ struct AgentDraftInfo {
     13: required i16 bot_mode        // 0-single agent 2-chatflow
     14: required i64 created_at      // unix milliseconds
     15: required i64 updated_at      // unix milliseconds
+    16: required string shortcut_command // jsonb 原样透传(阶段 6.5:快捷指令)
 }
 
 // 创建草稿(只收创建期确定的字段;其余走 UpdateDraft 增量补齐)
@@ -110,6 +111,7 @@ struct UpdateAgentDraftRequest {
     9: optional string knowledge
     10: optional string workflow
     11: optional string database_config
+    12: optional string shortcut_command // jsonb 原样透传(阶段 6.5:快捷指令)
 }
 
 struct UpdateAgentDraftResponse {

@@ -6,7 +6,26 @@ import type {
   Bot,
   BotConfig,
   PublishConnector,
+  ShortcutCommand,
 } from './types';
+
+/** 后端的 shortcut_command jsonb（字符串）→ 前端快捷指令数组；坏数据一律降级成空数组 */
+function parseShortcutCommands(raw: string | undefined): ShortcutCommand[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((v): v is Record<string, unknown> => !!v && typeof v === 'object')
+      .map((v) => ({
+        name: String(v.name ?? ''),
+        description: String(v.description ?? ''),
+        content: String(v.content ?? ''),
+      }));
+  } catch {
+    return [];
+  }
+}
 
 /**
  * 智能体（agent 域，阶段四）接口层 + 双向字段映射。
@@ -16,8 +35,8 @@ import type {
  * database_config 是后端不解析的 JSON 字符串。上层组件继续用扁平的 BotConfig，
  * 分组与拆包全部收在这里。
  *
- * 另有 6 个 BotConfig 字段后端没有对应列（本地扩展），存 localStorage，
- * 不参与请求：variables / shortcut_commands / long_term_memory_enabled /
+ * 另有 5 个 BotConfig 字段后端没有对应列（本地扩展），存 localStorage，
+ * 不参与请求：variables / long_term_memory_enabled /
  * long_term_memory_window / fallback_answer / chat_background。
  *
  * 发布/版本流（阶段四收尾）：publish 把当前草稿冻结成 version 快照并记录一次发布，
@@ -30,7 +49,6 @@ const LOCAL_KEY_PREFIX = 'mc:bot-local:';
 /** 后端无对应列、仅存本地的字段（localStorage 持久化，不参与请求） */
 type LocalConfigKey =
   | 'variables'
-  | 'shortcut_commands'
   | 'long_term_memory_enabled'
   | 'long_term_memory_window'
   | 'fallback_answer'
@@ -91,7 +109,6 @@ function pickDefined<T extends object>(obj: T): Partial<T> {
 function pickLocal(config: BotConfig): LocalConfig {
   return {
     variables: config.variables,
-    shortcut_commands: config.shortcut_commands,
     long_term_memory_enabled: config.long_term_memory_enabled,
     long_term_memory_window: config.long_term_memory_window,
     fallback_answer: config.fallback_answer,
@@ -110,9 +127,6 @@ function readLocalConfig(agentId: string): LocalConfig {
       variables: Array.isArray(parsed.variables)
         ? (parsed.variables as LocalConfig['variables'])
         : base.variables,
-      shortcut_commands: Array.isArray(parsed.shortcut_commands)
-        ? (parsed.shortcut_commands as LocalConfig['shortcut_commands'])
-        : base.shortcut_commands,
       long_term_memory_enabled:
         typeof parsed.long_term_memory_enabled === 'boolean'
           ? parsed.long_term_memory_enabled
@@ -139,8 +153,6 @@ function readLocalConfig(agentId: string): LocalConfig {
 function writeLocalConfig(agentId: string, patch: Partial<BotConfig>): void {
   const next = readLocalConfig(agentId);
   if (patch.variables !== undefined) next.variables = patch.variables;
-  if (patch.shortcut_commands !== undefined)
-    next.shortcut_commands = patch.shortcut_commands;
   if (patch.long_term_memory_enabled !== undefined)
     next.long_term_memory_enabled = patch.long_term_memory_enabled;
   if (patch.long_term_memory_window !== undefined)
@@ -191,6 +203,7 @@ function draftToBot(d: AgentDraftInfo): Bot {
     database_ids: parseIdList(d.database_config),
     opening_statement: d.onboarding_info?.opening_statement ?? '',
     suggested_questions: d.onboarding_info?.suggested_questions ?? [],
+    shortcut_commands: parseShortcutCommands(d.shortcut_command),
     ...local,
   };
   lastKnownConfigs.set(d.agent_id, config);
@@ -267,6 +280,10 @@ function buildUpdateBody(payload: BotUpdatePayload): Record<string, unknown> {
     body.knowledge = JSON.stringify(config.knowledge_ids);
   if (config.database_ids !== undefined)
     body.database_config = JSON.stringify(config.database_ids);
+
+  // 快捷指令从阶段 6.5 起走后端 jsonb 列（不再存 localStorage）
+  if (config.shortcut_commands !== undefined)
+    body.shortcut_command = JSON.stringify(config.shortcut_commands);
 
   return body;
 }

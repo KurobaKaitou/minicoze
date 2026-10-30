@@ -11,6 +11,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/application/knowledge"
 	"github.com/KurobaKaitou/minicoze/backend/application/modelmgr"
 	"github.com/KurobaKaitou/minicoze/backend/application/plugin"
+	"github.com/KurobaKaitou/minicoze/backend/application/prompt"
 	"github.com/KurobaKaitou/minicoze/backend/application/user"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/ctxcache"
 )
@@ -24,6 +25,7 @@ type basicServices struct {
 	agentSVC        *agent.ApplicationService
 	pluginSVC       *plugin.ApplicationService
 	knowledgeSVC    *knowledge.ApplicationService
+	promptSVC       *prompt.ApplicationService
 }
 
 func Init(ctx context.Context) (err error) {
@@ -54,6 +56,8 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 	knowledgeSVC, knowledgeDomain := knowledge.InitService(ctx, infra.DB, infra.Storage, infra.IDGenSVC, infra.Producer, infra.Consumer, infra.DocParser, infra.Embedder, infra.VectorStore, infra.ESClient, infra.Reranker, userDomain)
 	// chat
 	chatSVC := chat.InitService(ctx, conversationDomain, modelDomain, agentDomain, pluginDomain, knowledgeDomain, infra.Executor)
+	// prompt
+	promptSVC := prompt.InitService(ctx, infra.DB, userDomain)
 	return &basicServices{
 		infra:           infra,
 		userSVC:         userSVC,
@@ -63,5 +67,6 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 		agentSVC:        agentSVC,
 		pluginSVC:       pluginSVC,
 		knowledgeSVC:    knowledgeSVC,
+		promptSVC:       promptSVC,
 	}, nil
 }

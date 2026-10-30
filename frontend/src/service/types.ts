@@ -109,6 +109,8 @@ export interface AgentDraftInfo {
   knowledge: string;
   workflow: string;
   database_config: string;
+  /** 快捷指令 jsonb 原样透传（阶段 6.5：从 localStorage 迁到后端草稿） */
+  shortcut_command: string;
   bot_mode: number;
   created_at: number;
   updated_at: number;

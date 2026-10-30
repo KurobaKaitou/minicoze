@@ -112,8 +112,8 @@
 | `single_agent_publish` 表 + 发布记录 | ✅ 完成 |
 | 运行时按 version 执行（而非草稿） | ✅ 完成 |
 | 工具引用（`agent_tool_draft` / `agent_tool_version`） | ✅ 完成，**实际是 jsonb 弱引用**——原版那两张表在 minicoze 中不存在 |
-| `prompt_resource`（空间级提示词库） | ⬜ 待做 |
-| `shortcut_command`（快捷指令，前端已有 UI） | ⬜ 待做 |
+| `prompt_resource`（空间级提示词库） | ✅ 完成（阶段 6.5，2026-10-30）：`prompt_resource` 表 + 四个接口 + 资源库「提示词」Tab 接真实后端 |
+| `shortcut_command`（快捷指令） | ✅ 完成（阶段 6.5）：从 localStorage 迁到 `single_agent_draft.shortcut_command` jsonb，随草稿保存 |
 | `chat_flow_role_config`（chatflow 人设） | ⬜ 依赖阶段 8 |
 
 **验收标准**：一个只配了 prompt + 模型的智能体，**发布后**能通过 API 正常对话；
@@ -312,8 +312,8 @@ Agent 的「状态」分两层：结构化变量（可读写）与对话记忆�
    （`domain/plugin/internal/dal/plugin.go:385`）早已实现并生效：三条唯一索引都能映射成友好 errno。
    实测「同名再建」返回 `{"code":500000004,"msg":"Plugin name already exist : <name>"}`，
    不再是裸 500 + `duplicate key value violates unique constraint`。
-2. **挂 recovery 中间件** —— 🔴 仍未挂（`main.go` 目前只有 `ContextCacheMW` / `cors` / `SessionAuthMW`）。
-   阶段 8 的工作流执行引擎 panic 风险远高于 CRUD，需要这层安全网。
+2. ⏸ **recovery 中间件（暂缓，用户决定不加）** —— `main.go` 目前只有 `ContextCacheMW` / `cors` / `SessionAuthMW`。
+   阶段 8 的工作流执行引擎 panic 风险高于 CRUD，进阶段 8 前再评估一次是否需要这层安全网。
 3. **知识库打磨（阶段 6 遗留）**：
    - ⏳ **留到阶段 7**：`MINICOZE_REVIEW_ENABLED` 是**全局**开关且默认 `true` —— 意味着所有文档都会停在「待审阅」；
      想按库启用要加 `knowledge.enable_review` 列（DDL + IDL + 后端判定 `全局 && 知识库` + 前端开关），本轮已决定不做。
