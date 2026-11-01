@@ -15,6 +15,7 @@ type Components struct {
 	ConversationRepo repository.ConversationRepository
 	MessageRepo      repository.MessageRepository
 	RunRepo          repository.RunRepository
+	SpanRepo         repository.SpanRepository
 	IDGen            idgen.IDGenerator
 }
 
@@ -218,11 +219,11 @@ func (s *serviceImpl) StepRunRecordInProgress(ctx context.Context, runID int64) 
 	return s.RunRepo.StepToInProgress(ctx, runID)
 }
 
-func (s *serviceImpl) StepRunRecordCompleted(ctx context.Context, runID, firstTokenAt int64, usage *entity.Usage) error {
+func (s *serviceImpl) StepRunRecordCompleted(ctx context.Context, runID, firstTokenAt int64, usage *entity.Usage, cost int64, modelPricing string) error {
 	if runID <= 0 {
 		return errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "runID id is required"))
 	}
-	return s.RunRepo.StepToCompleted(ctx, runID, firstTokenAt, usage)
+	return s.RunRepo.StepToCompleted(ctx, runID, firstTokenAt, cost, usage, modelPricing)
 }
 
 func (s *serviceImpl) StepRunRecordFailed(ctx context.Context, runID int64, lastErr string) error {
@@ -249,4 +250,40 @@ func (s *serviceImpl) AssembleHistory(ctx context.Context, conversationDO *entit
 		return nil, err
 	}
 	return messageDOs, nil
+}
+
+func (s *serviceImpl) CreateRunSpans(ctx context.Context, spans []*entity.Span) error {
+	if len(spans) == 0 {
+		return nil
+	}
+	return s.SpanRepo.CreateBatch(ctx, spans)
+}
+
+func (s *serviceImpl) ListRunSpans(ctx context.Context, runID int64, limit int) ([]*entity.Span, error) {
+	if runID <= 0 {
+		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "space id is required"))
+	}
+	return s.SpanRepo.ListByRun(ctx, runID, limit)
+}
+
+func (s *serviceImpl) CostSummary(ctx context.Context, params entity.CostSummaryParams) ([]entity.CostBucket, error) {
+	if params.SpaceID <= 0 {
+		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "space id is required"))
+	}
+	return s.RunRepo.CostSummary(ctx, params)
+}
+
+func (s *serviceImpl) GetOwnedRun(ctx context.Context, runID, userID int64) (*entity.Run, error) {
+	if runID <= 0 {
+		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "run id is required"))
+	}
+	runDO, err := s.RunRepo.GetByID(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	// 归属校验：run 挂在 conversation 上，由 conversation 的 creator 判定
+	if _, err := s.getOwnedConversation(ctx, runDO.ConversationID, userID); err != nil {
+		return nil, err
+	}
+	return runDO, nil
 }

@@ -111,6 +111,7 @@ func (m *ModelDAO) UpdateModel(ctx context.Context, modelDO *entity.Model) error
 		m.query.ModelInstance.Type,
 		m.query.ModelInstance.ContextWindow,
 		m.query.ModelInstance.MaxOutputTokens,
+		m.query.ModelInstance.Pricing,
 		m.query.ModelInstance.Capability,
 		m.query.ModelInstance.UpdatedAt,
 	).Updates(modelPO)
@@ -215,6 +216,7 @@ func modelPo2Do(modelPO *model.ModelInstance) *entity.Model {
 		MaxOutputTokens: modelPO.MaxOutputTokens,
 		Capability:      capability,
 		Parameters:      parameters,
+		Pricing:         modelPO.Pricing,
 		Source:          entity.ModelSource(modelPO.Source),
 		Status:          entity.ModelStatus(modelPO.Status),
 		CreatedAt:       modelPO.CreatedAt,
@@ -232,6 +234,7 @@ func modelDo2Po(modelDO *entity.Model) *model.ModelInstance {
 		MaxOutputTokens: modelDO.MaxOutputTokens,
 		Capability:      &modelDO.Capability,
 		Parameters:      paramsToPO(modelDO.Parameters),
+		Pricing:         modelDO.Pricing,
 		Source:          int16(modelDO.Source),
 		Status:          int32(modelDO.Status),
 	}

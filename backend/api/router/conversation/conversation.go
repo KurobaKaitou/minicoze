@@ -24,6 +24,8 @@ func Register(r *server.Hertz) {
 			_conversation.POST("/clear_history", append(_clearhistoryMw(), conversation.ClearHistory)...)
 			_conversation.GET("/debug_session", append(_getdebugsessionMw(), conversation.GetDebugSession)...)
 			_conversation.GET("/trajectory", append(_listtrajectoryMw(), conversation.ListTrajectory)...)
+			_trajectory := _conversation.Group("/trajectory", _trajectoryMw()...)
+			_trajectory.GET("/spans", append(_listtrajectoryspansMw(), conversation.ListTrajectorySpans)...)
 		}
 	}
 }

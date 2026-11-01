@@ -106,3 +106,23 @@ func GetDebugSession(ctx context.Context, c *app.RequestContext) {
 
 	c.JSON(http.StatusOK, resp)
 }
+
+// ListTrajectorySpans 查询单次 run 的执行片段（阶段 7）
+// @router /api/conversation/trajectory/spans [GET]
+func ListTrajectorySpans(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req conversation.ListTrajectorySpansRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := application.ApplicationSVC.ListTrajectorySpans(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}

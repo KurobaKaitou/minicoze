@@ -16,6 +16,7 @@ func InitService(ctx context.Context, db *gorm.DB, generator idgen.IDGenerator, 
 		ConversationRepo: repository.NewConversationRepo(db),
 		MessageRepo:      repository.NewMessageRepo(db),
 		RunRepo:          repository.NewRunRepo(db),
+		SpanRepo:         repository.NewSpanRepo(db),
 		IDGen:            generator,
 	})
 	ApplicationSVC.DomainSVC = domainSVC

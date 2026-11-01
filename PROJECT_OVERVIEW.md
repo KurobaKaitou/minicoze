@@ -3,7 +3,7 @@
 > 手写学习版 **coze-studio**（AI 智能体开发平台）。基于 coze-studio 的表结构与接口契约，
 > 用 Go + React 重新实现，用于学习「DDD 分层 + IDL 驱动代码生成 + 流式对话」的完整工程实践。
 >
-> 生成时间：基于当前工作区（含未提交的 chat 领域 WIP）。
+> 生成时间：2026-10-30（随 v2 路线图与阶段 6.5 同步更新）。
 
 ---
 
@@ -16,7 +16,7 @@
 | 前端 | React 18 · TypeScript 5.6 · Vite 5 · **Ant Design 6** · `@ant-design/x` · **FlowGram**(工作流画布) · Zustand · TanStack Query · MSW |
 | 契约 | Thrift IDL（`idl/*.thrift`）→ `hz` 生成 Hertz handler / model / router |
 | 通信 | REST + 统一响应壳 `{ code, msg, data }`，`code=0` 成功；对话走 **SSE** 流式 |
-| 构建 | `docker/` compose 一键拉起全套中间件（15 容器：PG / Redis / MinIO / NSQ×3 / etcd / Milvus / Attu / embedding / ES / MinerU）；前端 pnpm + husky + lint-staged + commitlint |
+| 构建 | `docker/` compose 一键拉起全套中间件（**14 个服务**：12 个常驻 PG / Redis / MinIO / NSQ×3 / etcd / Milvus / Attu / embedding / ES / MinerU，外加 `minio-init` / `milvus-volume-init` 两个一次性 init 容器）；前端 pnpm + husky + lint-staged + commitlint |
 
 **核心设计取向**：前端先行（P1–P3 已完成大量页面），后端按领域逐个补齐，每个领域遵循
 **IDL → hz 生成骨架 → domain 分层 → application 装配 → handler 绑定** 的固定节奏。
@@ -44,7 +44,7 @@ minicoze/
 ├── frontend/                 # React SPA
 │   └── src/{app,components,i18n,layouts,mocks,pages,service,stores,styles,utils}
 └── docker/                   # 全套中间件 compose + 建库 DDL
-    ├── docker-compose.yml    # 15 容器
+    ├── docker-compose.yml    # 14 个服务（12 常驻 + 2 个一次性 init）
     ├── .env / .env.example
     └── init/01..09-*.sql     # 按领域分文件的 DDL
 ```
@@ -108,6 +108,8 @@ handlerDir: api/handler    modelDir: api/model    routerDir: api/router
 
 IDL 中的关键约定（写在 thrift 注释里）：
 - 所有 `i64` ID 在 JSON 边界**字符串化**：`(agw.js_conv = "str", api.js_conv = "true")` —— 避免 JS 精度丢失
+- **例外**：`prompt_id` 是 `IDENTITY` 小整数，前后端都按 `number` 处理（thrift 里**不加** `api.js_conv`），
+  加了反而会把 number 当字符串绑定失败
 - `user_id` / `creator_id` **不出现在请求体**，由应用层从 session 取（`ctxutil.MustGetUIDFromCtx`）
 - 统一响应壳 `{ code, msg, data }`
 
@@ -252,17 +254,25 @@ PG 唯一正本，其余派生可重建。详见 `docs/knowledge/PLAN.md`。
 ```
 ctxcache.Init(ctx)
   → appinfra.Init(ctx)        // 建依赖：GORM(PG) → Redis → IDGen → Encryptor
-  → initBasicServices(...)    // 装配四个应用服务
+  → initBasicServices(...)    // 装配八个应用服务：user → modelmgr → agent → conversation → plugin → knowledge → chat → prompt
 ```
 
 `appinfra.AppDependencies` 是全局基础设施容器：
 
 ```go
+// 示意：实际 15 个字段，字段名以 app_infra.go 为准
 type AppDependencies struct {
-    DB       *gorm.DB
-    CacheCli cache.Cmdable
-    IDGenSVC idgen.IDGenerator
-    Enc      secret.Encryptor
+    // 基础（阶段 1~3）
+    DB             *gorm.DB
+    CacheCli       cache.Cmdable
+    IDGenSVC       idgen.IDGenerator
+    Enc            secret.Encryptor
+    SessionHMACKey []byte
+
+    // 阶段 5/6 起追加：插件解析与执行、对象存储、事件总线、
+    // 文档解析、向量与全文检索
+    Parser, Executor, Storage, Producer, Consumer,
+    DocParser, Embedder, VectorStore, ESClient, Reranker
 }
 ```
 
@@ -306,7 +316,6 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 | `errorx` | 带错误码 / KV / 堆栈的错误（`code/`、`internal/` 分层） |
 | `hertzutil` | Hertz 辅助（`domain/origin_host.go`） |
 | `i18n` | 国际化 |
-| `kvstore` | KV 配置（命名空间：`kv_config_ns`/`kv_model_ns`/`kv_knowledge_ns`） |
 | `lang/slices` | 泛型切片工具：`Transform` / `ToMap` |
 | `lang/ternary` | 三元表达式 |
 | `logs` | 分级日志（trace→fatal），支持 `CtxInfof` 带 ctx |
@@ -323,7 +332,8 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 - **构建分包**：`react` / `antd` / `markdown` 三个 manualChunks；路由级 `lazy()` 代码分割
 - **`optimizeDeps.include`**：显式收编 `@ant-design/x`、`react-syntax-highlighter`（规避预构建产物缺失导致的白屏）
 - **代码规范**：ESLint 9 flat config + Prettier + Stylelint + husky + lint-staged + commitlint(conventional)
-- **Mock 开关**：`.env.development` 的 `VITE_ENABLE_MOCK=true` 启用 MSW；关闭后所有请求经 Vite proxy 打真后端，**页面代码零改动**
+- **Mock 开关**：`.env.development` 的 `VITE_ENABLE_MOCK=true` 启用 MSW；关闭后所有请求经 Vite proxy 打真后端，**页面代码零改动**。
+  ⚠️ 仓库内该值目前就是 `true`，**对接真后端时必须改成 `false`**，否则接口仍被 mock 拦截
 
 ### 4.2 路由表（`src/app/App.tsx`）
 
@@ -367,7 +377,7 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 | 登录/注册 | 邮箱+密码，路由守卫，401 自动跳转 |
 | 工作空间 | 智能体列表（创建/发布/删除/搜索） |
 | **Agent IDE** | 四栏编排：人设 Prompt（变量高亮/插入变量/引用提示词库/兜底回复）｜配置图标栏（模型参数/技能/对话体验/记忆浮层面板）｜SSE 流式调试聊天｜执行轨迹 |
-| **工作流** | FlowGram 自由布局画布，8 类节点（开始/结束/LLM/插件/条件/代码/知识库/数据库），自动保存，试运行逐节点状态 |
+| **工作流** | FlowGram 自由布局画布，14 种节点类型（可添加 12 种：LLM / 插件 / 知识库 / 数据库 / 条件 / 意图 / 代码 / 文本 / HTTP / 消息 / 变量赋值 / 变量聚合，外加 start / end 两个固定端点），自动保存，试运行逐节点状态 |
 | 资源库 | 知识库（文档上传/分段/检索测试）、插件（OpenAPI/cURL 导入）、数据库（建表/字段/记录 CRUD）、提示词库 |
 | 应用 / 模板商店 | 以工作流为业务逻辑的应用；按分类浏览模板一键创建 |
 | 模型服务 | OpenAI/Ollama/自定义模型接入管理（**已对接真后端**） |
@@ -473,12 +483,10 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 
 | 类型 | 位置 | 问题 |
 | --- | --- | --- |
-| 安全 | `main.go:84` | CORS `AllowAllOrigins = true` 全放开，上生产前需收紧 |
+| 安全 · 测试 · errno 占位符 | 见 `ROADMAP.md` §7 | 与路线图待办重复，**以 ROADMAP §7 为唯一出处**（CORS 收紧 / 补 RRF·session·切片器测试 / `ErrUserResourceNotFound` 清理） |
 | 健壮性 | `application/chat/chat.go` | `AssembleHistory` 无 token 预算裁剪 |
 | 一致性 | `ctxutil.MustGetUIDFromCtx` | 直接 panic，非白名单路由若无 session 会 500 |
 | 工程 | `docs/docs.go` | Swagger 为生成物，改动 IDL/handler 后需重跑 `swag init` |
-| 测试 | 全局 | 单测仅 4 处（ctxcache / errorx / secret）；阶段 7 开工前建议补 RRF / session / 切片器 |
-| 待办 | `types/errno/user.go:31` | `ErrUserResourceNotFound` 占位符已无业务调用点，建议清理 |
 | 兼容 | `consts.go` | 大量 coze-studio 遗留常量（MinIO/TOS/S3/MQ）当前未使用 |
 
 ---
@@ -501,7 +509,7 @@ go run main.go                # 监听 :8888，Swagger 在 /swagger/index.html
 cd ../frontend
 pnpm install
 pnpm dev                      # http://localhost:5173
-# Mock 模式：.env.development 中 VITE_ENABLE_MOCK=true（默认）
+# Mock 模式：.env.development 中 VITE_ENABLE_MOCK=true（仓库默认；接真后端要改 false）
 # 真实后端：改为 false，请求经 Vite proxy → :8888
 ```
 

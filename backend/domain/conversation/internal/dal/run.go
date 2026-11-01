@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
@@ -47,13 +48,16 @@ func (r *RunDAO) StepToInProgress(ctx context.Context, runID int64) error {
 	return nil
 }
 
-func (r *RunDAO) StepToCompleted(ctx context.Context, runID, firstTokenAt int64, usage *entity.Usage) error {
+func (r *RunDAO) StepToCompleted(ctx context.Context, runID, firstTokenAt, cost int64, usage *entity.Usage, modelPricing string) error {
+	now := time.Now().UnixMilli()
 	runPO := &model.RunRecord{
 		Status:       string(entity.RunStatusCompleted),
 		Usage:        usage,
 		FirstTokenAt: firstTokenAt,
-		CompletedAt:  time.Now().UnixMilli(),
-		UpdatedAt:    time.Now().UnixMilli(),
+		CompletedAt:  now,
+		UpdatedAt:    now,
+		Cost:         cost,
+		ModelPricing: jsonOrEmptyObj(modelPricing),
 	}
 	res, err := r.query.RunRecord.WithContext(ctx).Where(r.query.RunRecord.ID.Eq(runID)).
 		Select(
@@ -61,6 +65,8 @@ func (r *RunDAO) StepToCompleted(ctx context.Context, runID, firstTokenAt int64,
 			r.query.RunRecord.FirstTokenAt,
 			r.query.RunRecord.CompletedAt,
 			r.query.RunRecord.Usage,
+			r.query.RunRecord.Cost,
+			r.query.RunRecord.ModelPricing,
 			r.query.RunRecord.UpdatedAt,
 		).Updates(runPO)
 	if err != nil {
@@ -133,6 +139,64 @@ func (r *RunDAO) ListByConversation(ctx context.Context, conversationID int64, s
 	return slices.Transform(runDOs, runPo2Do), nil
 }
 
+func (r *RunDAO) CostSummary(ctx context.Context, params entity.CostSummaryParams) ([]entity.CostBucket, error) {
+	if params.SpaceID <= 0 {
+		return nil, fmt.Errorf("cost summary: space id is required")
+	}
+	var keyExpr, groupExpr, orderBy string
+	switch params.GroupBy {
+	case "agent":
+		keyExpr, groupExpr, orderBy = "agent_id::text", "agent_id", "cost DESC"
+	case "model":
+		keyExpr, groupExpr, orderBy = "model_id::text", "model_id", "cost DESC"
+	default:
+		const dayExpr = "to_char(to_timestamp(created_at / 1000.0) AT TIME ZONE 'UTC', 'YYYY-MM-DD')"
+		keyExpr, groupExpr, orderBy = dayExpr, dayExpr, "bucket_key ASC"
+	}
+	where := "space_id = ? AND status = 'completed'"
+	args := []any{params.SpaceID}
+	if params.FromMs > 0 {
+		where += " AND created_at > ?"
+		args = append(args, params.FromMs)
+	}
+	if params.ToMs > 0 {
+		where += " AND created_at < ?"
+		args = append(args, params.ToMs)
+	}
+	rawSQL := fmt.Sprintf(`
+								SELECT %s AS bucket_key,
+									   count(*) AS runs,
+									   coalesce(sum(coalesce((usage->>'input_tokens')::bigint, 0)), 0) AS input_tokens,
+									   coalesce(sum(coalesce((usage->>'output_tokens')::bigint, 0)), 0) AS output_tokens,
+									   coalesce(sum(cost), 0) AS cost
+								FROM run_record
+								WHERE %s
+								GROUP BY %s
+								ORDER BY %s`, keyExpr, where, groupExpr, orderBy)
+
+	var rows []struct {
+		BucketKey    string
+		Runs         int64
+		InputTokens  int64
+		OutputTokens int64
+		Cost         int64
+	}
+	if err := r.query.RunRecord.WithContext(ctx).UnderlyingDB().Raw(rawSQL, args...).Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("cost summary: %w", err)
+	}
+	out := make([]entity.CostBucket, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, entity.CostBucket{
+			Key:          row.BucketKey,
+			Runs:         row.Runs,
+			InputTokens:  row.InputTokens,
+			OutputTokens: row.OutputTokens,
+			Cost:         row.Cost,
+		})
+	}
+	return out, nil
+}
+
 func runDo2Po(runDO *entity.Run) *model.RunRecord {
 	return &model.RunRecord{
 		ID:             runDO.ID,
@@ -140,6 +204,9 @@ func runDo2Po(runDO *entity.Run) *model.RunRecord {
 		SectionID:      runDO.SectionID,
 		AgentID:        runDO.AgentID,
 		ModelID:        runDO.ModelID,
+		SpaceID:        runDO.SpaceID,
+		Cost:           runDO.Cost,
+		ModelPricing:   jsonOrEmptyObj(runDO.ModelPricing),
 		UserID:         runDO.UserID,
 		Source:         int16(runDO.Source),
 		Status:         string(runDO.Status),
@@ -162,6 +229,9 @@ func runPo2Do(runDO *model.RunRecord) *entity.Run {
 		AgentID:        runDO.AgentID,
 		ModelID:        runDO.ModelID,
 		UserID:         runDO.UserID,
+		SpaceID:        runDO.SpaceID,
+		Cost:           runDO.Cost,
+		ModelPricing:   jsonOrEmptyObj(runDO.ModelPricing),
 		Source:         entity.RunSource(runDO.Source),
 		Status:         entity.RunStatus(runDO.Status),
 		CreatorID:      runDO.CreatorID,
@@ -175,4 +245,11 @@ func runPo2Do(runDO *model.RunRecord) *entity.Run {
 		CreatedAt:      runDO.CreatedAt,
 		UpdatedAt:      runDO.UpdatedAt,
 	}
+}
+
+func jsonOrEmptyObj(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return "{}"
+	}
+	return raw
 }

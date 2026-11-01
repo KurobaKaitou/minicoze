@@ -143,6 +143,7 @@ struct ModelInfo {
     12: required i32 status // 1-enabled 2-disabled
     13: required i64 created_at // unix milliseconds
     14: required i64 updated_at // unix milliseconds
+    15: optional string pricing // 每 1M token 单价 jsonb;空=未定价
 }
 
 // 手动录入模型(source=manual;parameters 由后端按类型填默认元数据)
@@ -170,6 +171,7 @@ struct UpdateModelRequest {
     4: optional i64 context_window
     5: optional i64 max_output_tokens
     6: optional ModelCapability capability
+    7: optional string pricing // 每 1M token 单价({"currency","input_per_1m","output_per_1m"});空=未定价
 }
 
 struct UpdateModelResponse {

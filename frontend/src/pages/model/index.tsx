@@ -105,6 +105,8 @@ interface ModelFormValues {
   json_output?: boolean;
   multi_modal?: boolean;
   image_understanding?: boolean;
+  input_per_1m?: number;
+  output_per_1m?: number;
 }
 
 function readCapability(v: ModelFormValues): ModelCapability {
@@ -114,6 +116,37 @@ function readCapability(v: ModelFormValues): ModelCapability {
   if (v.multi_modal) cap.multi_modal = true;
   if (v.image_understanding) cap.image_understanding = true;
   return cap;
+}
+/** pricing jsonb：{"currency","input_per_1m","output_per_1m"}；两项都 <=0 就写 "{}" = 未定价 */
+function writePricing(v: ModelFormValues): string {
+  const inputPer1M = v.input_per_1m ?? 0;
+  const outputPer1M = v.output_per_1m ?? 0;
+  if (inputPer1M <= 0 && outputPer1M <= 0) return '{}';
+  return JSON.stringify({
+    currency: 'USD',
+    input_per_1m: inputPer1M,
+    output_per_1m: outputPer1M,
+  });
+}
+
+/** 反解 pricing：坏 JSON 当未定价，不让脏数据把弹窗打崩 */
+function readPricing(raw?: string): {
+  input_per_1m?: number;
+  output_per_1m?: number;
+} {
+  if (!raw) return {};
+  try {
+    const pricing = JSON.parse(raw) as {
+      input_per_1m?: number;
+      output_per_1m?: number;
+    };
+    return {
+      input_per_1m: pricing.input_per_1m || undefined,
+      output_per_1m: pricing.output_per_1m || undefined,
+    };
+  } catch {
+    return {};
+  }
 }
 
 /** 能力开关选项：左标签右开关，接受 Form 注入的 value/onChange */
@@ -286,6 +319,7 @@ export function ModelPage() {
           context_window: values.context_window ?? 0,
           max_output_tokens: values.max_output_tokens ?? 0,
           capability,
+          pricing: writePricing(values),
         });
       }
       return modelApi.create({
@@ -355,6 +389,8 @@ export function ModelPage() {
       json_output: false,
       multi_modal: false,
       image_understanding: false,
+      input_per_1m: undefined,
+      output_per_1m: undefined,
     });
   };
 
@@ -370,6 +406,7 @@ export function ModelPage() {
       json_output: Boolean(m.capability.json_output),
       multi_modal: Boolean(m.capability.multi_modal),
       image_understanding: Boolean(m.capability.image_understanding),
+      ...readPricing(m.pricing),
     });
   };
 
@@ -417,6 +454,22 @@ export function ModelPage() {
         ) : (
           <span className="text-tertiary">未知</span>
         ),
+    },
+    {
+      title: '定价（USD / 1M）',
+      dataIndex: 'pricing',
+      width: 160,
+      render: (raw?: string) => {
+        const pricing = readPricing(raw);
+        if (!pricing.input_per_1m && !pricing.output_per_1m) {
+          return <span className="text-tertiary">未定价</span>;
+        }
+        return (
+          <span style={{ fontSize: 12 }}>
+            入 {pricing.input_per_1m ?? 0} · 出 {pricing.output_per_1m ?? 0}
+          </span>
+        );
+      },
     },
     {
       title: '能力',
@@ -778,6 +831,36 @@ export function ModelPage() {
               />
             </Form.Item>
           </div>
+          {modelModal.editing && (
+            <div className="form-grid-2">
+              <Form.Item
+                name="input_per_1m"
+                label="输入价（USD / 1M tokens）"
+                extra="每 1M 输入 token 的美元单价；留空或 0 = 未定价"
+              >
+                <InputNumber
+                  min={0}
+                  step={0.01}
+                  precision={6}
+                  placeholder="如 0.14"
+                  style={{ width: '100%' }}
+                />
+              </Form.Item>
+              <Form.Item
+                name="output_per_1m"
+                label="输出价（USD / 1M tokens）"
+                extra="每 1M 输出 token 的美元单价；只影响之后的新对话"
+              >
+                <InputNumber
+                  min={0}
+                  step={0.01}
+                  precision={6}
+                  placeholder="如 0.28"
+                  style={{ width: '100%' }}
+                />
+              </Form.Item>
+            </div>
+          )}
           <Form.Item label="能力" extra="同步接口拿不到能力信息，按需手动开启">
             <div className="capability-grid">
               {CAPABILITY_ITEMS.map((item) => (

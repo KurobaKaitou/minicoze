@@ -55,7 +55,8 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 		"run_record": {
 			"usage": &conversationEntity.Usage{},
 		},
-		"message": {},
+		"trace_span": {},
+		"message":    {},
 	},
 	"domain/agent/single/internal/dal/query": {
 		"single_agent_draft": {

@@ -42,6 +42,9 @@ type Run struct {
 	ChatRequest    string
 	Ext            string
 	Usage          *Usage
+	SpaceID        int64
+	Cost           int64
+	ModelPricing   string
 	CreatedAt      int64
 	UpdatedAt      int64
 }

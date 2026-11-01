@@ -32,7 +32,7 @@ func Register(r *server.Hertz) {
 			_model_provider.POST("/create", append(_createmodelproviderMw(), model.CreateModelProvider)...)
 			_model_provider.POST("/delete", append(_deletemodelproviderMw(), model.DeleteModelProvider)...)
 			_model_provider.GET("/list", append(_listmodelprovidersMw(), model.ListModelProviders)...)
-			_model_provider.POST("/sync", append(_syncmodelproviderMw(), model.SyncModelProvider)...)
+			_model_provider.POST("/sync", append(_syncmodelsMw(), model.SyncModelProvider)...)
 			_model_provider.POST("/toggle", append(_togglemodelproviderMw(), model.ToggleModelProvider)...)
 			_model_provider.POST("/update", append(_updatemodelproviderMw(), model.UpdateModelProvider)...)
 		}

@@ -35,3 +35,13 @@ func _getdebugsessionMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _trajectoryMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _listtrajectoryspansMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}

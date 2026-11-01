@@ -60,6 +60,7 @@ type chatTarget struct {
 	topP                *float64
 	maxCompletionTokens *int64
 	knowledgeIDs        []int64
+	spaceID             int64
 
 	bindings []*toolcall.Binding
 }
@@ -120,6 +121,7 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 		AgentID:        conversationDO.AgentID,
 		ModelID:        modelDO.ID,
 		UserID:         uid,
+		SpaceID:        target.spaceID,
 		CreatorID:      uid,
 		ChatRequest:    buildRunSnapshot(modelDO, providerDO, conversationDO, target.systemPrompt, content, target.historyRounds, history),
 	})
@@ -127,6 +129,10 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 		return nil, s.streamFailed(ctx, send, 0, fmt.Errorf("create run record: %w", err))
 	}
 	runID := run.ID
+
+	runStart := time.Now().UnixMilli()
+	spans := newSpanCollector(runID, target.spaceID, modelDO.DisplayName)
+	defer spans.flush(ctx, s.ConversationSVC)
 
 	if err = s.ConversationSVC.StepRunRecordInProgress(ctx, runID); err != nil {
 		return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("step run in progress: %w", err))
@@ -170,10 +176,37 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 	var recall *knowledgeService.ChatRetrieveResult
 	recallStatusCode := int32(0)
 	if len(target.knowledgeIDs) > 0 {
+		recallStart := time.Now().UnixMilli()
 		recallResult, recallErr := s.KnowledgeSVC.RetrieveForChat(ctx, knowledgeService.ChatRetrieveParams{
 			KnowledgeIDs: target.knowledgeIDs,
 			Query:        content,
 		})
+		recallEnd := time.Now().UnixMilli()
+		recallStatus := conversationEntity.SpanStatusOK
+		recallMeta := map[string]any{
+			"knowledge_ids": target.knowledgeIDs,
+			"citations":     0,
+		}
+		switch {
+		case recallErr != nil:
+			recallStatus = conversationEntity.SpanStatusError
+			recallMeta["error"] = truncateForMeta(recallErr.Error(), 300)
+		case recallResult != nil:
+			recallMeta["citations"] = len(recallResult.Citations)
+			recallMeta["timings_ms"] = recallResult.TimingsMs
+			recallMeta["overlap"] = recallResult.Overlap
+			recallMeta["filtered"] = recallResult.Filtered
+			recallMeta["min_rerank"] = recallResult.MinRerank
+			if recallResult.RerankError != "" {
+				recallStatus = conversationEntity.SpanStatusDegraded
+				recallMeta["rerank_error"] = truncateForMeta(recallResult.RerankError, 300)
+			}
+			if len(recallResult.Degraded) > 0 {
+				recallStatus = conversationEntity.SpanStatusDegraded
+				recallMeta["degraded"] = recallResult.Degraded
+			}
+		}
+		spans.addRetrieveSpan(recallStart, recallEnd, recallStatus, recallMeta)
 		if recallErr != nil {
 			recallStatusCode = 1
 			logs.CtxWarnf(ctx, "[chat] knowledge retrieve failed, degrade to plain chat: %v", recallErr)
@@ -221,8 +254,10 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 	streamCtx, cancel := context.WithTimeout(ctx, streamTimeout)
 	defer cancel()
 
-	outcome, loopErr := s.runReActLoop(streamCtx, send, runID, chatModel, messages, target.bindings)
+	outcome, loopErr := s.runReActLoop(streamCtx, send, runID, chatModel, messages, target.bindings, spans)
 	if loopErr != nil {
+		spans.addRunSpan(runStart, time.Now().UnixMilli(), conversationEntity.SpanStatusError,
+			map[string]any{"error": truncateForMeta(loopErr.Error(), 500)})
 		return resp, s.streamFailed(ctx, send, runID, loopErr)
 	}
 
@@ -291,7 +326,8 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 		return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("write content completed: %w", sendErr))
 	}
 
-	if err = s.ConversationSVC.StepRunRecordCompleted(ctx, runID, firstTokenAt, usage); err != nil {
+	cost := conversationEntity.CostMicroUSD(usage, conversationEntity.ParsePricing(modelDO.Pricing))
+	if err = s.ConversationSVC.StepRunRecordCompleted(ctx, runID, firstTokenAt, usage, cost, modelDO.Pricing); err != nil {
 		return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("step run record: %w", err))
 	}
 	if sendErr := send(EventChatCompleted, map[string]any{
@@ -529,6 +565,7 @@ func (s *ApplicationService) resolveAgentTarget(ctx context.Context, agentID int
 		topP:                ternary.IFElse(draftDO.ModelInfo.TopP == 0, nil, &draftDO.ModelInfo.TopP),
 		maxCompletionTokens: ternary.IFElse(draftDO.ModelInfo.MaxTokens == 0, nil, &draftDO.ModelInfo.MaxTokens),
 		knowledgeIDs:        parseKnowledgeIDs(draftDO.Knowledge),
+		spaceID:             draftDO.SpaceID,
 		bindings:            bindings,
 	}, nil
 }
@@ -566,10 +603,12 @@ func (s *ApplicationService) loadBindings(ctx context.Context, agentPluginJson s
 	return bindings, nil
 }
 
-func (s *ApplicationService) runReActLoop(ctx context.Context, send SendFunc, runID int64, chatModel model.ToolCallingChatModel, messages []*schema.Message, bindings []*toolcall.Binding) (*loopOutcome, error) {
+func (s *ApplicationService) runReActLoop(ctx context.Context, send SendFunc, runID int64, chatModel model.ToolCallingChatModel, messages []*schema.Message, bindings []*toolcall.Binding, spans *spanCollector) (*loopOutcome, error) {
 	outcome := &loopOutcome{}
 	toolNameMaps := toolcall.IndexByName(bindings)
 	for round := range defaultMaxToolRounds {
+		roundStart := time.Now().UnixMilli()
+		roundUsage := &conversationEntity.Usage{}
 		respReader, err := chatModel.Stream(ctx, messages)
 		if err != nil {
 			return nil, fmt.Errorf("stream chat model: %w", err)
@@ -582,6 +621,8 @@ func (s *ApplicationService) runReActLoop(ctx context.Context, send SendFunc, ru
 			}
 			if recvErr != nil {
 				respReader.Close()
+				spans.addLLMSpan(roundStart, time.Now().UnixMilli(), roundUsage, conversationEntity.SpanStatusError,
+					map[string]any{"round": round, "error": truncateForMeta(recvErr.Error(), 300)})
 				return nil, fmt.Errorf("read chunk: %w", recvErr)
 			}
 			chunks = append(chunks, chunk)
@@ -596,6 +637,8 @@ func (s *ApplicationService) runReActLoop(ctx context.Context, send SendFunc, ru
 					"content": chunk.ReasoningContent,
 				}); sendErr != nil {
 					respReader.Close()
+					spans.addLLMSpan(roundStart, time.Now().UnixMilli(), roundUsage, conversationEntity.SpanStatusError,
+						map[string]any{"round": round, "error": truncateForMeta(sendErr.Error(), 300)})
 					return nil, fmt.Errorf("write reasoning delta: %w", sendErr)
 				}
 			}
@@ -606,6 +649,8 @@ func (s *ApplicationService) runReActLoop(ctx context.Context, send SendFunc, ru
 					"content": chunk.Content,
 				}); sendErr != nil {
 					respReader.Close()
+					spans.addLLMSpan(roundStart, time.Now().UnixMilli(), roundUsage, conversationEntity.SpanStatusError,
+						map[string]any{"round": round, "error": truncateForMeta(sendErr.Error(), 300)})
 					return nil, fmt.Errorf("write content delta: %w", sendErr)
 				}
 			}
@@ -616,9 +661,12 @@ func (s *ApplicationService) runReActLoop(ctx context.Context, send SendFunc, ru
 				}
 				outcome.Usage.InputTokens += int64(u.PromptTokens)
 				outcome.Usage.OutputTokens += int64(u.CompletionTokens)
+				roundUsage.InputTokens += int64(u.PromptTokens)
+				roundUsage.OutputTokens += int64(u.CompletionTokens)
 			}
 		}
 		respReader.Close()
+		spans.addLLMSpan(roundStart, time.Now().UnixMilli(), roundUsage, conversationEntity.SpanStatusOK, map[string]any{"round": round})
 		full, concatErr := schema.ConcatMessages(chunks)
 		if concatErr != nil {
 			return nil, fmt.Errorf("concat stream chunks: %w", concatErr)
@@ -655,7 +703,17 @@ func (s *ApplicationService) runReActLoop(ctx context.Context, send SendFunc, ru
 		})
 
 		for _, toolCall := range full.ToolCalls {
+			toolStart := time.Now().UnixMilli()
 			callOut := s.invokeTool(ctx, send, toolCall, toolNameMaps, toolcall.Names(bindings))
+			spans.addToolSpan(toolStart, time.Now().UnixMilli(), toolCall.Function.Name, toolSpanStatus(callOut.ErrMsg), map[string]any{
+				"call_id":    toolCall.ID,
+				"tool_name":  callOut.ToolName,
+				"plugin":     callOut.PluginName,
+				"cost_ms":    callOut.CostMS,
+				"status":     callOut.Status,
+				"arguments":  truncateForMeta(toolCall.Function.Arguments, 200),
+				"output_len": len(callOut.Text),
+			})
 			toolMsg := &schema.Message{
 				Role:       schema.Tool,
 				ToolCallID: toolCall.ID,

@@ -25,6 +25,7 @@ type CreateMessageParams struct {
 	Ext            string
 	MetaInfo       string
 }
+
 type ConversationService interface {
 	// conversation
 	CreateConversation(ctx context.Context, params CreateConversationParams) (*entity.Conversation, error)
@@ -40,9 +41,16 @@ type ConversationService interface {
 	// run record
 	CreateRunRecord(ctx context.Context, runDO *entity.Run) (*entity.Run, error)
 	StepRunRecordInProgress(ctx context.Context, runID int64) error
-	StepRunRecordCompleted(ctx context.Context, runID, firstTokenAt int64, usage *entity.Usage) error
+	StepRunRecordCompleted(ctx context.Context, runID, firstTokenAt int64, usage *entity.Usage, cost int64, modelPricing string) error
 	StepRunRecordFailed(ctx context.Context, runID int64, lastErr string) error
 	ListRuns(ctx context.Context, conversationID int64, userID int64, sectionOnly bool, limit int) ([]*entity.Run, error)
 	ListMessagesByRunIDs(ctx context.Context, conversationID int64, userID int64, runIDs []int64) ([]*entity.Message, error)
 	GetConversationByAgent(ctx context.Context, agentID int64, userID int64) (*entity.Conversation, bool, error)
+
+	// 阶段 7：执行片段与成本聚合
+	CreateRunSpans(ctx context.Context, spans []*entity.Span) error
+	ListRunSpans(ctx context.Context, runID int64, limit int) ([]*entity.Span, error)
+	CostSummary(ctx context.Context, params entity.CostSummaryParams) ([]entity.CostBucket, error)
+	// GetOwnedRun 取 run 并校验归属（run → conversation → creator），spans 接口的鉴权入口
+	GetOwnedRun(ctx context.Context, runID, userID int64) (*entity.Run, error)
 }

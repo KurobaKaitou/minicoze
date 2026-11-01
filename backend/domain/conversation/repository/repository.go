@@ -20,6 +20,10 @@ func NewRunRepo(db *gorm.DB) RunRepository {
 	return dal.NewRunDAO(db)
 }
 
+func NewSpanRepo(db *gorm.DB) SpanRepository {
+	return dal.NewSpanDAO(db)
+}
+
 type ConversationRepository interface {
 	Create(ctx context.Context, conversationDO *entity.Conversation) error
 	GetByID(ctx context.Context, conversationID int64) (*entity.Conversation, error)
@@ -40,9 +44,15 @@ type MessageRepository interface {
 type RunRepository interface {
 	Create(ctx context.Context, runDO *entity.Run) error
 	StepToInProgress(ctx context.Context, runID int64) error
-	StepToCompleted(ctx context.Context, runID, firstTokenAt int64, usage *entity.Usage) error
+	StepToCompleted(ctx context.Context, runID, firstTokenAt, cost int64, usage *entity.Usage, modelPricing string) error
 	StepToFailed(ctx context.Context, runID int64, lastErr string) error
 	GetByID(ctx context.Context, runID int64) (*entity.Run, error)
 	ListBySection(ctx context.Context, conversationID, sectionID int64, limit int) ([]*entity.Run, error)
 	ListByConversation(ctx context.Context, conversationID int64, sectionID int64, limit int) ([]*entity.Run, error)
+	CostSummary(ctx context.Context, params entity.CostSummaryParams) ([]entity.CostBucket, error)
+}
+
+type SpanRepository interface {
+	CreateBatch(ctx context.Context, spans []*entity.Span) error
+	ListByRun(ctx context.Context, runID int64, limit int) ([]*entity.Span, error)
 }

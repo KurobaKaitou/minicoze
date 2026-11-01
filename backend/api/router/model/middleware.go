@@ -80,3 +80,8 @@ func _updatemodelproviderMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _syncmodelsMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}

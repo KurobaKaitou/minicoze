@@ -64,6 +64,8 @@ struct TrajectoryRun {
     16: optional i32 history_count
     17: optional i32 history_rounds
     18: optional string model_name_snapshot
+    19: optional i64 cost // 微美元;无定价或未上报时为 0
+    20: optional string pricing // 落库时的定价快照(jsonb 字符串)
 }
 
 struct ListTrajectoryRequest {
@@ -76,6 +78,35 @@ struct ListTrajectoryResponse {
     1: required i32 code
     2: required string msg
     3: required list<TrajectoryRun> data
+}
+
+// ============ 执行片段（阶段 7）============
+
+// 一次 run 下的执行片段：llm 每轮一条 / tool 每次一条 / retrieval 每轮对话一条
+struct SpanInfo {
+    1: required i64 span_id (agw.js_conv = "str", api.js_conv = "true")
+    2: required i64 run_id (agw.js_conv = "str", api.js_conv = "true")
+    3: optional i64 parent_span_id (agw.js_conv = "str", api.js_conv = "true")
+    4: required string span_type // llm / tool / retrieval / node(预留)
+    5: required string name
+    6: required string status // ok / error / degraded
+    7: required i64 start_at // unix milliseconds
+    8: required i64 end_at
+    9: required i64 duration_ms
+    10: optional i64 prompt_tokens
+    11: optional i64 completion_tokens
+    12: optional string meta // jsonb 原样透传
+}
+
+struct ListTrajectorySpansRequest {
+    1: required i64 run_id (agw.js_conv = "str", api.js_conv = "true")
+    2: optional i32 limit // 不传由后端兜底(默认 100),按 start_at 升序
+}
+
+struct ListTrajectorySpansResponse {
+    1: required i32 code
+    2: required string msg
+    3: required list<SpanInfo> data
 }
 
 // ============ 调试会话 ============
@@ -111,4 +142,6 @@ service ConversationService {
     ListTrajectoryResponse ListTrajectory(1: ListTrajectoryRequest request) (api.get = "/api/conversation/trajectory")
 
     DebugSessionResponse GetDebugSession(1: DebugSessionRequest request) (api.get = "/api/conversation/debug_session")
+
+    ListTrajectorySpansResponse ListTrajectorySpans(1: ListTrajectorySpansRequest request) (api.get = "/api/conversation/trajectory/spans")
 }

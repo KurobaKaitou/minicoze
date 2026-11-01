@@ -46,6 +46,9 @@ func newRunRecord(db *gorm.DB, opts ...gen.DOOption) runRecord {
 	_runRecord.Usage = field.NewField(tableName, "usage")
 	_runRecord.CreatedAt = field.NewInt64(tableName, "created_at")
 	_runRecord.UpdatedAt = field.NewInt64(tableName, "updated_at")
+	_runRecord.SpaceID = field.NewInt64(tableName, "space_id")
+	_runRecord.Cost = field.NewInt64(tableName, "cost")
+	_runRecord.ModelPricing = field.NewString(tableName, "model_pricing")
 
 	_runRecord.fillFieldMap()
 
@@ -74,6 +77,9 @@ type runRecord struct {
 	Usage          field.Field  // Token Usage (jsonb)
 	CreatedAt      field.Int64  // Creation Time (Milliseconds)
 	UpdatedAt      field.Int64  // Update Time (Milliseconds)
+	SpaceID        field.Int64  // Space ID (redundant, for observability queries)
+	Cost           field.Int64  // Cost in micro-USD (1e-6 USD), computed at completion time
+	ModelPricing   field.String // Pricing snapshot at completion time (changing price later does not rewrite history)
 
 	fieldMap map[string]field.Expr
 }
@@ -108,6 +114,9 @@ func (r *runRecord) updateTableName(table string) *runRecord {
 	r.Usage = field.NewField(table, "usage")
 	r.CreatedAt = field.NewInt64(table, "created_at")
 	r.UpdatedAt = field.NewInt64(table, "updated_at")
+	r.SpaceID = field.NewInt64(table, "space_id")
+	r.Cost = field.NewInt64(table, "cost")
+	r.ModelPricing = field.NewString(table, "model_pricing")
 
 	r.fillFieldMap()
 
@@ -124,7 +133,7 @@ func (r *runRecord) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (r *runRecord) fillFieldMap() {
-	r.fieldMap = make(map[string]field.Expr, 18)
+	r.fieldMap = make(map[string]field.Expr, 21)
 	r.fieldMap["id"] = r.ID
 	r.fieldMap["conversation_id"] = r.ConversationID
 	r.fieldMap["section_id"] = r.SectionID
@@ -143,6 +152,9 @@ func (r *runRecord) fillFieldMap() {
 	r.fieldMap["usage"] = r.Usage
 	r.fieldMap["created_at"] = r.CreatedAt
 	r.fieldMap["updated_at"] = r.UpdatedAt
+	r.fieldMap["space_id"] = r.SpaceID
+	r.fieldMap["cost"] = r.Cost
+	r.fieldMap["model_pricing"] = r.ModelPricing
 }
 
 func (r runRecord) clone(db *gorm.DB) runRecord {

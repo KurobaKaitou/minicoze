@@ -42,6 +42,7 @@ func newModelInstance(db *gorm.DB, opts ...gen.DOOption) modelInstance {
 	_modelInstance.CreatedAt = field.NewInt64(tableName, "created_at")
 	_modelInstance.UpdatedAt = field.NewInt64(tableName, "updated_at")
 	_modelInstance.DeletedAt = field.NewField(tableName, "deleted_at")
+	_modelInstance.Pricing = field.NewString(tableName, "pricing")
 
 	_modelInstance.fillFieldMap()
 
@@ -66,6 +67,7 @@ type modelInstance struct {
 	CreatedAt       field.Int64  // Creation Time (Milliseconds)
 	UpdatedAt       field.Int64  // Update Time (Milliseconds)
 	DeletedAt       field.Field  // Deletion Time (Milliseconds)
+	Pricing         field.String // Pricing: {currency, input_per_1m, output_per_1m} (USD per 1M tokens); empty = unpriced
 
 	fieldMap map[string]field.Expr
 }
@@ -96,6 +98,7 @@ func (m *modelInstance) updateTableName(table string) *modelInstance {
 	m.CreatedAt = field.NewInt64(table, "created_at")
 	m.UpdatedAt = field.NewInt64(table, "updated_at")
 	m.DeletedAt = field.NewField(table, "deleted_at")
+	m.Pricing = field.NewString(table, "pricing")
 
 	m.fillFieldMap()
 
@@ -112,7 +115,7 @@ func (m *modelInstance) GetFieldByName(fieldName string) (field.OrderExpr, bool)
 }
 
 func (m *modelInstance) fillFieldMap() {
-	m.fieldMap = make(map[string]field.Expr, 14)
+	m.fieldMap = make(map[string]field.Expr, 15)
 	m.fieldMap["id"] = m.ID
 	m.fieldMap["provider_id"] = m.ProviderID
 	m.fieldMap["name"] = m.Name
@@ -127,6 +130,7 @@ func (m *modelInstance) fillFieldMap() {
 	m.fieldMap["created_at"] = m.CreatedAt
 	m.fieldMap["updated_at"] = m.UpdatedAt
 	m.fieldMap["deleted_at"] = m.DeletedAt
+	m.fieldMap["pricing"] = m.Pricing
 }
 
 func (m modelInstance) clone(db *gorm.DB) modelInstance {

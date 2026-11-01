@@ -157,6 +157,21 @@ func (s *ApplicationService) GetDebugSession(ctx context.Context, req *conversat
 	}, err
 }
 
+func (s *ApplicationService) ListTrajectorySpans(ctx context.Context, req *conversation.ListTrajectorySpansRequest) (resp *conversation.ListTrajectorySpansResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	if _, err := s.DomainSVC.GetOwnedRun(ctx, req.GetRunID(), uid); err != nil {
+		return nil, err
+	}
+	spanDOs, err := s.DomainSVC.ListRunSpans(ctx, req.GetRunID(), int(req.GetLimit()))
+	if err != nil {
+		return nil, err
+	}
+	return &conversation.ListTrajectorySpansResponse{
+		Code: 0,
+		Data: slices.Transform(spanDOs, spanDo2To),
+	}, nil
+}
+
 func parseRunSnapshot(raw string) *runSnapshot {
 	if raw == "" {
 		return nil
@@ -193,6 +208,14 @@ func runDo2Trajectory(runDO *entity.Run, model trajectoryModel, snapshot *runSna
 		lastError := runDO.LastError
 		run.LastError = &lastError
 	}
+	if runDO.Cost > 0 {
+		cost := runDO.Cost
+		run.Cost = &cost
+	}
+	if runDO.ModelPricing != "" {
+		pricing := runDO.ModelPricing
+		run.Pricing = &pricing
+	}
 	if runDO.Usage != nil {
 		inputTokens, outputTokens := runDO.Usage.InputTokens, runDO.Usage.OutputTokens
 		run.InputTokens = &inputTokens
@@ -228,4 +251,27 @@ func runDo2Trajectory(runDO *entity.Run, model trajectoryModel, snapshot *runSna
 		run.Messages = append(run.Messages, msg)
 	}
 	return run
+}
+
+func spanDo2To(spanDO *entity.Span) *conversation.SpanInfo {
+	if spanDO == nil {
+		return nil
+	}
+	spanInfo := &conversation.SpanInfo{
+		SpanID:           spanDO.ID,
+		RunID:            spanDO.RunID,
+		ParentSpanID:     &spanDO.ParentSpanID,
+		SpanType:         string(spanDO.SpanType),
+		Name:             spanDO.Name,
+		Status:           string(spanDO.Status),
+		StartAt:          spanDO.StartAt,
+		EndAt:            spanDO.EndAt,
+		DurationMs:       spanDO.DurationMs,
+		PromptTokens:     &spanDO.PromptTokens,
+		CompletionTokens: &spanDO.CompletionTokens,
+	}
+	if spanDO.Meta != "" {
+		spanInfo.Meta = &spanDO.Meta
+	}
+	return spanInfo
 }

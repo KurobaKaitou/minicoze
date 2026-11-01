@@ -10,6 +10,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/application/conversation"
 	"github.com/KurobaKaitou/minicoze/backend/application/knowledge"
 	"github.com/KurobaKaitou/minicoze/backend/application/modelmgr"
+	"github.com/KurobaKaitou/minicoze/backend/application/observability"
 	"github.com/KurobaKaitou/minicoze/backend/application/plugin"
 	"github.com/KurobaKaitou/minicoze/backend/application/prompt"
 	"github.com/KurobaKaitou/minicoze/backend/application/user"
@@ -17,15 +18,16 @@ import (
 )
 
 type basicServices struct {
-	infra           *appinfra.AppDependencies
-	userSVC         *user.ApplicationService
-	modelSVC        *modelmgr.ApplicationService
-	conversationSVC *conversation.ApplicationService
-	chatSVC         *chat.ApplicationService
-	agentSVC        *agent.ApplicationService
-	pluginSVC       *plugin.ApplicationService
-	knowledgeSVC    *knowledge.ApplicationService
-	promptSVC       *prompt.ApplicationService
+	infra            *appinfra.AppDependencies
+	userSVC          *user.ApplicationService
+	modelSVC         *modelmgr.ApplicationService
+	conversationSVC  *conversation.ApplicationService
+	chatSVC          *chat.ApplicationService
+	agentSVC         *agent.ApplicationService
+	pluginSVC        *plugin.ApplicationService
+	knowledgeSVC     *knowledge.ApplicationService
+	promptSVC        *prompt.ApplicationService
+	observabilitySVC *observability.ApplicationService
 }
 
 func Init(ctx context.Context) (err error) {
@@ -58,15 +60,18 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 	chatSVC := chat.InitService(ctx, conversationDomain, modelDomain, agentDomain, pluginDomain, knowledgeDomain, infra.Executor)
 	// prompt
 	promptSVC := prompt.InitService(ctx, infra.DB, userDomain)
+	// observability
+	observabilitySVC := observability.InitService(conversationDomain, userDomain, agentDomain, modelDomain)
 	return &basicServices{
-		infra:           infra,
-		userSVC:         userSVC,
-		modelSVC:        modelSVC,
-		conversationSVC: conversationSVC,
-		chatSVC:         chatSVC,
-		agentSVC:        agentSVC,
-		pluginSVC:       pluginSVC,
-		knowledgeSVC:    knowledgeSVC,
-		promptSVC:       promptSVC,
+		infra:            infra,
+		userSVC:          userSVC,
+		modelSVC:         modelSVC,
+		conversationSVC:  conversationSVC,
+		chatSVC:          chatSVC,
+		agentSVC:         agentSVC,
+		pluginSVC:        pluginSVC,
+		knowledgeSVC:     knowledgeSVC,
+		promptSVC:        promptSVC,
+		observabilitySVC: observabilitySVC,
 	}, nil
 }

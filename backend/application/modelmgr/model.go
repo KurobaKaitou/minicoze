@@ -223,6 +223,9 @@ func (s *ApplicationService) UpdateModel(ctx context.Context, req *model.UpdateM
 			ImageUnderstanding: ptr.From(capability.ImageUnderstanding),
 		}
 	}
+	if req.Pricing != nil {
+		modelDO.Pricing = *req.Pricing
+	}
 	if err := s.DomainSVC.UpdateModel(ctx, modelDO); err != nil {
 		return nil, err
 	}
@@ -304,6 +307,7 @@ func modelDo2To(modelDO *entity.Model, providerName *string) *model.ModelInfo {
 			ImageUnderstanding: ptr.Of(modelDO.Capability.ImageUnderstanding),
 		},
 		Parameters: parameters,
+		Pricing:    &modelDO.Pricing,
 		Source:     int16(modelDO.Source),
 		Status:     int32(modelDO.Status),
 		CreatedAt:  modelDO.CreatedAt,

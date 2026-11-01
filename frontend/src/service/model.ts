@@ -34,8 +34,10 @@ export const modelApi = {
   list: () => get<ModelInfo[]>('/model/list'),
   /** 手动录入单个模型（source=manual） */
   create: (payload: ModelDraft) => post<ModelInfo>('/model/create', payload),
-  update: (payload: Partial<ModelDraft> & { model_id: string }) =>
-    post<ModelInfo>('/model/update', payload),
+  /** pricing 只有 update 接口支持（CreateModelRequest 没有该字段） */
+  update: (
+    payload: Partial<ModelDraft> & { model_id: string; pricing?: string },
+  ) => post<ModelInfo>('/model/update', payload),
   toggle: (modelId: string, enabled: boolean) =>
     post<ModelInfo>('/model/toggle', { model_id: modelId, enabled }),
   remove: (modelId: string) =>

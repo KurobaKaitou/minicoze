@@ -20,6 +20,7 @@ var (
 	Conversation *conversation
 	Message      *message
 	RunRecord    *runRecord
+	TraceSpan    *traceSpan
 )
 
 func SetDefault(db *gorm.DB, opts ...gen.DOOption) {
@@ -27,6 +28,7 @@ func SetDefault(db *gorm.DB, opts ...gen.DOOption) {
 	Conversation = &Q.Conversation
 	Message = &Q.Message
 	RunRecord = &Q.RunRecord
+	TraceSpan = &Q.TraceSpan
 }
 
 func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
@@ -35,6 +37,7 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		Conversation: newConversation(db, opts...),
 		Message:      newMessage(db, opts...),
 		RunRecord:    newRunRecord(db, opts...),
+		TraceSpan:    newTraceSpan(db, opts...),
 	}
 }
 
@@ -44,6 +47,7 @@ type Query struct {
 	Conversation conversation
 	Message      message
 	RunRecord    runRecord
+	TraceSpan    traceSpan
 }
 
 func (q *Query) Available() bool { return q.db != nil }
@@ -56,6 +60,7 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		Conversation: q.Conversation.clone(db),
 		Message:      q.Message.clone(db),
 		RunRecord:    q.RunRecord.clone(db),
+		TraceSpan:    q.TraceSpan.clone(db),
 	}
 }
 
@@ -73,6 +78,7 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		Conversation: q.Conversation.replaceDB(db),
 		Message:      q.Message.replaceDB(db),
 		RunRecord:    q.RunRecord.replaceDB(db),
+		TraceSpan:    q.TraceSpan.replaceDB(db),
 	}
 }
 
@@ -80,6 +86,7 @@ type queryCtx struct {
 	Conversation IConversationDo
 	Message      IMessageDo
 	RunRecord    IRunRecordDo
+	TraceSpan    ITraceSpanDo
 }
 
 func (q *Query) WithContext(ctx context.Context) *queryCtx {
@@ -87,6 +94,7 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		Conversation: q.Conversation.WithContext(ctx),
 		Message:      q.Message.WithContext(ctx),
 		RunRecord:    q.RunRecord.WithContext(ctx),
+		TraceSpan:    q.TraceSpan.WithContext(ctx),
 	}
 }
 

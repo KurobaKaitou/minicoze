@@ -17,12 +17,12 @@
   新增可观测性（7）/ 评测（8）/ 架构即快照（10），NL2SQL 降级为 13 内按需项（映射见 ROADMAP §1）
 - 核心链路：解析（builtin / **MinerU**）→ 切片 → BGE-M3 dense+sparse 写 Milvus ∥ BM25 写 ES →
   三路 RRF → **rerank 精排（阈值 0.3）** → 注入对话（**0 条命中就不注入、不落卡片、不推事件**）
-- 已就绪中间件（15 容器）：postgres / redis / MinIO / NSQ×3 / etcd · Milvus 3.0.2 · Attu ·
+- 已就绪中间件（**14 个服务**：12 常驻 + 2 一次性 init）：postgres / redis / MinIO / NSQ×3 / etcd · Milvus 3.0.2 · Attu ·
   embedding 服务(8090，dense + sparse + **rerank**) · Elasticsearch 8.18 + IK · **MinerU 2.7.6(8080)**
 - 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
   （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、卡片来源标签、单击看全文、最多 3 条并排对比
 - 环境：`.wslconfig` 已生效（MemTotal ≈ 25.2GB）；解析大 PDF 时 MinerU 占 ~3GB、把 CPU 打满，
-  rerank 可能被挤到 8s 超时并降级 RRF（功能不坏，只是不保证精排）
+  rerank 可能撞超时并降级 RRF（超时已是环境变量 `MINICOZE_RERANK_TIMEOUT_SEC`，`docker/.env` 现设 20s）
 - 下一步：**阶段 7（可观测性基座：token/成本面板 + trace span，零新中间件）**；
   开工前清账：CORS 收紧 + 补关键路径测试（见 `ROADMAP.md` §7）
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +

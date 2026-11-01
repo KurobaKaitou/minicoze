@@ -230,6 +230,8 @@ export interface ModelInfo {
   source: ModelSource;
   status: ModelStatus;
   created_at: number;
+  /** 每 1M token 单价 jsonb 原样透传：{"currency","input_per_1m","output_per_1m"}；{} = 未定价 */
+  pricing?: string;
   updated_at: number;
 }
 

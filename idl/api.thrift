@@ -6,6 +6,7 @@ include "./agent/agent.thrift"
 include "./plugin/plugin.thrift"
 include "./knowledge/knowledge.thrift"
 include "./prompt/prompt.thrift"
+include "./observability/observability.thrift"
 
 
 namespace go minicoze
@@ -30,4 +31,7 @@ service KnowledgeService extends knowledge.KnowledgeService {
 }
 
 service PromptService extends prompt.PromptService {
+}
+
+service ObservabilityService extends observability.ObservabilityService {
 }
