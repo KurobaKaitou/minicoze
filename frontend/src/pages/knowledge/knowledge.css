@@ -43,7 +43,8 @@
   border-bottom: 1px solid var(--mc-border-weak);
 }
 
-/* 本页异常汇总（待审阅 / 解析中 / 失败）：全 0 时不渲染 */
+/* 本页异常汇总（待审阅 / 解析中 / 失败）：全 0 时不渲染；
+   「待审阅 N」是链接 —— 点击定位到第一个待审阅文档并打开审阅面板 */
 .kb-docs-alert {
   display: flex;
   align-items: center;
@@ -54,6 +55,21 @@
   border-radius: 4px;
   font-size: 12px;
   color: var(--mc-warning);
+}
+
+.kb-docs-alert-link {
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.kb-docs-alert-link:hover {
+  color: var(--mc-text);
 }
 
 .kb-doc-list {
@@ -223,6 +239,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 待审阅文档的常驻行动按钮：warning 语义，区别于普通操作 */
+.kb-doc-head .kb-doc-head-review-btn.ant-btn-default,
+.kb-doc-head .kb-doc-head-review-btn.ant-btn-default:not(:disabled):hover,
+.kb-doc-head .kb-doc-head-review-btn.ant-btn-default:not(:disabled):active {
+  color: var(--mc-warning);
+  border-color: var(--mc-warning);
+  background: var(--mc-warning-bg);
 }
 
 /* ---------- 分段列表（只负责「扫」，全文在阅读弹窗里「读」） ---------- */

@@ -276,10 +276,26 @@ export function KnowledgeDetailPage() {
             </Button>
           </div>
 
-          {/* 本页的异常汇总：解析中 / 失败 / 待审阅，全 0 时不出现 */}
+          {/* 本页的异常汇总：解析中 / 失败 / 待审阅，全 0 时不出现。
+              「待审阅」可点：直接定位到第一个待审阅文档并打开审阅面板，
+              不用回列表里扫橙色标签。 */}
           {processing + failed + pendingReview > 0 ? (
             <div className="kb-docs-alert">
-              {pendingReview > 0 ? <span>待审阅 {pendingReview}</span> : null}
+              {pendingReview > 0 ? (
+                <button
+                  type="button"
+                  className="kb-docs-alert-link"
+                  onClick={() => {
+                    const first = docs.find((d) => d.status === 5);
+                    if (first) {
+                      setSelectedDocId(first.document_id);
+                      setReviewing(first.document_id);
+                    }
+                  }}
+                >
+                  待审阅 {pendingReview}
+                </button>
+              ) : null}
               {processing > 0 ? <span>解析中 {processing}</span> : null}
               {failed > 0 ? (
                 <>
@@ -429,6 +445,17 @@ export function KnowledgeDetailPage() {
                     ? ` · ${selectedDoc.parse_engine}`
                     : ''}
                 </span>
+                {/* 待审阅是任务型状态：行动入口常驻文档头，不藏菜单 */}
+                {selectedDoc.status === 5 ? (
+                  <Button
+                    size="small"
+                    className="kb-doc-head-review-btn"
+                    icon={<FileSearchOutlined/>}
+                    onClick={() => setReviewing(selectedDoc.document_id)}
+                  >
+                    审阅预切片
+                  </Button>
+                ) : null}
                 <Dropdown
                   trigger={['click']}
                   menu={{
