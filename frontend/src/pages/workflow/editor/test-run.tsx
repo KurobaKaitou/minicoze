@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
-import { Button, Empty, Input, Tag, App } from 'antd';
+import { Button, Empty, Input, App } from 'antd';
 import {
   CaretRightOutlined,
-  CheckCircleOutlined,
   CloseOutlined,
   ExclamationCircleFilled,
   RedoOutlined,
 } from '@ant-design/icons';
+import { StatusTag } from '@/components/StatusTag';
 import { useClientContext } from '@flowgram.ai/free-layout-editor';
 import { streamSSE } from '@/service/sse';
 import { formatTime } from '@/utils/format';
@@ -225,14 +225,18 @@ function TestRunContent() {
                     </span>
                     <span className="testrun-node-title">{s.title}</span>
                     {s.status === 'running' && (
-                      <Tag color="processing" style={{ marginLeft: 'auto' }}>
-                        执行中
-                      </Tag>
+                      <span style={{ marginLeft: 'auto' }}>
+                        <StatusTag dot tone="info">
+                          执行中
+                        </StatusTag>
+                      </span>
                     )}
                     {s.status === 'succeeded' && (
-                      <Tag color="success" style={{ marginLeft: 'auto' }}>
-                        <CheckCircleOutlined /> 成功
-                      </Tag>
+                      <span style={{ marginLeft: 'auto' }}>
+                        <StatusTag dot tone="success">
+                          成功
+                        </StatusTag>
+                      </span>
                     )}
                   </div>
                   {typeof s.durationMs === 'number' && (

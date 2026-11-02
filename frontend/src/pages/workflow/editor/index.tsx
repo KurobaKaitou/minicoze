@@ -9,7 +9,6 @@ import {
   Flex,
   Modal,
   Spin,
-  Tag,
   Tooltip,
   Typography,
 } from 'antd';
@@ -28,6 +27,7 @@ import {
 import { useUndoRedo } from '@flowgram.ai/free-history-plugin';
 import { useAutoLayout } from '@flowgram.ai/free-layout-editor';
 import { WorkflowNodePanelService } from '@flowgram.ai/free-node-panel-plugin';
+import { StatusTag } from '@/components/StatusTag';
 import type { EditorBridge } from './editor-props';
 import { NodePanelProvider } from './node-panel-context';
 import {
@@ -167,9 +167,9 @@ export function WorkflowEditorPage() {
         </Link>
         <div className="ide-header-title">
           <span className="ide-header-name">{wf.name}</span>
-          <Tag color={wf.status === 'published' ? 'success' : 'warning'}>
+          <StatusTag tone={wf.status === 'published' ? 'success' : 'warning'}>
             {wf.status === 'published' ? '已发布' : '草稿'}
-          </Tag>
+          </StatusTag>
         </div>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           {saveText}

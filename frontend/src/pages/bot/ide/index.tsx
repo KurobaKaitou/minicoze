@@ -10,7 +10,6 @@ import {
   Modal,
   Select,
   Spin,
-  Tag,
   Tooltip,
 } from 'antd';
 import {
@@ -20,6 +19,7 @@ import {
   SettingOutlined,
 } from '@ant-design/icons';
 import { botApi } from '@/service/bot';
+import { StatusTag } from '@/components/StatusTag';
 import { ConfigHubPanel, ConfigRail } from './components/ConfigHubPanel';
 import type { SectionKey } from './components/configSections';
 import { PersonaPanel } from './components/PersonaPanel';
@@ -226,9 +226,9 @@ export function AgentIdePage() {
         <span className="ide-topbar-name">{bot.name}</span>
         {/* 已发布显示版本号，未发布显示草稿；版本号由后端生成 */}
         {latestPublish ? (
-          <Tag color="success">已发布 {latestPublish.version}</Tag>
+          <StatusTag tone="success">已发布 {latestPublish.version}</StatusTag>
         ) : (
-          <Tag color="warning">草稿</Tag>
+          <StatusTag tone="warning">草稿</StatusTag>
         )}
         <span className="ide-save-state">{saveText}</span>
         <div className="ide-topbar-actions">
@@ -311,9 +311,7 @@ export function AgentIdePage() {
             <span className="ide-region-title">对话</span>
             <span className="ide-region-actions">
               <Tooltip title="每次测试都从当前草稿起会话，改完人设直接看效果">
-                <Tag color="blue" className="ide-region-tag">
-                  草稿
-                </Tag>
+                <StatusTag tone="info">草稿</StatusTag>
               </Tooltip>
             </span>
           </div>

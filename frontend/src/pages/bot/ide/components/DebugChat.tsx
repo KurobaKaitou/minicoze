@@ -7,8 +7,9 @@ import {
   ThoughtChain,
   Welcome,
 } from '@ant-design/x';
-import { Button, Spin, Tag, Tooltip } from 'antd';
+import { Button, Spin, Tooltip } from 'antd';
 import { CheckCircleOutlined, ClearOutlined } from '@ant-design/icons';
+import { StatusTag } from '@/components/StatusTag';
 import {
   SSE_EVENTS,
   streamChat,
@@ -881,9 +882,11 @@ export function DebugChat({
                       )}
                       <span>{s.title}</span>
                       {s.status === 'running' && (
-                        <Tag color="processing" style={{ marginLeft: 'auto' }}>
-                          执行中
-                        </Tag>
+                        <span style={{ marginLeft: 'auto' }}>
+                          <StatusTag dot tone="info">
+                            执行中
+                          </StatusTag>
+                        </span>
                       )}
                     </div>
                   ))}

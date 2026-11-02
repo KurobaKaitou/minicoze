@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Modal, Tag } from 'antd';
+import { Modal } from 'antd';
 import { BookOutlined, DownOutlined, RightOutlined } from '@ant-design/icons';
+import { StatusTag } from '@/components/StatusTag';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { KnowledgeCitation, KnowledgeRecall } from '@/service/types';
@@ -105,9 +106,7 @@ export function KnowledgeRecallCard({ recall }: { recall: KnowledgeRecall }) {
         <span className="mc-kb-title">{headTitle}</span>
         {cost > 0 ? <span className="mc-kb-meta">{cost}ms</span> : null}
         {degraded.length > 0 ? (
-          <Tag color="warning" className="mc-kb-tag">
-            {degraded.length} 个库跳过
-          </Tag>
+          <StatusTag tone="warning">{degraded.length} 个库跳过</StatusTag>
         ) : null}
         <span className="mc-kb-toggle">
           {open ? <DownOutlined /> : <RightOutlined />}
