@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { Input } from 'antd';
 
 interface Props {
@@ -22,6 +22,12 @@ function highlight(s: string) {
 
 /**
  * Prompt 编辑器：textarea 叠加高亮层，{{变量}} 实时着色（原版 Lexical 的轻量替代）。
+ *
+ * 滚动结构（第三代，见 global.css 的 .prompt-highlight-wrap 注释）：
+ * wrap 负责滚动，两层装在 inner 里同滚；textarea 用 autoSize 撑到内容高、
+ * 自身永不滚动 —— 两层宽度永远一致，折行天然对齐，不再有「光标在上面、
+ * 文字在下面」的错位。前两代（scrollTop 同步 / transform 位移跟随）都败给了
+ * textarea 滚动条占宽导致的折行宽度差异，Windows 上必现。
  */
 export function PromptHighlight({
   value,
@@ -29,51 +35,24 @@ export function PromptHighlight({
   rows = 14,
   placeholder,
 }: Props) {
-  const taRef = useRef<{
-    nativeElement: HTMLTextAreaElement | null;
-    focus: () => void;
-    blur: () => void;
-  } | null>(null);
-  const hlRef = useRef<HTMLDivElement>(null);
-
   const html = useMemo(() => highlight(value) + '\n', [value]);
-
-  /*
-   * 渲染层不自己滚（overflow: hidden），用 transform 跟随 textarea 的滚动偏移。
-   * 旧实现让两层各自 overflow:auto：渲染层有自己的 scrollHeight 和滚动状态，
-   * 一旦与 textarea 出现偏差（输入后高度变化、滚动事件丢失等），
-   * 就会「滚动条到底了、文字还欠着几行」的视差。位移跟随在结构上不可能跑偏。
-   */
-  const syncScroll = () => {
-    const ta = taRef.current?.nativeElement;
-    const hl = hlRef.current;
-    if (hl && ta) {
-      hl.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`;
-    }
-  };
-
-  // 内容变化（输入/粘贴改变总高、光标跟随滚动）后校准一次，兜住 onScroll 丢事件的边缘情况
-  useEffect(() => {
-    syncScroll();
-  }, [value]);
 
   return (
     <div className="prompt-highlight-wrap">
-      <div
-        ref={hlRef}
-        className="prompt-highlight-layer"
-        dangerouslySetInnerHTML={{ __html: html }}
-        aria-hidden
-      />
-      <Input.TextArea
-        ref={taRef}
-        className="prompt-highlight-input"
-        rows={rows}
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onScroll={syncScroll}
-      />
+      <div className="prompt-highlight-inner">
+        <div
+          className="prompt-highlight-layer"
+          dangerouslySetInnerHTML={{ __html: html }}
+          aria-hidden
+        />
+        <Input.TextArea
+          className="prompt-highlight-input"
+          autoSize={{ minRows: rows }}
+          placeholder={placeholder}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </div>
     </div>
   );
 }

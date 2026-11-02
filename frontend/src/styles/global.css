@@ -884,43 +884,50 @@ body {
   color: #ffa657;
 }
 
-/* ---------- Prompt 变量高亮编辑器 ---------- */
+/* ---------- Prompt 变量高亮编辑器 ----------
+   滚动结构（第三代）：wrap 负责滚动、边框、裁切；两层装在 inner 里「同滚」。
+   textarea 用 autoSize 撑到内容高、自身永不滚动，渲染层 absolute 铺满 inner
+   —— 两层宽度永远一致（同吃 wrap 的滚动条占宽），折行天然对齐。
+   前两代败因：两层各自滚（scrollTop 同步 / transform 位移跟随）时，
+   textarea 的滚动条占宽让它的折行比渲染层更早（Windows 经典滚动条必现），
+   行号一错，光标和文字就各在一行。 */
 .prompt-highlight-wrap {
   position: relative;
-  /* 背景与裁切都在 wrap 上：渲染层随滚动整体位移，出界部分在这里裁掉；
-     裁切不能放在渲染层自身 —— 它高度只有容器高，hidden 会把自己裁到
-     滚动后只剩上半截（穿模 / 底部空白都是这么来的） */
+  max-height: 326px; /* ≈14 行正文 + padding + 边框，超出在这里滚 */
+  overflow-y: auto;
+  resize: vertical;
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
   background: var(--mc-bg-container);
-  overflow: hidden;
   font-family: 'SF Mono', Menlo, Consolas, monospace;
   font-size: 13px;
   line-height: 1.7;
+}
+
+.prompt-highlight-wrap:focus-within {
+  border-color: var(--mc-primary);
+}
+
+.prompt-highlight-inner {
+  position: relative;
 }
 
 .prompt-highlight-layer,
 .prompt-highlight-input {
   margin: 0;
   padding: 7px 11px;
-  border: 1px solid var(--mc-border);
-  border-radius: 4px;
   font: inherit;
   letter-spacing: normal;
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
 
-/*
- * 渲染层：不带边框、不裁切（内容完整渲染，越界由 wrap 裁），
- * transform 位移跟随 textarea 的滚动偏移（见 PromptHighlight.tsx）。
- * 边框若留在本层会跟着内容一起平移（顶边滚走）；框由上层的 textarea 自己画。
- */
+/* 渲染层：铺满 inner、只管画字。无边框无背景不裁切 —— 滚动/裁切都在 wrap */
 .prompt-highlight-layer {
   position: absolute;
   inset: 0;
   color: var(--mc-text);
   background: transparent;
-  border: 0;
-  overflow: visible;
   pointer-events: none;
 }
 
@@ -931,12 +938,17 @@ body {
   padding: 0 1px;
 }
 
-.prompt-highlight-input {
-  position: relative;
+.prompt-highlight-input.ant-input,
+.prompt-highlight-input.ant-input:focus {
+  display: block;
   width: 100%;
+  border: 0;
+  box-shadow: none;
   color: transparent;
   caret-color: var(--mc-text);
-  resize: vertical;
+  background: transparent;
+  overflow: hidden;
+  resize: none;
 }
 
 /*
