@@ -1,17 +1,41 @@
 /* ---------- 设计 token（--mc-*）：自定义样式统一引用此层，与 antd 组件视觉对齐 ----------
    antd 的 CSS 变量只挂在其组件作用域内（.css-var-*），Portal 弹层与 body 拿不到，
-   所以自定义样式使用独立 token，主题切换由 html[data-theme] 驱动。 */
+   所以自定义样式使用独立 token，主题切换由 html[data-theme] 驱动。
+
+   设计语言 v2（中性灰底 + 靛蓝点缀）：
+   - 界面 90% 由中性灰和白构成，品牌色只出现在行动点（主按钮/active/链接）
+   - 文字用实体冷灰值（不再是纯黑调透明度），更轻更稳
+   - 三级边框：--mc-border（主）/ --mc-border-strong（hover、强调分隔）/ --mc-border-weak（行分隔）
+   - 语义状态色成对下发（文字 + 浅底），供 StatusTag 与暗色 antd token 使用 */
 :root {
-  --mc-bg-layout: #f7f8fa;
+  --mc-bg-layout: #f6f7f9;
   --mc-bg-container: #fff;
-  --mc-border: #ececf1;
-  --mc-text: rgb(0 0 0 / 88%);
-  --mc-text-secondary: rgb(0 0 0 / 65%);
-  --mc-text-tertiary: rgb(0 0 0 / 45%);
+  --mc-bg-subtle: #fafbfc;
+  --mc-bg-head: #f4f5fd;
+  --mc-border: #e5e7eb;
+  --mc-border-strong: #d4d9e0;
+  --mc-border-weak: #f0f2f4;
+  --mc-text: #1f2329;
+  --mc-text-secondary: #4e5561;
+  --mc-text-tertiary: #8f959e;
   /* 品牌色与 src/styles/brand.ts 保持同步 */
   --mc-primary: #5147e5;
-  --mc-primary-bg: #eeedfc;
-  --mc-error: #ff4d4f;
+  --mc-primary-hover: #695df0;
+  --mc-primary-bg: #eff0fd;
+  --mc-success: #0f8a4d;
+  --mc-success-bg: #e8f7ee;
+  --mc-warning: #b8770a;
+  --mc-warning-bg: #fff6e6;
+  --mc-error: #d03050;
+  --mc-error-bg: #feecec;
+  /* 类别色（给分类标签用的彩色点缀，降饱和浅底家族，与语义色同一风格；
+     green 类别复用 success 的变量值） */
+  --mc-blue: #2b6cd4;
+  --mc-blue-bg: #e8f0fe;
+  --mc-teal: #0e8a80;
+  --mc-teal-bg: #e6f6f4;
+  --mc-purple: #7a4fd0;
+  --mc-purple-bg: #f1edfd;
   --mc-fill-quaternary: rgb(0 0 0 / 4%);
   --mc-fill-tertiary: rgb(0 0 0 / 6%);
   --mc-fill-secondary: rgb(0 0 0 / 9%);
@@ -22,13 +46,29 @@
 html[data-theme='dark'] {
   --mc-bg-layout: #000;
   --mc-bg-container: #141414;
+  --mc-bg-subtle: #1c1c22;
+  --mc-bg-head: rgb(123 115 242 / 10%);
   --mc-border: #2c2c34;
+  --mc-border-strong: #3d3d47;
+  --mc-border-weak: #232329;
   --mc-text: rgb(255 255 255 / 88%);
   --mc-text-secondary: rgb(255 255 255 / 65%);
   --mc-text-tertiary: rgb(255 255 255 / 45%);
   --mc-primary: #7b73f2;
+  --mc-primary-hover: #8d86f5;
   --mc-primary-bg: #23214a;
+  --mc-success: #4cc38a;
+  --mc-success-bg: #12241b;
+  --mc-warning: #e0a23c;
+  --mc-warning-bg: #29200f;
   --mc-error: #e5484d;
+  --mc-error-bg: #2d1a1e;
+  --mc-blue: #82aeff;
+  --mc-blue-bg: #14233d;
+  --mc-teal: #4cc4b8;
+  --mc-teal-bg: #0f2622;
+  --mc-purple: #b39df0;
+  --mc-purple-bg: #241d3d;
   --mc-fill-quaternary: rgb(255 255 255 / 6%);
   --mc-fill-tertiary: rgb(255 255 255 / 9%);
   --mc-fill-secondary: rgb(255 255 255 / 12%);
@@ -143,7 +183,7 @@ body {
   left: -8px;
   top: 20%;
   bottom: 20%;
-  width: 3px;
+  width: 2px;
   background: var(--mc-primary);
 }
 
@@ -245,7 +285,7 @@ body {
 
 /* ---------- 通用页面 ---------- */
 .page {
-  padding: 24px 32px;
+  padding: 24px;
   max-width: 1280px;
   margin: 0 auto;
 }
@@ -260,8 +300,8 @@ body {
 }
 
 .page-title {
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 600;
   margin: 0;
 }
 
@@ -348,7 +388,8 @@ body {
 }
 
 .bot-card:hover {
-  border-color: var(--mc-primary);
+  /* 用色纪律:hover 只提亮边框,不引入品牌色 */
+  border-color: var(--mc-border-strong);
 }
 
 .bot-card-top {
@@ -572,6 +613,11 @@ body {
   color: var(--mc-text-tertiary);
 }
 
+/* 表格数字列：等宽数字（配合 align: right 使用），数值上下可对齐 */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
 .text-danger {
   color: var(--mc-error);
 }
@@ -595,6 +641,117 @@ body {
   gap: 0 16px;
 }
 
+/* ---------- 状态标签 StatusTag（设计语言 v2 · 形态 C） ----------
+   两种形态，按语义选型，全站状态展示统一走这里：
+   - 标签形态（.mc-stag-label）：实体状态 / 需要用户注意或行动
+     （供应商启用状态、未定价提醒、待审阅、同步失败）
+   - 圆点形态（.mc-stag-dot）：表格行内运行态（启用中 / 已停用 / 处理中），
+     圆点带语义色 + 次级灰字，保持列表安静 */
+.mc-stag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.mc-stag-label {
+  padding: 1px 8px;
+  border-radius: 4px;
+}
+
+.mc-stag-label.tone-success {
+  background: var(--mc-success-bg);
+  color: var(--mc-success);
+}
+
+.mc-stag-label.tone-warning {
+  background: var(--mc-warning-bg);
+  color: var(--mc-warning);
+}
+
+.mc-stag-label.tone-error {
+  background: var(--mc-error-bg);
+  color: var(--mc-error);
+}
+
+.mc-stag-label.tone-info {
+  background: var(--mc-primary-bg);
+  color: var(--mc-primary);
+}
+
+.mc-stag-label.tone-neutral {
+  background: var(--mc-fill-quaternary);
+  color: var(--mc-text-secondary);
+}
+
+/* 类别色 tone：分类标签的彩色点缀（不是状态语义） */
+.mc-stag-label.tone-green {
+  background: var(--mc-success-bg);
+  color: var(--mc-success);
+}
+
+.mc-stag-label.tone-blue {
+  background: var(--mc-blue-bg);
+  color: var(--mc-blue);
+}
+
+.mc-stag-label.tone-teal {
+  background: var(--mc-teal-bg);
+  color: var(--mc-teal);
+}
+
+.mc-stag-label.tone-purple {
+  background: var(--mc-purple-bg);
+  color: var(--mc-purple);
+}
+
+.mc-stag-dot .mc-stag-dot-mark {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--mc-fill-secondary);
+}
+
+.mc-stag-dot .mc-stag-text {
+  font-size: 13px;
+  color: var(--mc-text-secondary);
+}
+
+.mc-stag-dot.tone-success .mc-stag-dot-mark {
+  background: var(--mc-success);
+}
+
+.mc-stag-dot.tone-warning .mc-stag-dot-mark {
+  background: var(--mc-warning);
+}
+
+.mc-stag-dot.tone-error .mc-stag-dot-mark {
+  background: var(--mc-error);
+}
+
+.mc-stag-dot.tone-info .mc-stag-dot-mark {
+  background: var(--mc-primary);
+}
+
+.mc-stag-dot.tone-green .mc-stag-dot-mark {
+  background: var(--mc-success);
+}
+
+.mc-stag-dot.tone-blue .mc-stag-dot-mark {
+  background: var(--mc-blue);
+}
+
+.mc-stag-dot.tone-teal .mc-stag-dot-mark {
+  background: var(--mc-teal);
+}
+
+.mc-stag-dot.tone-purple .mc-stag-dot-mark {
+  background: var(--mc-purple);
+}
+
 /* ---------- 表格卡片（模型服务等管理页用） ---------- */
 .table-card {
   border: 1px solid var(--mc-border);
@@ -607,7 +764,7 @@ body {
 /* ---------- 模型服务：供应商卡片 ---------- */
 .provider-card {
   border: 1px solid var(--mc-border);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--mc-bg-container);
   overflow: hidden;
   margin-bottom: 16px;
@@ -617,7 +774,7 @@ body {
   margin-bottom: 0;
 }
 
-/* 头部与表格分区：底色 + 分隔线 */
+/* 头部与表格分区：极浅品牌调底 + 分隔线，给卡片头部一点色彩存在感 */
 .provider-card-header {
   display: flex;
   justify-content: space-between;
@@ -626,7 +783,7 @@ body {
   gap: 10px 16px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--mc-border);
-  background: var(--mc-fill-quaternary);
+  background: var(--mc-bg-head);
 }
 
 .provider-card .ant-table-cell {
@@ -647,7 +804,7 @@ body {
   gap: 12px;
   padding: 7px 12px;
   border: 1px solid var(--mc-border);
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
 /* ---------- 模型编辑弹窗：参数卡片 ---------- */
@@ -659,9 +816,9 @@ body {
 
 .model-param-card {
   border: 1px solid var(--mc-border);
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 8px 10px;
-  background: var(--mc-fill-quaternary);
+  background: var(--mc-bg-subtle);
 }
 
 .model-param-card-head {

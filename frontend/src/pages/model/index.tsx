@@ -13,7 +13,6 @@ import {
   Spin,
   Switch,
   Table,
-  Tag,
   Typography,
 } from 'antd';
 import type { TableProps } from 'antd';
@@ -26,6 +25,8 @@ import {
 } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
 import { PageHeader } from '@/components/PageHeader';
+import { StatusTag } from '@/components/StatusTag';
+import type { StatusTone } from '@/components/StatusTag';
 import { modelApi, providerApi } from '@/service/model';
 import { formatTokens } from '@/utils/format';
 import type {
@@ -33,6 +34,7 @@ import type {
   ModelCapability,
   ModelInfo,
   ModelParamMeta,
+  ModelPricing,
   ModelProviderDraft,
   ModelProviderInfo,
   ModelType,
@@ -41,16 +43,16 @@ import type {
 
 const PROTOCOL_META: Record<
   ProviderProtocol,
-  { label: string; color: string; baseUrlPlaceholder: string }
+  { label: string; tone: StatusTone; baseUrlPlaceholder: string }
 > = {
   openai: {
     label: 'OpenAI 兼容',
-    color: 'green',
+    tone: 'green',
     baseUrlPlaceholder: 'https://api.deepseek.com/v1',
   },
   ollama: {
     label: 'Ollama',
-    color: 'purple',
+    tone: 'purple',
     baseUrlPlaceholder: 'http://127.0.0.1:11434',
   },
 };
@@ -60,16 +62,16 @@ const API_PROTOCOL_LABELS: Record<ApiProtocol, string> = {
   'openai-responses': 'Responses',
 };
 
-const PARAM_TYPE_COLORS: Record<string, string> = {
-  float: 'blue',
-  int: 'cyan',
-  bool: 'purple',
+const TYPE_META: Record<ModelType, { label: string; tone: StatusTone }> = {
+  0: { label: 'LLM', tone: 'blue' },
+  1: { label: 'Embedding', tone: 'teal' },
+  2: { label: 'Rerank', tone: 'purple' },
 };
 
-const TYPE_META: Record<ModelType, { label: string; color: string }> = {
-  0: { label: 'LLM', color: 'blue' },
-  1: { label: 'Embedding', color: 'geekblue' },
-  2: { label: 'Rerank', color: 'gold' },
+const PARAM_TYPE_TONES: Record<string, StatusTone> = {
+  float: 'blue',
+  int: 'teal',
+  bool: 'purple',
 };
 
 const CAPABILITY_ITEMS: { key: keyof ModelCapability; label: string }[] = [
@@ -79,12 +81,9 @@ const CAPABILITY_ITEMS: { key: keyof ModelCapability; label: string }[] = [
   { key: 'image_understanding', label: '图像理解' },
 ];
 
-const SOURCE_META: Record<
-  ModelInfo['source'],
-  { label: string; color: string }
-> = {
-  1: { label: '同步', color: 'cyan' },
-  2: { label: '手动', color: 'default' },
+const SOURCE_META: Record<ModelInfo['source'], { label: string; tone: StatusTone }> = {
+  1: { label: '同步', tone: 'teal' },
+  2: { label: '手动', tone: 'neutral' },
 };
 
 interface ProviderFormValues {
@@ -117,36 +116,26 @@ function readCapability(v: ModelFormValues): ModelCapability {
   if (v.image_understanding) cap.image_understanding = true;
   return cap;
 }
-/** pricing jsonb：{"currency","input_per_1m","output_per_1m"}；两项都 <=0 就写 "{}" = 未定价 */
-function writePricing(v: ModelFormValues): string {
+/**
+ * 定价：阶段 7 起后端按结构化对象（USD / 1M tokens）收发，
+ * 不再是 jsonb 字符串。两项都 <=0 就写 {} —— 后端收到空对象会清空定价。
+ */
+function writePricing(v: ModelFormValues): ModelPricing {
   const inputPer1M = v.input_per_1m ?? 0;
   const outputPer1M = v.output_per_1m ?? 0;
-  if (inputPer1M <= 0 && outputPer1M <= 0) return '{}';
-  return JSON.stringify({
-    currency: 'USD',
-    input_per_1m: inputPer1M,
-    output_per_1m: outputPer1M,
-  });
+  if (inputPer1M <= 0 && outputPer1M <= 0) return {};
+  return { input: inputPer1M, output: outputPer1M };
 }
 
-/** 反解 pricing：坏 JSON 当未定价，不让脏数据把弹窗打崩 */
-function readPricing(raw?: string): {
+/** 反解定价对象：字段缺省当未配置 */
+function readPricing(pricing?: ModelPricing): {
   input_per_1m?: number;
   output_per_1m?: number;
 } {
-  if (!raw) return {};
-  try {
-    const pricing = JSON.parse(raw) as {
-      input_per_1m?: number;
-      output_per_1m?: number;
-    };
-    return {
-      input_per_1m: pricing.input_per_1m || undefined,
-      output_per_1m: pricing.output_per_1m || undefined,
-    };
-  } catch {
-    return {};
-  }
+  return {
+    input_per_1m: pricing?.input || undefined,
+    output_per_1m: pricing?.output || undefined,
+  };
 }
 
 /** 能力开关选项：左标签右开关，接受 Form 注入的 value/onChange */
@@ -430,27 +419,30 @@ export function ModelPage() {
       dataIndex: 'type',
       width: 100,
       render: (t: ModelType) => (
-        <Tag color={TYPE_META[t]?.color}>{TYPE_META[t]?.label ?? t}</Tag>
+        <StatusTag tone={TYPE_META[t]?.tone ?? 'neutral'}>
+          {TYPE_META[t]?.label ?? t}
+        </StatusTag>
       ),
     },
     {
-      title: '上下文',
+      // 单位进表头，单元格只留数字：与「最大输出」「定价」同构
+      title: '上下文（tokens）',
       dataIndex: 'context_window',
-      width: 100,
+      width: 130,
       render: (v: number) =>
         v ? (
-          `${formatTokens(v)} tokens`
+          <span className="num">{formatTokens(v)}</span>
         ) : (
           <span className="text-tertiary">未知</span>
         ),
     },
     {
-      title: '最大输出',
+      title: '最大输出（tokens）',
       dataIndex: 'max_output_tokens',
-      width: 100,
+      width: 140,
       render: (v: number) =>
         v ? (
-          `${formatTokens(v)} tokens`
+          <span className="num">{formatTokens(v)}</span>
         ) : (
           <span className="text-tertiary">未知</span>
         ),
@@ -458,15 +450,17 @@ export function ModelPage() {
     {
       title: '定价（USD / 1M）',
       dataIndex: 'pricing',
-      width: 160,
-      render: (raw?: string) => {
-        const pricing = readPricing(raw);
+      width: 150,
+      render: (_, r) => {
+        const pricing = readPricing(r.pricing);
         if (!pricing.input_per_1m && !pricing.output_per_1m) {
-          return <span className="text-tertiary">未定价</span>;
+          // 未定价需要用户行动（去填单价才能进成本面板），用标签而非灰字
+          return <StatusTag tone="warning">未定价</StatusTag>;
         }
+        // 输入价 / 输出价（USD 每 1M tokens），单位在表头
         return (
-          <span style={{ fontSize: 12 }}>
-            入 {pricing.input_per_1m ?? 0} · 出 {pricing.output_per_1m ?? 0}
+          <span className="num">
+            ${pricing.input_per_1m ?? 0} / ${pricing.output_per_1m ?? 0}
           </span>
         );
       },
@@ -482,7 +476,9 @@ export function ModelPage() {
         ) : (
           <Flex gap={4} wrap>
             {enabled.map((item) => (
-              <Tag key={item.key}>{item.label}</Tag>
+              <StatusTag key={item.key} tone="neutral">
+                {item.label}
+              </StatusTag>
             ))}
           </Flex>
         );
@@ -493,7 +489,9 @@ export function ModelPage() {
       dataIndex: 'source',
       width: 80,
       render: (s: ModelInfo['source']) => (
-        <Tag color={SOURCE_META[s]?.color}>{SOURCE_META[s]?.label ?? s}</Tag>
+        <StatusTag tone={SOURCE_META[s]?.tone ?? 'neutral'}>
+          {SOURCE_META[s]?.label ?? s}
+        </StatusTag>
       ),
     },
     {
@@ -596,9 +594,13 @@ export function ModelPage() {
                     <Typography.Text strong style={{ fontSize: 15 }}>
                       {p.name}
                     </Typography.Text>
-                    <Tag color={meta?.color}>{meta?.label ?? p.protocol}</Tag>
+                    <StatusTag tone={meta?.tone ?? 'neutral'}>
+                      {meta?.label ?? p.protocol}
+                    </StatusTag>
                     {p.protocol === 'openai' && (
-                      <Tag>{API_PROTOCOL_LABELS[p.api_protocol]}</Tag>
+                      <StatusTag tone="neutral">
+                        {API_PROTOCOL_LABELS[p.api_protocol]}
+                      </StatusTag>
                     )}
                     <Typography.Text
                       type="secondary"
@@ -879,12 +881,9 @@ export function ModelPage() {
                       <span style={{ fontSize: 13, fontWeight: 500 }}>
                         {p.label || p.name}
                       </span>
-                      <Tag
-                        style={{ marginInlineEnd: 0 }}
-                        color={PARAM_TYPE_COLORS[p.type] ?? 'default'}
-                      >
+                      <StatusTag tone={PARAM_TYPE_TONES[p.type] ?? 'neutral'}>
                         {p.type}
-                      </Tag>
+                      </StatusTag>
                     </div>
                     <div className="model-param-card-meta">
                       <Typography.Text
