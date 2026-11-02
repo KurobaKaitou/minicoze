@@ -44,7 +44,7 @@ type Run struct {
 	Usage          *Usage
 	SpaceID        int64
 	Cost           int64
-	ModelPricing   string
+	ModelPricing   *ModelPricing
 	CreatedAt      int64
 	UpdatedAt      int64
 }

@@ -1,22 +1,6 @@
-namespace go conversation
+include "../pricing/pricing.thrift"
 
-// 对话域 API(阶段 3:会话与消息持久化;阶段 4 收敛为「智能体运行时」)
-//
-// 范围(重要):本文件只保留 **智能体运行时** 需要的三个接口 ——
-//   * trajectory     执行轨迹台账(Agent IDE 的「调用轨迹」栏)
-//   * debug_session  调试会话恢复(Agent IDE 打开时回填历史)
-//   * clear_history  清空上下文(滚新 section)
-//
-// 已移除(裸模型对话降级为不可用 UI 后成为死接口):
-//   list / create / delete / update_model / messages / message/append
-//   会话的创建与消息落库现在全部由 chat 域在 StreamChat 内部完成
-//   (见 application/chat/chat.go),前端不再需要这些通道。
-//
-// 约定:
-//   * 所有 i64 ID 在 JSON 边界字符串化(agw.js_conv/api.js_conv),与 passport.User.id 同约定
-//   * user_id/creator_id 一律不出现在请求体,应用层从 session 取(ctxutil.MustGetUIDFromCtx)
-//   * 响应统一 { code, msg, data } 壳,code=0 成功
-//   * 流式对话(POST /api/chat/stream,SSE)不在本文件,单独 IDL 定义
+namespace go conversation
 
 struct EmptyData {
 }
@@ -65,7 +49,7 @@ struct TrajectoryRun {
     17: optional i32 history_rounds
     18: optional string model_name_snapshot
     19: optional i64 cost // 微美元;无定价或未上报时为 0
-    20: optional string pricing // 落库时的定价快照(jsonb 字符串)
+    20: optional pricing.ModelPricing pricing // 落库时的定价快照(jsonb 字符串)
 }
 
 struct ListTrajectoryRequest {

@@ -41,7 +41,7 @@ type ConversationService interface {
 	// run record
 	CreateRunRecord(ctx context.Context, runDO *entity.Run) (*entity.Run, error)
 	StepRunRecordInProgress(ctx context.Context, runID int64) error
-	StepRunRecordCompleted(ctx context.Context, runID, firstTokenAt int64, usage *entity.Usage, cost int64, modelPricing string) error
+	StepRunRecordCompleted(ctx context.Context, runID, firstTokenAt int64, usage *entity.Usage, cost int64, modelPricing entity.ModelPricing) error
 	StepRunRecordFailed(ctx context.Context, runID int64, lastErr string) error
 	ListRuns(ctx context.Context, conversationID int64, userID int64, sectionOnly bool, limit int) ([]*entity.Run, error)
 	ListMessagesByRunIDs(ctx context.Context, conversationID int64, userID int64, runIDs []int64) ([]*entity.Message, error)

@@ -206,6 +206,10 @@ func modelPo2Do(modelPO *model.ModelInstance) *entity.Model {
 			parameters[i] = *parameter
 		}
 	}
+	var pricing entity.Pricing
+	if modelPO.Pricing != nil {
+		pricing = *modelPO.Pricing
+	}
 	return &entity.Model{
 		ID:              modelPO.ID,
 		ProviderID:      modelPO.ProviderID,
@@ -216,7 +220,7 @@ func modelPo2Do(modelPO *model.ModelInstance) *entity.Model {
 		MaxOutputTokens: modelPO.MaxOutputTokens,
 		Capability:      capability,
 		Parameters:      parameters,
-		Pricing:         modelPO.Pricing,
+		Pricing:         pricing,
 		Source:          entity.ModelSource(modelPO.Source),
 		Status:          entity.ModelStatus(modelPO.Status),
 		CreatedAt:       modelPO.CreatedAt,
@@ -234,7 +238,7 @@ func modelDo2Po(modelDO *entity.Model) *model.ModelInstance {
 		MaxOutputTokens: modelDO.MaxOutputTokens,
 		Capability:      &modelDO.Capability,
 		Parameters:      paramsToPO(modelDO.Parameters),
-		Pricing:         modelDO.Pricing,
+		Pricing:         &modelDO.Pricing,
 		Source:          int16(modelDO.Source),
 		Status:          int32(modelDO.Status),
 	}

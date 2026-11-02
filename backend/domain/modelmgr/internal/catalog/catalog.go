@@ -21,6 +21,11 @@ type ModelEntry struct {
 		Context int64 `json:"context"`
 		Output  int64 `json:"output"`
 	} `json:"limit"`
+	Cost struct {
+		Input     float64 `json:"input"`
+		Output    float64 `json:"output"`
+		CacheRead float64 `json:"cache_read"`
+	} `json:"cost"`
 }
 
 type ProviderEntry struct {
@@ -55,17 +60,17 @@ func normalize(api string) string {
 	return strings.TrimRight(strings.TrimSpace(api), "/")
 }
 
-func Lookup(baseURL, modelName string) (string, int64, int64) {
+func Lookup(baseURL, modelName string) ModelEntry {
 	if err := loadOnce(); err != nil {
 		logs.CtxErrorf(context.Background(), "[catalog] %v", err)
 	}
 	key, ok := byURL[normalize(baseURL)]
 	if !ok {
-		return "", 0, 0
+		return ModelEntry{}
 	}
 	model, ok := providers[key].Models[modelName]
 	if !ok {
-		return "", 0, 0
+		return ModelEntry{}
 	}
-	return model.Name, model.Limit.Context, model.Limit.Output
+	return model
 }

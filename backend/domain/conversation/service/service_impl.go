@@ -219,7 +219,7 @@ func (s *serviceImpl) StepRunRecordInProgress(ctx context.Context, runID int64) 
 	return s.RunRepo.StepToInProgress(ctx, runID)
 }
 
-func (s *serviceImpl) StepRunRecordCompleted(ctx context.Context, runID, firstTokenAt int64, usage *entity.Usage, cost int64, modelPricing string) error {
+func (s *serviceImpl) StepRunRecordCompleted(ctx context.Context, runID, firstTokenAt int64, usage *entity.Usage, cost int64, modelPricing entity.ModelPricing) error {
 	if runID <= 0 {
 		return errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "runID id is required"))
 	}

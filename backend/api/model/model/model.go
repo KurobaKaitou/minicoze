@@ -4591,6 +4591,271 @@ func (p *ModelParameterMeta) String() string {
 
 }
 
+type ModelPricing struct {
+	Input     *float64 `thrift:"input,1,optional" form:"input" json:"input,omitempty" query:"input"`
+	Output    *float64 `thrift:"output,2,optional" form:"output" json:"output,omitempty" query:"output"`
+	CacheRead *float64 `thrift:"cache_read,3,optional" form:"cache_read" json:"cache_read,omitempty" query:"cache_read"`
+}
+
+func NewModelPricing() *ModelPricing {
+	return &ModelPricing{}
+}
+
+func (p *ModelPricing) InitDefault() {
+}
+
+var ModelPricing_Input_DEFAULT float64
+
+func (p *ModelPricing) GetInput() (v float64) {
+	if !p.IsSetInput() {
+		return ModelPricing_Input_DEFAULT
+	}
+	return *p.Input
+}
+
+var ModelPricing_Output_DEFAULT float64
+
+func (p *ModelPricing) GetOutput() (v float64) {
+	if !p.IsSetOutput() {
+		return ModelPricing_Output_DEFAULT
+	}
+	return *p.Output
+}
+
+var ModelPricing_CacheRead_DEFAULT float64
+
+func (p *ModelPricing) GetCacheRead() (v float64) {
+	if !p.IsSetCacheRead() {
+		return ModelPricing_CacheRead_DEFAULT
+	}
+	return *p.CacheRead
+}
+
+var fieldIDToName_ModelPricing = map[int16]string{
+	1: "input",
+	2: "output",
+	3: "cache_read",
+}
+
+func (p *ModelPricing) IsSetInput() bool {
+	return p.Input != nil
+}
+
+func (p *ModelPricing) IsSetOutput() bool {
+	return p.Output != nil
+}
+
+func (p *ModelPricing) IsSetCacheRead() bool {
+	return p.CacheRead != nil
+}
+
+func (p *ModelPricing) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.DOUBLE {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.DOUBLE {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.DOUBLE {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_ModelPricing[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+}
+
+func (p *ModelPricing) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field *float64
+	if v, err := iprot.ReadDouble(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.Input = _field
+	return nil
+}
+func (p *ModelPricing) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field *float64
+	if v, err := iprot.ReadDouble(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.Output = _field
+	return nil
+}
+func (p *ModelPricing) ReadField3(iprot thrift.TProtocol) error {
+
+	var _field *float64
+	if v, err := iprot.ReadDouble(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.CacheRead = _field
+	return nil
+}
+
+func (p *ModelPricing) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("ModelPricing"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *ModelPricing) writeField1(oprot thrift.TProtocol) (err error) {
+	if p.IsSetInput() {
+		if err = oprot.WriteFieldBegin("input", thrift.DOUBLE, 1); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteDouble(*p.Input); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *ModelPricing) writeField2(oprot thrift.TProtocol) (err error) {
+	if p.IsSetOutput() {
+		if err = oprot.WriteFieldBegin("output", thrift.DOUBLE, 2); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteDouble(*p.Output); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *ModelPricing) writeField3(oprot thrift.TProtocol) (err error) {
+	if p.IsSetCacheRead() {
+		if err = oprot.WriteFieldBegin("cache_read", thrift.DOUBLE, 3); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteDouble(*p.CacheRead); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
+}
+
+func (p *ModelPricing) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ModelPricing(%+v)", *p)
+
+}
+
 // 模型信息(出参;列表接口 join 供应商名)
 type ModelInfo struct {
 	ModelID    int64 `thrift:"model_id,1,required" form:"model_id,required" json:"model_id,string,required" query:"model_id,required"`
@@ -4617,7 +4882,7 @@ type ModelInfo struct {
 	// unix milliseconds
 	UpdatedAt int64 `thrift:"updated_at,14,required" form:"updated_at,required" json:"updated_at,required" query:"updated_at,required"`
 	// 每 1M token 单价 jsonb;空=未定价
-	Pricing *string `thrift:"pricing,15,optional" form:"pricing" json:"pricing,omitempty" query:"pricing"`
+	Pricing *ModelPricing `thrift:"pricing,15,optional" form:"pricing" json:"pricing,omitempty" query:"pricing"`
 }
 
 func NewModelInfo() *ModelInfo {
@@ -4693,13 +4958,13 @@ func (p *ModelInfo) GetUpdatedAt() (v int64) {
 	return p.UpdatedAt
 }
 
-var ModelInfo_Pricing_DEFAULT string
+var ModelInfo_Pricing_DEFAULT *ModelPricing
 
-func (p *ModelInfo) GetPricing() (v string) {
+func (p *ModelInfo) GetPricing() (v *ModelPricing) {
 	if !p.IsSetPricing() {
 		return ModelInfo_Pricing_DEFAULT
 	}
-	return *p.Pricing
+	return p.Pricing
 }
 
 var fieldIDToName_ModelInfo = map[int16]string{
@@ -4890,7 +5155,7 @@ func (p *ModelInfo) Read(iprot thrift.TProtocol) (err error) {
 				goto SkipFieldError
 			}
 		case 15:
-			if fieldTypeId == thrift.STRING {
+			if fieldTypeId == thrift.STRUCT {
 				if err = p.ReadField15(iprot); err != nil {
 					goto ReadFieldError
 				}
@@ -5156,12 +5421,9 @@ func (p *ModelInfo) ReadField14(iprot thrift.TProtocol) error {
 	return nil
 }
 func (p *ModelInfo) ReadField15(iprot thrift.TProtocol) error {
-
-	var _field *string
-	if v, err := iprot.ReadString(); err != nil {
+	_field := NewModelPricing()
+	if err := _field.Read(iprot); err != nil {
 		return err
-	} else {
-		_field = &v
 	}
 	p.Pricing = _field
 	return nil
@@ -5501,10 +5763,10 @@ WriteFieldEndError:
 
 func (p *ModelInfo) writeField15(oprot thrift.TProtocol) (err error) {
 	if p.IsSetPricing() {
-		if err = oprot.WriteFieldBegin("pricing", thrift.STRING, 15); err != nil {
+		if err = oprot.WriteFieldBegin("pricing", thrift.STRUCT, 15); err != nil {
 			goto WriteFieldBeginError
 		}
-		if err := oprot.WriteString(*p.Pricing); err != nil {
+		if err := p.Pricing.Write(oprot); err != nil {
 			return err
 		}
 		if err = oprot.WriteFieldEnd(); err != nil {
@@ -6279,7 +6541,7 @@ type UpdateModelRequest struct {
 	MaxOutputTokens *int64           `thrift:"max_output_tokens,5,optional" form:"max_output_tokens" json:"max_output_tokens,omitempty" query:"max_output_tokens"`
 	Capability      *ModelCapability `thrift:"capability,6,optional" form:"capability" json:"capability,omitempty" query:"capability"`
 	// 每 1M token 单价({"currency","input_per_1m","output_per_1m"});空=未定价
-	Pricing *string `thrift:"pricing,7,optional" form:"pricing" json:"pricing,omitempty" query:"pricing"`
+	Pricing *ModelPricing `thrift:"pricing,7,optional" form:"pricing" json:"pricing,omitempty" query:"pricing"`
 }
 
 func NewUpdateModelRequest() *UpdateModelRequest {
@@ -6338,13 +6600,13 @@ func (p *UpdateModelRequest) GetCapability() (v *ModelCapability) {
 	return p.Capability
 }
 
-var UpdateModelRequest_Pricing_DEFAULT string
+var UpdateModelRequest_Pricing_DEFAULT *ModelPricing
 
-func (p *UpdateModelRequest) GetPricing() (v string) {
+func (p *UpdateModelRequest) GetPricing() (v *ModelPricing) {
 	if !p.IsSetPricing() {
 		return UpdateModelRequest_Pricing_DEFAULT
 	}
-	return *p.Pricing
+	return p.Pricing
 }
 
 var fieldIDToName_UpdateModelRequest = map[int16]string{
@@ -6451,7 +6713,7 @@ func (p *UpdateModelRequest) Read(iprot thrift.TProtocol) (err error) {
 				goto SkipFieldError
 			}
 		case 7:
-			if fieldTypeId == thrift.STRING {
+			if fieldTypeId == thrift.STRUCT {
 				if err = p.ReadField7(iprot); err != nil {
 					goto ReadFieldError
 				}
@@ -6557,12 +6819,9 @@ func (p *UpdateModelRequest) ReadField6(iprot thrift.TProtocol) error {
 	return nil
 }
 func (p *UpdateModelRequest) ReadField7(iprot thrift.TProtocol) error {
-
-	var _field *string
-	if v, err := iprot.ReadString(); err != nil {
+	_field := NewModelPricing()
+	if err := _field.Read(iprot); err != nil {
 		return err
-	} else {
-		_field = &v
 	}
 	p.Pricing = _field
 	return nil
@@ -6734,10 +6993,10 @@ WriteFieldEndError:
 
 func (p *UpdateModelRequest) writeField7(oprot thrift.TProtocol) (err error) {
 	if p.IsSetPricing() {
-		if err = oprot.WriteFieldBegin("pricing", thrift.STRING, 7); err != nil {
+		if err = oprot.WriteFieldBegin("pricing", thrift.STRUCT, 7); err != nil {
 			goto WriteFieldBeginError
 		}
-		if err := oprot.WriteString(*p.Pricing); err != nil {
+		if err := p.Pricing.Write(oprot); err != nil {
 			return err
 		}
 		if err = oprot.WriteFieldEnd(); err != nil {

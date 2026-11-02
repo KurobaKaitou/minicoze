@@ -181,9 +181,10 @@ func buildModelsFromRemote(remote []entity.RemoteModel, providerID int64, baseUR
 		if r.Name == "" {
 			continue
 		}
+		localModelEntry := catalog.Lookup(baseURL, r.Name)
 		displayName, ctxWin, maxOut := r.DisplayName, r.ContextWindow, r.MaxOutputTokens
 		if ctxWin == 0 || displayName == "" || maxOut == 0 {
-			displayName, ctxWin, maxOut = catalog.Lookup(baseURL, r.Name)
+			displayName, ctxWin, maxOut = localModelEntry.Name, localModelEntry.Limit.Context, localModelEntry.Limit.Output
 		}
 		models = append(models, &entity.Model{
 			Name:            r.Name,
@@ -196,6 +197,11 @@ func buildModelsFromRemote(remote []entity.RemoteModel, providerID int64, baseUR
 			Parameters:      defaultParamMeta(),
 			Source:          entity.ModelSourceSynced,
 			Status:          entity.ModelStatusEnabled,
+			Pricing: entity.Pricing{
+				Input:     localModelEntry.Cost.Input,
+				Output:    localModelEntry.Cost.Output,
+				CacheRead: localModelEntry.Cost.CacheRead,
+			},
 		})
 	}
 	return models

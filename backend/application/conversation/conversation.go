@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/KurobaKaitou/minicoze/backend/api/model/conversation"
+	"github.com/KurobaKaitou/minicoze/backend/api/model/pricing"
 	"github.com/KurobaKaitou/minicoze/backend/application/base/ctxutil"
 	singleagent "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/service"
 	"github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
@@ -212,9 +213,13 @@ func runDo2Trajectory(runDO *entity.Run, model trajectoryModel, snapshot *runSna
 		cost := runDO.Cost
 		run.Cost = &cost
 	}
-	if runDO.ModelPricing != "" {
-		pricing := runDO.ModelPricing
-		run.Pricing = &pricing
+	if runDO.ModelPricing != nil {
+		input, output, cacheRead := runDO.ModelPricing.Input, runDO.ModelPricing.Output, runDO.ModelPricing.CacheRead
+		run.Pricing = &pricing.ModelPricing{
+			Input:     &input,
+			Output:    &output,
+			CacheRead: &cacheRead,
+		}
 	}
 	if runDO.Usage != nil {
 		inputTokens, outputTokens := runDO.Usage.InputTokens, runDO.Usage.OutputTokens

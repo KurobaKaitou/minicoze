@@ -32,7 +32,7 @@ type Model struct {
 	MaxOutputTokens int64
 	Capability      Capability
 	Parameters      []Parameter
-	Pricing         string
+	Pricing         Pricing
 	Source          ModelSource
 	Status          ModelStatus
 

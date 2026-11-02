@@ -47,13 +47,15 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 		"model_instance": {
 			"capability": &modelEntity.Capability{},
 			"parameters": &[]modelEntity.Parameter{},
+			"pricing":    &modelEntity.Pricing{},
 		},
 		"model_provider": {},
 	},
 	"domain/conversation/internal/dal/query": {
 		"conversation": {},
 		"run_record": {
-			"usage": &conversationEntity.Usage{},
+			"usage":         &conversationEntity.Usage{},
+			"model_pricing": &conversationEntity.ModelPricing{},
 		},
 		"trace_span": {},
 		"message":    {},

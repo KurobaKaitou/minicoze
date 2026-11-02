@@ -326,8 +326,14 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 		return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("write content completed: %w", sendErr))
 	}
 
-	cost := conversationEntity.CostMicroUSD(usage, conversationEntity.ParsePricing(modelDO.Pricing))
-	if err = s.ConversationSVC.StepRunRecordCompleted(ctx, runID, firstTokenAt, usage, cost, modelDO.Pricing); err != nil {
+	pricing := conversationEntity.ModelPricing{
+		Input:     modelDO.Pricing.Input,
+		Output:    modelDO.Pricing.Output,
+		CacheRead: modelDO.Pricing.CacheRead,
+	}
+
+	cost := conversationEntity.CostMicroUSD(usage, pricing)
+	if err = s.ConversationSVC.StepRunRecordCompleted(ctx, runID, firstTokenAt, usage, cost, pricing); err != nil {
 		return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("step run record: %w", err))
 	}
 	if sendErr := send(EventChatCompleted, map[string]any{

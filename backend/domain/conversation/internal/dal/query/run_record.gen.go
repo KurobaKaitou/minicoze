@@ -48,7 +48,7 @@ func newRunRecord(db *gorm.DB, opts ...gen.DOOption) runRecord {
 	_runRecord.UpdatedAt = field.NewInt64(tableName, "updated_at")
 	_runRecord.SpaceID = field.NewInt64(tableName, "space_id")
 	_runRecord.Cost = field.NewInt64(tableName, "cost")
-	_runRecord.ModelPricing = field.NewString(tableName, "model_pricing")
+	_runRecord.ModelPricing = field.NewField(tableName, "model_pricing")
 
 	_runRecord.fillFieldMap()
 
@@ -79,7 +79,7 @@ type runRecord struct {
 	UpdatedAt      field.Int64  // Update Time (Milliseconds)
 	SpaceID        field.Int64  // Space ID (redundant, for observability queries)
 	Cost           field.Int64  // Cost in micro-USD (1e-6 USD), computed at completion time
-	ModelPricing   field.String // Pricing snapshot at completion time (changing price later does not rewrite history)
+	ModelPricing   field.Field  // Pricing snapshot at completion time (changing price later does not rewrite history)
 
 	fieldMap map[string]field.Expr
 }
@@ -116,7 +116,7 @@ func (r *runRecord) updateTableName(table string) *runRecord {
 	r.UpdatedAt = field.NewInt64(table, "updated_at")
 	r.SpaceID = field.NewInt64(table, "space_id")
 	r.Cost = field.NewInt64(table, "cost")
-	r.ModelPricing = field.NewString(table, "model_pricing")
+	r.ModelPricing = field.NewField(table, "model_pricing")
 
 	r.fillFieldMap()
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
@@ -48,7 +47,7 @@ func (r *RunDAO) StepToInProgress(ctx context.Context, runID int64) error {
 	return nil
 }
 
-func (r *RunDAO) StepToCompleted(ctx context.Context, runID, firstTokenAt, cost int64, usage *entity.Usage, modelPricing string) error {
+func (r *RunDAO) StepToCompleted(ctx context.Context, runID, firstTokenAt, cost int64, usage *entity.Usage, modelPricing entity.ModelPricing) error {
 	now := time.Now().UnixMilli()
 	runPO := &model.RunRecord{
 		Status:       string(entity.RunStatusCompleted),
@@ -57,7 +56,7 @@ func (r *RunDAO) StepToCompleted(ctx context.Context, runID, firstTokenAt, cost 
 		CompletedAt:  now,
 		UpdatedAt:    now,
 		Cost:         cost,
-		ModelPricing: jsonOrEmptyObj(modelPricing),
+		ModelPricing: &modelPricing,
 	}
 	res, err := r.query.RunRecord.WithContext(ctx).Where(r.query.RunRecord.ID.Eq(runID)).
 		Select(
@@ -206,7 +205,7 @@ func runDo2Po(runDO *entity.Run) *model.RunRecord {
 		ModelID:        runDO.ModelID,
 		SpaceID:        runDO.SpaceID,
 		Cost:           runDO.Cost,
-		ModelPricing:   jsonOrEmptyObj(runDO.ModelPricing),
+		ModelPricing:   runDO.ModelPricing,
 		UserID:         runDO.UserID,
 		Source:         int16(runDO.Source),
 		Status:         string(runDO.Status),
@@ -231,7 +230,7 @@ func runPo2Do(runDO *model.RunRecord) *entity.Run {
 		UserID:         runDO.UserID,
 		SpaceID:        runDO.SpaceID,
 		Cost:           runDO.Cost,
-		ModelPricing:   jsonOrEmptyObj(runDO.ModelPricing),
+		ModelPricing:   runDO.ModelPricing,
 		Source:         entity.RunSource(runDO.Source),
 		Status:         entity.RunStatus(runDO.Status),
 		CreatorID:      runDO.CreatorID,
@@ -245,11 +244,4 @@ func runPo2Do(runDO *model.RunRecord) *entity.Run {
 		CreatedAt:      runDO.CreatedAt,
 		UpdatedAt:      runDO.UpdatedAt,
 	}
-}
-
-func jsonOrEmptyObj(raw string) string {
-	if strings.TrimSpace(raw) == "" {
-		return "{}"
-	}
-	return raw
 }

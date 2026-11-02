@@ -42,7 +42,7 @@ func newModelInstance(db *gorm.DB, opts ...gen.DOOption) modelInstance {
 	_modelInstance.CreatedAt = field.NewInt64(tableName, "created_at")
 	_modelInstance.UpdatedAt = field.NewInt64(tableName, "updated_at")
 	_modelInstance.DeletedAt = field.NewField(tableName, "deleted_at")
-	_modelInstance.Pricing = field.NewString(tableName, "pricing")
+	_modelInstance.Pricing = field.NewField(tableName, "pricing")
 
 	_modelInstance.fillFieldMap()
 
@@ -67,7 +67,7 @@ type modelInstance struct {
 	CreatedAt       field.Int64  // Creation Time (Milliseconds)
 	UpdatedAt       field.Int64  // Update Time (Milliseconds)
 	DeletedAt       field.Field  // Deletion Time (Milliseconds)
-	Pricing         field.String // Pricing: {currency, input_per_1m, output_per_1m} (USD per 1M tokens); empty = unpriced
+	Pricing         field.Field  // Pricing: {currency, input_per_1m, output_per_1m} (USD per 1M tokens); empty = unpriced
 
 	fieldMap map[string]field.Expr
 }
@@ -98,7 +98,7 @@ func (m *modelInstance) updateTableName(table string) *modelInstance {
 	m.CreatedAt = field.NewInt64(table, "created_at")
 	m.UpdatedAt = field.NewInt64(table, "updated_at")
 	m.DeletedAt = field.NewField(table, "deleted_at")
-	m.Pricing = field.NewString(table, "pricing")
+	m.Pricing = field.NewField(table, "pricing")
 
 	m.fillFieldMap()
 
