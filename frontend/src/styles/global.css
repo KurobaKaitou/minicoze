@@ -8,7 +8,7 @@
    - 三级边框：--mc-border（主）/ --mc-border-strong（hover、强调分隔）/ --mc-border-weak（行分隔）
    - 语义状态色成对下发（文字 + 浅底），供 StatusTag 与暗色 antd token 使用 */
 :root {
-  --mc-bg-layout: #f6f7f9;
+  --mc-bg-layout: #f0f2f5;
   --mc-bg-container: #fff;
   --mc-bg-subtle: #fafbfc;
   --mc-bg-head: #f4f5fd;
@@ -39,8 +39,10 @@
   --mc-fill-quaternary: rgb(0 0 0 / 4%);
   --mc-fill-tertiary: rgb(0 0 0 / 6%);
   --mc-fill-secondary: rgb(0 0 0 / 9%);
-  /* 扁平化:阴影仅保留极轻的一层,层次靠边框区分 */
-  --mc-shadow: 0 1px 2px rgb(20 20 40 / 4%);
+  /* 扁平化：层次主要靠底色差与 1px 边框，阴影只保留极轻一层辅助「浮起」
+     （卡片用 --mc-shadow，悬停用 --mc-shadow-hover） */
+  --mc-shadow: 0 1px 3px rgb(23 26 40 / 6%);
+  --mc-shadow-hover: 0 2px 8px rgb(23 26 40 / 9%);
 }
 
 html[data-theme='dark'] {
@@ -72,7 +74,9 @@ html[data-theme='dark'] {
   --mc-fill-quaternary: rgb(255 255 255 / 6%);
   --mc-fill-tertiary: rgb(255 255 255 / 9%);
   --mc-fill-secondary: rgb(255 255 255 / 12%);
+  /* 暗色下层次靠底色差（#000 vs #141414）与边框，阴影意义不大，保持极轻 */
   --mc-shadow: 0 1px 2px rgb(0 0 0 / 24%);
+  --mc-shadow-hover: 0 1px 4px rgb(0 0 0 / 32%);
 }
 
 /* ---------- 基础 ---------- */
@@ -326,6 +330,7 @@ body {
   border: 1px solid var(--mc-border);
   border-radius: 8px;
   background: var(--mc-bg-container);
+  box-shadow: var(--mc-shadow);
 }
 
 .login-brand {
@@ -378,8 +383,11 @@ body {
   border-radius: 4px;
   padding: 18px;
   background: var(--mc-bg-container);
+  box-shadow: var(--mc-shadow);
   cursor: pointer;
-  transition: border-color 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
   /* 卡片内部纵向排布：脚部用 margin-top:auto 贴底
      → 同一行里「描述一行」和「描述两行」的卡片，脚部依然对标 */
   display: flex;
@@ -388,8 +396,9 @@ body {
 }
 
 .bot-card:hover {
-  /* 用色纪律:hover 只提亮边框,不引入品牌色 */
+  /* 用色纪律:hover 不引入品牌色 —— 提亮边框 + 阴影加深给出「浮起」反馈 */
   border-color: var(--mc-border-strong);
+  box-shadow: var(--mc-shadow-hover);
 }
 
 .bot-card-top {
@@ -757,6 +766,7 @@ body {
   border: 1px solid var(--mc-border);
   border-radius: 4px;
   background: var(--mc-bg-container);
+  box-shadow: var(--mc-shadow);
   padding: 4px 8px;
   overflow: hidden;
 }
@@ -766,6 +776,7 @@ body {
   border: 1px solid var(--mc-border);
   border-radius: 4px;
   background: var(--mc-bg-container);
+  box-shadow: var(--mc-shadow);
   overflow: hidden;
   margin-bottom: 16px;
 }
@@ -1014,6 +1025,7 @@ body {
   border: 1px solid var(--mc-border);
   border-radius: 4px;
   background: var(--mc-bg-container);
+  box-shadow: var(--mc-shadow);
   overflow: hidden;
   margin-bottom: 20px;
 }
