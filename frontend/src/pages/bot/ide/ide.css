@@ -608,11 +608,11 @@
   padding: 0;
 }
 
-/* 用户消息：品牌浅底气泡（聊天气泡规范 6px 圆角） */
+/* 用户消息：品牌浅底气泡（扁平化：圆角与全局统一 4px） */
 .mc-bubble-list .ant-bubble-end .ant-bubble-content-filled {
   background: var(--mc-primary-bg);
   color: var(--mc-text);
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
 /*
@@ -626,15 +626,16 @@
 }
 
 /*
- * 助手消息：文档式无底（ChatGPT / Claude / Dify 同款）—— AI 的话直接排在
- * 对话区的白底上，不套灰气泡。之前用 4% 灰底有两个问题：
- *   1. 灰气泡底和正文里代码块/表格的浅灰底同色，块与块之间没有对比，层次出不来；
- *   2. 一大块灰底让长回答看起来像便签，压秤。
- * 「谁在说」靠头像 + 左右对齐 + 用户品牌浅底气泡区分，足够了。
+ * 助手消息：白底卡片 + 1px 边框（扁平语言「层次靠边框」的标准手段）。
+ * 两个历史版本都不行：4% 灰底填充 —— 闷，且与正文里代码块/表格同色没对比；
+ * 完全无底 —— 消息块融进对话区背景，看不出范围。边框卡片既划得清边界，
+ * 又和工具/召回过程卡（白卡）同族，代码块浅灰底在白卡内也有对比。
  */
 .mc-bubble-list .ant-bubble-start .ant-bubble-content-filled {
-  background: transparent;
-  padding: 0;
+  background: var(--mc-bg-container);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  padding: 8px 12px;
   color: var(--mc-text);
 }
 
