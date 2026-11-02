@@ -234,7 +234,8 @@ export function AgentIdePage() {
         <div className="ide-topbar-actions">
           <Tooltip title={trajOpen ? '收起调用轨迹' : '展开调用轨迹'}>
             <Button
-              type={trajOpen ? 'default' : 'text'}
+              type="text"
+              className={trajOpen ? 'ide-topbar-toggle-active' : undefined}
               icon={<NodeIndexOutlined />}
               onClick={() => setTrajOpen((v) => !v)}
             >

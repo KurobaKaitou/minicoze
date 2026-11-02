@@ -608,11 +608,11 @@
   padding: 0;
 }
 
-/* 用户消息：品牌浅底 */
+/* 用户消息：品牌浅底气泡（聊天气泡规范 6px 圆角） */
 .mc-bubble-list .ant-bubble-end .ant-bubble-content-filled {
   background: var(--mc-primary-bg);
   color: var(--mc-text);
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 /*
@@ -625,11 +625,17 @@
   scrollbar-gutter: stable;
 }
 
-/* 助手消息：中性浅底 —— 有底色（内容不至于散在页面上），但不与用户气泡撞色 */
+/*
+ * 助手消息：文档式无底（ChatGPT / Claude / Dify 同款）—— AI 的话直接排在
+ * 对话区的白底上，不套灰气泡。之前用 4% 灰底有两个问题：
+ *   1. 灰气泡底和正文里代码块/表格的浅灰底同色，块与块之间没有对比，层次出不来；
+ *   2. 一大块灰底让长回答看起来像便签，压秤。
+ * 「谁在说」靠头像 + 左右对齐 + 用户品牌浅底气泡区分，足够了。
+ */
 .mc-bubble-list .ant-bubble-start .ant-bubble-content-filled {
-  background: var(--mc-fill-quaternary);
+  background: transparent;
+  padding: 0;
   color: var(--mc-text);
-  border-radius: 8px;
 }
 
 /*
@@ -890,6 +896,14 @@
   align-items: center;
   justify-content: center;
   padding: 40px;
+}
+
+/* 顶栏切换按钮（轨迹栏显隐）的激活态：浅品牌底 + 品牌字。
+   之前用「有无边框」表达开合（default ↔ text），两种形态来回跳。 */
+.ide-topbar .ide-topbar-toggle-active.ant-btn-text,
+.ide-topbar .ide-topbar-toggle-active.ant-btn-text:not(:disabled):hover {
+  background: var(--mc-primary-bg);
+  color: var(--mc-primary);
 }
 
 /* 输入区底部的「清空上下文」：次要操作，弱化到提示行 */
