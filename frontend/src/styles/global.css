@@ -887,6 +887,8 @@ body {
 /* ---------- Prompt 变量高亮编辑器 ---------- */
 .prompt-highlight-wrap {
   position: relative;
+  /* 背景放在 wrap 上：渲染层会随滚动整体位移，背景跟着走会露底 */
+  background: var(--mc-bg-container);
   font-family: 'SF Mono', Menlo, Consolas, monospace;
   font-size: 13px;
   line-height: 1.7;
@@ -904,12 +906,17 @@ body {
   overflow-wrap: break-word;
 }
 
+/*
+ * 渲染层：不滚动、不带边框。位移跟随 textarea 的滚动偏移（见 PromptHighlight.tsx），
+ * 边框若留在本层会跟着内容一起平移（顶边滚走）；框由上层的 textarea 自己画。
+ */
 .prompt-highlight-layer {
   position: absolute;
   inset: 0;
   color: var(--mc-text);
-  background: var(--mc-bg-container);
-  overflow: auto;
+  background: transparent;
+  border: 0;
+  overflow: hidden;
   pointer-events: none;
 }
 
