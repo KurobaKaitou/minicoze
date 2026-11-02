@@ -14,7 +14,6 @@ import {
   Select,
   Spin,
   Table,
-  Tag,
 } from 'antd';
 import type { TableProps } from 'antd';
 import {
@@ -25,6 +24,7 @@ import {
 import { EmptyState } from '@/components/EmptyState';
 import { Fact, FactBar } from '@/components/FactBar';
 import { PageHeader } from '@/components/PageHeader';
+import { StatusTag } from '@/components/StatusTag';
 import { databaseApi } from '@/service/database';
 import type { DatabaseTable } from '@/service/types';
 import { formatTime } from '@/utils/format';
@@ -448,7 +448,7 @@ function RowModal({
             name={f.name}
             label={
               <Flex gap={6}>
-                {f.name} <Tag>{f.type}</Tag>
+                {f.name} <StatusTag tone="neutral">{f.type}</StatusTag>
                 {f.description && (
                   <span className="text-tertiary" style={{ fontWeight: 400 }}>
                     {f.description}

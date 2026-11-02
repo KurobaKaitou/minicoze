@@ -1,22 +1,8 @@
 import type { ReactNode } from 'react';
+import type { StatusTone } from '@/service/types';
 
-/**
- * tone 分两组：
- * - 语义：success / warning / error / info / neutral（状态本身的好坏或中性）
- * - 类别：green / blue / teal / purple（给分类标签的彩色点缀，green 与
- *   success 同值；选色原则是同屏不撞、数量克制 —— 一行里彩色标签 ≤ 2 个，
- *   超过的用 neutral）
- */
-export type StatusTone =
-  | 'success'
-  | 'warning'
-  | 'error'
-  | 'info'
-  | 'neutral'
-  | 'green'
-  | 'blue'
-  | 'teal'
-  | 'purple';
+/** 契约类型在 service/types.ts 定义；此处 re-export 保持既有 import 路径兼容 */
+export type { StatusTone };
 
 interface Props {
   tone: StatusTone;

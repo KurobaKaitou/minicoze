@@ -20,7 +20,6 @@ import {
   Switch,
   Table,
   Tabs,
-  Tag,
   Tooltip,
   Upload,
 } from 'antd';
@@ -39,6 +38,7 @@ import {
 import {PageHeader} from '@/components/PageHeader';
 import {Fact, FactBar} from '@/components/FactBar';
 import {EmptyState} from '@/components/EmptyState';
+import {StatusTag} from '@/components/StatusTag';
 import {FORMAT_TYPE_TEXT, docStatusMeta, isDocPending, knowledgeApi} from '@/service/knowledge';
 import {formatTime} from '@/utils/format';
 import type {
@@ -203,9 +203,7 @@ export function KnowledgeDetailPage() {
         const meta = docStatusMeta(s);
         return (
           <div className="kb-status-cell">
-            <Tag color={meta.color} style={{marginInlineEnd: 0}}>
-              {meta.label}
-            </Tag>
+            <StatusTag tone={meta.tone}>{meta.label}</StatusTag>
             {/* 失败原因整条给出来：只显示「失败」等于没说（超两行才折叠，悬停看全） */}
             {s === 9 && row.fail_reason ? (
               <Tooltip title={row.fail_reason} placement="bottomLeft">

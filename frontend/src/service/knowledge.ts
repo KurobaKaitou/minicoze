@@ -14,6 +14,7 @@ import type {
   SliceInfo,
   SliceListData,
   SourceType,
+  StatusTone,
 } from './types';
 
 /** 知识库格式 → 展示文案 */
@@ -25,28 +26,28 @@ export const FORMAT_TYPE_TEXT: Record<FormatType, string> = {
 };
 
 /**
- * 文档状态 → 展示文案与颜色。
+ * 文档状态 → 展示文案与状态标签语义色（StatusTone）。
  *
  * ⚠️ 4 / -1 是后端的**内部**状态（Chunking / Init）：契约上应该压成 0，
  * 但列表接口目前直接返回了它们 —— 这里一并映射成「处理中」，UI 上不出现裸数字。
  */
-export const DOC_STATUS_TEXT: Record<DocumentStatus, { label: string; color: string }> = {
-  0: { label: '处理中', color: 'processing' },
-  [-1]: { label: '处理中', color: 'processing' },
-  1: { label: '已生效', color: 'success' },
-  2: { label: '已停用', color: 'default' },
-  3: { label: '已删除', color: 'default' },
-  4: { label: '处理中', color: 'processing' },
-  5: { label: '待审阅', color: 'warning' },
-  9: { label: '失败', color: 'error' },
+export const DOC_STATUS_TEXT: Record<DocumentStatus, { label: string; tone: StatusTone }> = {
+  0: { label: '处理中', tone: 'info' },
+  [-1]: { label: '处理中', tone: 'info' },
+  1: { label: '已生效', tone: 'success' },
+  2: { label: '已停用', tone: 'neutral' },
+  3: { label: '已删除', tone: 'neutral' },
+  4: { label: '处理中', tone: 'info' },
+  5: { label: '待审阅', tone: 'warning' },
+  9: { label: '失败', tone: 'error' },
 };
 
 /** 取状态的展示元信息：契约外的值也不让它变成裸数字 */
-export function docStatusMeta(status: number): { label: string; color: string } {
-  const meta = (DOC_STATUS_TEXT as Record<number, { label: string; color: string } | undefined>)[
+export function docStatusMeta(status: number): { label: string; tone: StatusTone } {
+  const meta = (DOC_STATUS_TEXT as Record<number, { label: string; tone: StatusTone } | undefined>)[
     status
   ];
-  return meta ?? { label: `未知状态（${status}）`, color: 'default' };
+  return meta ?? { label: `未知状态（${status}）`, tone: 'neutral' };
 }
 
 /**

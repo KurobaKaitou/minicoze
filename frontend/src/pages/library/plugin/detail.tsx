@@ -9,7 +9,6 @@ import {
   Popconfirm,
   Space,
   Spin,
-  Tag,
   Typography,
 } from 'antd';
 import {
@@ -21,17 +20,18 @@ import {
 import { EmptyState } from '@/components/EmptyState';
 import { Fact, FactBar } from '@/components/FactBar';
 import { PageHeader } from '@/components/PageHeader';
+import { StatusTag } from '@/components/StatusTag';
 import { pluginApi } from '@/service/plugin';
 import { useSpaceStore } from '@/stores/space';
-import type { Plugin, PluginTool, ToolParameter } from '@/service/types';
+import type { Plugin, PluginTool, StatusTone, ToolParameter } from '@/service/types';
 import './plugin.css';
 
-/** method 有色彩语义：读用中性、写用主色、删用错误色 */
-const METHOD_TONE: Record<string, string> = {
-  get: 'default',
+/** method 色彩语义沿用行业惯例（Swagger 风格）：读中性、写蓝、改橙、删红 */
+const METHOD_TONE: Record<string, StatusTone> = {
+  get: 'neutral',
   post: 'blue',
-  put: 'orange',
-  delete: 'red',
+  put: 'warning',
+  delete: 'error',
   patch: 'purple',
 };
 
@@ -193,9 +193,9 @@ function ToolCard({
       <div className="plugin-tool-head">
         <span className="plugin-tool-name">{tool.name}</span>
         {tool.method && (
-          <Tag color={METHOD_TONE[tool.method.toLowerCase()] ?? 'default'}>
+          <StatusTag tone={METHOD_TONE[tool.method.toLowerCase()] ?? 'neutral'}>
             {tool.method.toUpperCase()}
-          </Tag>
+          </StatusTag>
         )}
         <div className="plugin-tool-actions">
           <Button
@@ -330,9 +330,9 @@ function ToolRunner({
       {/* 服务地址是拼出来的，直接给可复制的完整 URL，省得对照两个片段拼 */}
       <div className="plugin-endpoint-line">
         {tool.method ? (
-          <Tag color={METHOD_TONE[tool.method.toLowerCase()] ?? 'default'}>
+          <StatusTag tone={METHOD_TONE[tool.method.toLowerCase()] ?? 'neutral'}>
             {tool.method.toUpperCase()}
-          </Tag>
+          </StatusTag>
         ) : null}
         <Typography.Text
           className="plugin-endpoint-url"

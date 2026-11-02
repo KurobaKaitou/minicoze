@@ -4,6 +4,25 @@
  * 后端 Go 结构体 json tag 按此对齐即可零改动对接。
  */
 
+// ---------- 设计系统 ----------
+
+/**
+ * 状态标签语义色（StatusTag 组件与 service 层状态映射共用）。
+ * 语义 5 种（success/warning/error/info/neutral）+ 类别 4 种
+ * （green/blue/teal/purple，分类标签的彩色点缀）；具体色值见 styles/global.css
+ * 的 --mc-* token。选色纪律：一行里彩色标签 ≤ 2 个，超出的用 neutral。
+ */
+export type StatusTone =
+  | 'success'
+  | 'warning'
+  | 'error'
+  | 'info'
+  | 'neutral'
+  | 'green'
+  | 'blue'
+  | 'teal'
+  | 'purple';
+
 /**
  * 用户(与后端 passport.User 对齐,2026-09 实测字段)。
  * id 为字符串雪花 ID（后端 json tag 是 `id,string`，不是 user_id）；avatar_emoji 是前端本地扩展（后端无此字段，
