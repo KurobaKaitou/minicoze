@@ -1,11 +1,12 @@
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
-import type {TableProps} from 'antd';
 import {
   Alert,
   App,
   Button,
+  Drawer,
+  Dropdown,
   Empty,
   Form,
   Input,
@@ -18,12 +19,11 @@ import {
   Space,
   Spin,
   Switch,
-  Table,
   Tabs,
-  Tooltip,
   Upload,
 } from 'antd';
 import {
+  AimOutlined,
   ArrowLeftOutlined,
   ArrowRightOutlined,
   CopyOutlined,
@@ -31,15 +31,16 @@ import {
   EditOutlined,
   FileSearchOutlined,
   InboxOutlined,
+  MoreOutlined,
   PlusOutlined,
   ReloadOutlined,
+  SearchOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
 import {PageHeader} from '@/components/PageHeader';
 import {Fact, FactBar} from '@/components/FactBar';
-import {EmptyState} from '@/components/EmptyState';
 import {StatusTag} from '@/components/StatusTag';
-import {FORMAT_TYPE_TEXT, docStatusMeta, isDocPending, knowledgeApi} from '@/service/knowledge';
+import {docStatusMeta, isDocPending, knowledgeApi} from '@/service/knowledge';
 import {formatTime} from '@/utils/format';
 import type {
   ChunkStrategy,
@@ -59,24 +60,23 @@ const KB_STATUS_TEXT: Record<KnowledgeStatus, string> = {
   2: '已失效',
 };
 
-/** 字节数 → 人类可读 */
-function formatBytes(n: number): string {
-  if (!n) return '-';
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-
 export function KnowledgeDetailPage() {
   const {knowledgeId} = useParams();
   const kid = Number(knowledgeId);
   const queryClient = useQueryClient();
-  const {message} = App.useApp();
+  const {message, modal} = App.useApp();
 
   const [page, setPage] = useState(1);
   const [addTab, setAddTab] = useState<'text' | 'file' | null>(null);
   const [renaming, setRenaming] = useState<DocumentInfo | null>(null);
-  const [tab, setTab] = useState<'docs' | 'retrieve'>('docs');
+  /** 左栏文档搜索：输入即时回显，防抖后才进查询键 */
+  const [kwInput, setKwInput] = useState('');
+  const [docKeyword, setDocKeyword] = useState('');
+  const kwTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** 右栏正在展示的文档；null = 尚未选中（列表到位后自动选第一个） */
+  const [selectedDocId, setSelectedDocId] = useState<number | null>(null);
+  /** 召回测试抽屉（低频调试能力，不再占一级 Tab） */
+  const [retrieveOpen, setRetrieveOpen] = useState(false);
 
   const kbQuery = useQuery({
     queryKey: ['knowledge', kid],
@@ -86,8 +86,13 @@ export function KnowledgeDetailPage() {
   });
 
   const docsQuery = useQuery({
-    queryKey: ['knowledge-docs', kid, page],
-    queryFn: () => knowledgeApi.docs(kid, {page, size: PAGE_SIZE}),
+    queryKey: ['knowledge-docs', kid, page, docKeyword],
+    queryFn: () =>
+      knowledgeApi.docs(kid, {
+        page,
+        size: PAGE_SIZE,
+        keyword: docKeyword || undefined,
+      }),
     enabled: !!kid,
     /*
      * M2 起解析/切片是异步的：文档会在 处理中(0) → 生效(1) 之间自行推进，
@@ -105,9 +110,11 @@ export function KnowledgeDetailPage() {
 
   const removeDocMutation = useMutation({
     mutationFn: (documentId: number) => knowledgeApi.removeDoc(documentId),
-    onSuccess: () => {
+    onSuccess: (_, documentId) => {
       queryClient.invalidateQueries({queryKey: ['knowledge-docs']});
       queryClient.invalidateQueries({queryKey: ['knowledge', kid]});
+      // 删掉的正好是右栏正在展示的：清掉选中，渲染期会自动选列表第一个
+      setSelectedDocId((cur) => (cur === documentId ? null : cur));
       message.success('文档已删除');
     },
     onError: (e) => message.error(e.message),
@@ -136,6 +143,20 @@ export function KnowledgeDetailPage() {
     onError: (e) => message.error(e.message),
   });
 
+  /** ⋯ 菜单里的删除走确认弹窗（表格时代的 Popconfirm 已随列一起移除） */
+  const confirmRemove = (row: DocumentInfo) => {
+    modal.confirm({
+      title: '删除文档',
+      content: row.slice_count
+        ? `该文档的 ${row.slice_count} 个切片会一并删除，确定？`
+        : '该文档会被删除，确定？',
+      okText: '删除',
+      okButtonProps: {danger: true},
+      cancelText: '取消',
+      onOk: () => removeDocMutation.mutate(row.document_id),
+    });
+  };
+
   if (kbQuery.isLoading) {
     return (
       <div className="page-loading">
@@ -160,116 +181,16 @@ export function KnowledgeDetailPage() {
   const total = docsQuery.data?.total ?? 0;
   const processing = docs.filter((d) => isDocPending(d.status)).length;
   const failed = docs.filter((d) => d.status === 9).length;
+  const pendingReview = docs.filter((d) => d.status === 5).length;
 
-  const columns: TableProps<DocumentInfo>['columns'] = [
-    {
-      title: '文档',
-      dataIndex: 'name',
-      width: 300,
-      render: (_, row) => (
-        <div className="kb-doc-name" title={row.name}>
-          <span className="kb-doc-name-text">{row.name}</span>
-          {/* 名字里已经带扩展名就不再重复贴一个（"original.txt + txt" 太吵） */}
-          {row.file_extension &&
-          !row.name.toLowerCase().endsWith(`.${row.file_extension.toLowerCase()}`) ? (
-            <span className="kb-ext">{row.file_extension}</span>
-          ) : null}
-        </div>
-      ),
-    },
-    {
-      title: '切片',
-      dataIndex: 'slice_count',
-      width: 80,
-      render: (v: number) => (v ? v : <span className="text-tertiary">-</span>),
-    },
-    {
-      title: '字数',
-      dataIndex: 'char_count',
-      width: 90,
-      render: (v: number) => (v ? v.toLocaleString() : <span className="text-tertiary">-</span>),
-    },
-    {
-      title: '大小',
-      dataIndex: 'size',
-      width: 90,
-      render: (v: number) => formatBytes(v),
-    },
-    {
-      title: '状态',
-      dataIndex: 'status',
-      width: 210,
-      render: (s: DocumentInfo['status'], row) => {
-        const meta = docStatusMeta(s);
-        return (
-          <div className="kb-status-cell">
-            <StatusTag tone={meta.tone}>{meta.label}</StatusTag>
-            {/* 失败原因整条给出来：只显示「失败」等于没说（超两行才折叠，悬停看全） */}
-            {s === 9 && row.fail_reason ? (
-              <Tooltip title={row.fail_reason} placement="bottomLeft">
-                <div className="kb-fail-reason">{row.fail_reason}</div>
-              </Tooltip>
-            ) : null}
-          </div>
-        );
-      },
-    },
-    {
-      title: '更新于',
-      dataIndex: 'updated_at',
-      width: 130,
-      render: formatTime,
-    },
-    {
-      title: '操作',
-      width: 96,
-      render: (_, row) => (
-        <Space size={0}>
-          {row.status === 5 ? (
-            <Tooltip title="审阅预切片">
-              <Button
-                type="text"
-                size="small"
-                icon={<FileSearchOutlined/>}
-                onClick={() => setReviewing(row.document_id)}
-              />
-            </Tooltip>
-          ) : null}
-          {row.status === 9 ? (
-            <Tooltip title="重试解析">
-              <Button
-                type="text"
-                size="small"
-                icon={<ReloadOutlined/>}
-                onClick={() => retryMutation.mutate([row.document_id])}
-              />
-            </Tooltip>
-          ) : null}
-          <Tooltip title="重命名">
-            <Button
-              type="text"
-              size="small"
-              icon={<EditOutlined/>}
-              onClick={() => setRenaming(row)}
-            />
-          </Tooltip>
-          <Popconfirm
-            title="删除文档"
-            description={
-              row.slice_count
-                ? `该文档的 ${row.slice_count} 个切片会一并删除，确定？`
-                : '该文档会被删除，确定？'
-            }
-            okText="删除"
-            okButtonProps={{danger: true}}
-            onConfirm={() => removeDocMutation.mutate(row.document_id)}
-          >
-            <Button type="text" danger size="small" icon={<DeleteOutlined/>}/>
-          </Popconfirm>
-        </Space>
-      ),
-    },
-  ];
+  /*
+   * 选中收敛（渲染期重置模式）：选中的文档不在当前列表里
+   * （首次进入 / 搜索 / 翻页 / 删除后）就自动选第一个，保证右栏永远有上下文。
+   */
+  const selectedDoc = docs.find((d) => d.document_id === selectedDocId) ?? null;
+  if (docs.length > 0 && !selectedDoc) {
+    setSelectedDocId(docs[0].document_id);
+  }
 
   return (
     <div className="page">
@@ -285,6 +206,9 @@ export function KnowledgeDetailPage() {
         subtitle={kb.description || '暂无描述'}
         extra={
           <>
+            <Button icon={<AimOutlined/>} onClick={() => setRetrieveOpen(true)}>
+              召回测试
+            </Button>
             <Button
               type="primary"
               icon={<UploadOutlined/>}
@@ -297,7 +221,6 @@ export function KnowledgeDetailPage() {
       />
 
       <FactBar>
-        <Fact label="格式" value={FORMAT_TYPE_TEXT[kb.format_type]}/>
         <Fact label="文档" value={total}/>
         <Fact
           label="知识库状态"
@@ -306,8 +229,6 @@ export function KnowledgeDetailPage() {
         <Fact label="更新于" value={formatTime(kb.updated_at)}/>
       </FactBar>
 
-
-      <ReviewPanel documentId={reviewing} onClose={() => setReviewing(null)} />
       {docsQuery.isError ? (
         <Alert
           type="error"
@@ -324,90 +245,269 @@ export function KnowledgeDetailPage() {
       ) : null}
 
       {/*
-       * 「文档」和「召回测试」都是这个知识库的工具，平级放成 Tab：
-       * 召回测试要占整页宽度（左结果列表 + 右详情/并排对比），塞在表格上方只会又挤又难看。
+       * 主从双栏：左栏文档列表，右栏是选中文档的分段。
+       * 之前的形态是表格 + 行内展开看分段 —— 分段被表格宽度压住、
+       * 展开几行后页面巨长，看/管分段这个最高频动作被藏在二级交互里。
        */}
-      <Tabs
-        className="kb-tabs"
-        activeKey={tab}
-        onChange={(k) => setTab(k as 'docs' | 'retrieve')}
-        items={[
-          {
-            key: 'docs',
-            label: '文档',
-            children: (
-              <>
-                {/* 处理中/失败都值得报一声：异步链路看不见就等于不存在 */}
-                {processing > 0 || failed > 0 ? (
-                  <div className="kb-progress-line">
-                    {processing > 0 ? (
-                      <>
-                        <Spin size="small"/>
-                        <span>本页还有 {processing} 个文档在解析切片中，状态会自动刷新</span>
-                      </>
-                    ) : null}
-                    {failed > 0 ? (
-                      <>
-                        <span className="text-danger">失败 {failed} 个，原因见状态列</span>
-                        <Button
-                          type="link"
-                          size="small"
-                          onClick={() =>
-                            retryMutation.mutate(
-                              docs.filter((d) => d.status === 9).map((d) => d.document_id),
-                            )
-                          }
+      <div className="kb-split">
+        <aside className="kb-docs">
+          <div className="kb-docs-toolbar">
+            <Input
+              size="small"
+              allowClear
+              placeholder="搜索文档…"
+              prefix={<SearchOutlined/>}
+              value={kwInput}
+              onChange={(e) => {
+                setKwInput(e.target.value);
+                if (kwTimer.current) clearTimeout(kwTimer.current);
+                kwTimer.current = setTimeout(() => {
+                  setDocKeyword(e.target.value.trim());
+                  setPage(1);
+                }, 300);
+              }}
+            />
+            <Button
+              size="small"
+              icon={<UploadOutlined/>}
+              onClick={() => setAddTab('file')}
+            >
+              上传
+            </Button>
+          </div>
+
+          {/* 本页的异常汇总：解析中 / 失败 / 待审阅，全 0 时不出现 */}
+          {processing + failed + pendingReview > 0 ? (
+            <div className="kb-docs-alert">
+              {pendingReview > 0 ? <span>待审阅 {pendingReview}</span> : null}
+              {processing > 0 ? <span>解析中 {processing}</span> : null}
+              {failed > 0 ? (
+                <>
+                  <span className="text-danger">失败 {failed}</span>
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() =>
+                      retryMutation.mutate(
+                        docs
+                          .filter((d) => d.status === 9)
+                          .map((d) => d.document_id),
+                      )
+                    }
+                  >
+                    全部重试
+                  </Button>
+                </>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="kb-doc-list">
+            {docsQuery.isLoading ? (
+              <div className="kb-docs-loading">
+                <Spin size="small"/>
+              </div>
+            ) : docs.length === 0 ? (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={
+                  docKeyword ? '没有匹配的文档' : '还没有文档，粘贴文本或上传文件开始'
+                }
+                style={{margin: '24px 0'}}
+              />
+            ) : (
+              docs.map((row) => {
+                const meta = docStatusMeta(row.status);
+                const active = row.document_id === selectedDocId;
+                return (
+                  <div
+                    key={row.document_id}
+                    className={active ? 'kb-doc-row active' : 'kb-doc-row'}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedDocId(row.document_id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedDocId(row.document_id);
+                      }
+                    }}
+                  >
+                    <span
+                      className={`kb-dot tone-${meta.tone}`}
+                      aria-hidden="true"
+                    />
+                    <div className="kb-doc-line-name" title={row.name}>
+                      {row.name}
+                    </div>
+                    <div className="kb-doc-line-meta">
+                      {row.status === 5 ? (
+                        <span
+                          className="kb-doc-review"
+                          role="button"
+                          tabIndex={0}
+                          title="审阅预切片"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setReviewing(row.document_id);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setReviewing(row.document_id);
+                            }
+                          }}
                         >
-                          全部重试
-                        </Button>
-                      </>
+                          审阅
+                        </span>
+                      ) : null}
+                      {isDocPending(row.status) ? (
+                        <span>解析切片中…</span>
+                      ) : row.status === 9 ? (
+                        <span className="text-danger">解析失败</span>
+                      ) : (
+                        <span>
+                          {row.slice_count ? `${row.slice_count} 段` : '-'}
+                          {' · 更新于 '}
+                          {formatTime(row.updated_at)}
+                        </span>
+                      )}
+                    </div>
+                    {row.status === 9 ? (
+                      <button
+                        type="button"
+                        className="kb-doc-row-action"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          retryMutation.mutate([row.document_id]);
+                        }}
+                      >
+                        重试
+                      </button>
                     ) : null}
                   </div>
-                ) : null}
+                );
+              })
+            )}
+          </div>
 
-                <div className="table-card">
-                  <Table
-                    columns={columns}
-                    dataSource={docs}
-                    rowKey="document_id"
-                    loading={docsQuery.isLoading}
-                    expandable={{
-                      expandedRowRender: (doc) => <DocChunks documentId={doc.document_id}/>,
-                    }}
-                    pagination={{
-                      current: page,
-                      pageSize: PAGE_SIZE,
-                      total,
-                      showSizeChanger: false,
-                      // 只有一页时不给分页器：2 个文档配个「‹ 1 ›」纯属噪音
-                      hideOnSinglePage: true,
-                      onChange: setPage,
-                    }}
-                    locale={{
-                      emptyText: (
-                        <EmptyState description="还没有文档。粘贴一段文本或上传文件，解析与切片会自动跑完。">
-                          <Space>
-                            <Button onClick={() => setAddTab('text')}>粘贴文本</Button>
-                            <Button type="primary" onClick={() => setAddTab('file')}>
-                              上传文件
-                            </Button>
-                          </Space>
-                        </EmptyState>
-                      ),
-                    }}
+          {total > PAGE_SIZE ? (
+            <div className="kb-docs-pager">
+              <Pagination
+                simple
+                size="small"
+                current={page}
+                pageSize={PAGE_SIZE}
+                total={total}
+                onChange={(p) => setPage(p)}
+              />
+            </div>
+          ) : null}
+        </aside>
+
+        <div className="kb-split-divider"/>
+
+        <section className="kb-detail">
+          {selectedDoc ? (
+            <>
+              <div className="kb-doc-head">
+                <span className="kb-doc-head-name" title={selectedDoc.name}>
+                  {selectedDoc.name}
+                </span>
+                <StatusTag tone={docStatusMeta(selectedDoc.status).tone}>
+                  {docStatusMeta(selectedDoc.status).label}
+                </StatusTag>
+                <span className="kb-doc-head-facts">
+                  {selectedDoc.slice_count
+                    ? `${selectedDoc.slice_count} 段`
+                    : '切片待生成'}
+                  {selectedDoc.char_count
+                    ? ` · ${selectedDoc.char_count.toLocaleString()} 字`
+                    : ''}
+                  {selectedDoc.parse_engine
+                    ? ` · ${selectedDoc.parse_engine}`
+                    : ''}
+                </span>
+                <Dropdown
+                  trigger={['click']}
+                  menu={{
+                    items: [
+                      {
+                        key: 'rename',
+                        icon: <EditOutlined/>,
+                        label: '重命名',
+                        onClick: () => setRenaming(selectedDoc),
+                      },
+                      {
+                        key: 'resegment',
+                        icon: <ReloadOutlined/>,
+                        label: '重新切片',
+                        onClick: () =>
+                          retryMutation.mutate([selectedDoc.document_id]),
+                      },
+                      ...(selectedDoc.status === 5
+                        ? [
+                            {
+                              key: 'review',
+                              icon: <FileSearchOutlined/>,
+                              label: '审阅预切片',
+                              onClick: () =>
+                                setReviewing(selectedDoc.document_id),
+                            },
+                          ]
+                        : []),
+                      {type: 'divider' as const},
+                      {
+                        key: 'delete',
+                        icon: <DeleteOutlined/>,
+                        label: '删除文档',
+                        danger: true,
+                        onClick: () => confirmRemove(selectedDoc),
+                      },
+                    ],
+                  }}
+                >
+                  <Button
+                    size="small"
+                    icon={<MoreOutlined/>}
+                    aria-label="文档操作"
                   />
-                </div>
-              </>
-            ),
-          },
-          {
-            key: 'retrieve',
-            label: '召回测试',
-            children: <RetrievePanel knowledgeId={kid}/>,
-          },
-        ]}
-      />
+                </Dropdown>
+              </div>
+              {/* key：切文档时重挂载，分段的分页与阅读位置不串 */}
+              <DocChunks
+                key={selectedDoc.document_id}
+                documentId={selectedDoc.document_id}
+              />
+            </>
+          ) : (
+            <div className="placeholder-wrap">
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={
+                  docsQuery.isLoading
+                    ? '加载中…'
+                    : '从左侧选择一个文档，查看和管理它的分段'
+                }
+              />
+            </div>
+          )}
+        </section>
+      </div>
 
+      {/* 召回测试从一级 Tab 收进抽屉：调完关掉，文档/分段的管理上下文还在 */}
+      <Drawer
+        title="召回测试"
+        width="72%"
+        open={retrieveOpen}
+        onClose={() => setRetrieveOpen(false)}
+        destroyOnHidden
+      >
+        <RetrievePanel knowledgeId={kid}/>
+      </Drawer>
+
+      <ReviewPanel documentId={reviewing} onClose={() => setReviewing(null)} />
       <AddDocumentModal
         tab={addTab}
         knowledgeId={kid}
@@ -903,9 +1003,7 @@ function DocChunks({documentId}: { documentId: number }) {
   return (
     <div className="kb-chunks">
       <div className="kb-chunks-toolbar">
-        <span className="kb-chunks-hint">
-          共 {total} 条 · 手工改完会自动重建这一条的索引
-        </span>
+        <span className="kb-chunks-hint">共 {total} 条</span>
         <Button
           size="small"
           type="primary"
@@ -1071,22 +1169,7 @@ function ChunkRow({
         }
       }}
     >
-      <span className="kb-chunk-seq">#{slice.sequence}</span>
-      <div className="kb-chunk-body">
-        {slice.heading_path ? (
-          <div className="kb-chunk-path" title={slice.heading_path}>
-            {slice.heading_path.replace(/ > /g, ' › ')}
-          </div>
-        ) : null}
-        <p className="kb-chunk-text">{slice.content}</p>
-      </div>
-      <span className="kb-chunk-meta">
-        {slice.status !== 1
-          ? `${slice.status === 0 ? '处理中' : '已停用'} · `
-          : ''}
-        {slice.hit > 0 ? `命中 ${slice.hit} · ` : ''}
-        {slice.content.length} 字
-      </span>
+      {/* 操作默认隐藏，悬停时右上角浮现 —— 默认视野里只有内容 */}
       <span className="kb-chunk-actions">
         <Button
           size="small"
@@ -1115,6 +1198,23 @@ function ChunkRow({
           />
         </Popconfirm>
       </span>
+      <div className="kb-chunk-head">
+        <span className="kb-chunk-seq">#{slice.sequence}</span>
+        {slice.heading_path ? (
+          <span className="kb-chunk-path" title={slice.heading_path}>
+            {slice.heading_path.replace(/ > /g, ' › ')}
+          </span>
+        ) : (
+          <span className="kb-chunk-path kb-chunk-path-empty">未命名分段</span>
+        )}
+        <span className="kb-chunk-meta">
+          {slice.status !== 1
+            ? `${slice.status === 0 ? '处理中' : '已停用'} · `
+            : ''}
+          {slice.hit > 0 ? `命中 ${slice.hit}` : ''}
+        </span>
+      </div>
+      <p className="kb-chunk-text">{slice.content}</p>
     </div>
   );
 }
