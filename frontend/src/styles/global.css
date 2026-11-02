@@ -935,13 +935,25 @@ body {
   color: var(--mc-primary);
   background: var(--mc-primary-bg);
   border-radius: 2px;
+  /*
+   * padding 0 1px 让高亮块的「布局宽度」比纯文本宽 2px/变量 —— 变量多的长文本
+   * 在渲染层折出更多行、总高超过 textarea，滚动区被撑出死区（滚到底下半屏是空的，
+   * 点击与光标全部错位）。负 margin 补回这 2px：背景照画，布局宽度与纯文本一致。
+   */
   padding: 0 1px;
+  margin: 0 -1px;
 }
 
 .prompt-highlight-input.ant-input,
 .prompt-highlight-input.ant-input:focus {
   display: block;
   width: 100%;
+  /*
+   * font: inherit 必须在这里再写一遍：antd 的 .ant-input 自带 line-height，
+   * 只靠共享规则里的 font:inherit 会被它覆盖 —— 两层行高一差
+   * （1.7 vs 1.5714），百行文本累计 157px，就是滚动死区和光标错位的根因。
+   */
+  font: inherit;
   border: 0;
   box-shadow: none;
   color: transparent;
