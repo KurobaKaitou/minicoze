@@ -303,16 +303,16 @@
 }
 
 .traj-timeline-span[data-lane='1'] {
-  background: #3f9d6d;
+  background: var(--mc-success);
 }
 
 .traj-timeline-span[data-lane='2'] {
-  background: #8b7cf0;
+  background: var(--mc-purple);
   opacity: 1;
 }
 
 .traj-timeline-span[data-lane='3'] {
-  background: #d09a3c;
+  background: var(--mc-warning);
   opacity: 1;
 }
 
@@ -538,9 +538,10 @@
   color: var(--mc-text-secondary);
 }
 
+/* 类别色全部走 --mc-* token（双通道），不再手写亮暗两套 */
 .traj-tone-green {
-  background: rgb(63 157 109 / 14%);
-  color: #2f8259;
+  background: var(--mc-success-bg);
+  color: var(--mc-success);
 }
 
 .traj-tone-user {
@@ -549,30 +550,18 @@
 }
 
 .traj-tone-violet {
-  background: rgb(139 124 240 / 16%);
-  color: #6f5fd8;
+  background: var(--mc-purple-bg);
+  color: var(--mc-purple);
 }
 
 .traj-tone-amber {
-  background: rgb(208 154 60 / 16%);
-  color: #a5761f;
+  background: var(--mc-warning-bg);
+  color: var(--mc-warning);
 }
 
 .traj-tone-error {
-  background: rgb(255 77 79 / 14%);
+  background: var(--mc-error-bg);
   color: var(--mc-error);
-}
-
-[data-theme='dark'] .traj-tone-green {
-  color: #5cc08c;
-}
-
-[data-theme='dark'] .traj-tone-violet {
-  color: #a99cf5;
-}
-
-[data-theme='dark'] .traj-tone-amber {
-  color: #e0b45f;
 }
 
 .traj-ledger-empty {
@@ -835,15 +824,15 @@
 
 /* 泳道配色与时间概览保持一致（violet=llm / amber=tool / green=retrieval） */
 .traj-spans-bar[data-type='llm'] {
-  background: #8b7cf0;
+  background: var(--mc-purple);
 }
 
 .traj-spans-bar[data-type='tool'] {
-  background: #d09a3c;
+  background: var(--mc-warning);
 }
 
 .traj-spans-bar[data-type='retrieval'] {
-  background: #3f9d6d;
+  background: var(--mc-success);
 }
 
 .traj-spans-item[data-status='error'] .traj-spans-bar {
