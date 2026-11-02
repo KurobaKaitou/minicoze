@@ -231,6 +231,16 @@ export interface ModelParamMeta {
   default?: number;
 }
 
+/**
+ * 模型定价（USD / 1M tokens），阶段 7 起结构化下发。
+ * 「未定价」= 字段全缺省（对应旧 jsonb 语义的 {}）。
+ */
+export interface ModelPricing {
+  input?: number;
+  output?: number;
+  cache_read?: number;
+}
+
 export interface ModelInfo {
   model_id: string;
   provider_id: string;
@@ -249,8 +259,8 @@ export interface ModelInfo {
   source: ModelSource;
   status: ModelStatus;
   created_at: number;
-  /** 每 1M token 单价 jsonb 原样透传：{"currency","input_per_1m","output_per_1m"}；{} = 未定价 */
-  pricing?: string;
+  /** 每 1M token 单价（USD），阶段 7 起结构化对象下发；字段缺省 = 未配置该项 */
+  pricing?: ModelPricing;
   updated_at: number;
 }
 
@@ -824,4 +834,31 @@ export interface TrajectoryRun {
   history_rounds?: number;
   /** 落库时使用的模型名：模型被删除后靠它还原历史轨迹的模型列 */
   model_name_snapshot?: string;
+  /** 本轮成本（微美元，1e-6 USD）。0 = 未定价或免费模型；缺省 = 更早的历史数据 */
+  cost?: number;
+  /** 落库时的定价快照（USD / 1M tokens）；缺省 = 未记录 */
+  pricing?: ModelPricing;
+}
+
+/**
+ * 单次 run 的执行片段（阶段 7 trace_span）：llm 每轮一条 / tool 每次一条 /
+ * retrieval 每轮对话一条，按 start_at 升序（GET /api/conversation/trajectory/spans）。
+ */
+export interface TrajectorySpan {
+  span_id: string;
+  run_id: string;
+  parent_span_id?: string;
+  /** llm / tool / retrieval / node（预留） */
+  span_type: string;
+  name: string;
+  /** ok / error / degraded */
+  status: string;
+  start_at: number;
+  end_at: number;
+  duration_ms: number;
+  /** 仅 llm 片段下发 */
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  /** jsonb 原样字符串；解析失败按「没有 meta」处理 */
+  meta?: string;
 }

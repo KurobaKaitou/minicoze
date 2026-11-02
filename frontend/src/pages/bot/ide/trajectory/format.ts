@@ -29,6 +29,17 @@ export function formatTokens(value: number | null | undefined): string {
   return `${text}K`;
 }
 
+/**
+ * 成本（微美元 → 美元展示）。
+ * > 0 但 < $0.0001 显示「<$0.0001」，避免被读成没花钱。
+ */
+export function formatUSD(microUsd: number | null | undefined): string {
+  if (microUsd == null) return '—';
+  const usd = microUsd / 1_000_000;
+  if (microUsd > 0 && usd < 0.0001) return '<$0.0001';
+  return `$${usd.toFixed(4)}`;
+}
+
 /** 吞吐：tokens / 秒 */
 export function formatThroughput(
   tokens: number | null | undefined,

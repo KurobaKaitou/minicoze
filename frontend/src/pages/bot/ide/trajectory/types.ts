@@ -10,6 +10,7 @@
  * 后端接入后，只需按 §「后端契约」下发事件，前端把 useTrajectory 的
  * 打点来源换成服务端事件即可，本文件的结构体与 UI 均无需改动。
  */
+import type { ModelPricing } from '@/service/types';
 
 /** 记录类型（对应台账「事件」列的彩色标签） */
 export type TrajectoryKind =
@@ -154,6 +155,10 @@ export interface TrajectoryTurn {
   request: TrajectoryRequest;
   model?: TrajectoryModel;
   context?: TrajectoryContext;
+  /** 本轮成本（微美元，run_record 落库快照）；> 0 才在台账展示 */
+  cost?: number;
+  /** 落库时的定价快照（USD / 1M tokens）；缺省 = 未记录 */
+  pricing?: ModelPricing;
   records: TrajectoryRecord[];
 }
 

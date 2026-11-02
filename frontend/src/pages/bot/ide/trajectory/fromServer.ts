@@ -1,6 +1,6 @@
 import type { TrajectoryRun } from '@/service/types';
 import { parseCallIds, parseToolCallExt, parseToolCalls } from '@/service/chat';
-import { formatDuration, formatTokens, toSummary } from './format';
+import { formatDuration, formatTokens, formatUSD, toSummary } from './format';
 import type {
   TrajectoryContext,
   TrajectoryRecord,
@@ -136,6 +136,13 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
           run.context_window
             ? `上下文上限：${formatTokens(run.context_window)} tokens`
             : '上下文上限：未知（模型已删除或未配置）',
+          run.cost !== undefined
+            ? `成本：${formatUSD(run.cost)}${
+                run.pricing
+                  ? `（入价 $${run.pricing.input ?? 0} / 出价 $${run.pricing.output ?? 0} 每 1M tokens）`
+                  : ''
+              }`
+            : '成本：未记录（早于阶段 7 的历史数据）',
         ].join('\n'),
       },
       jsonTab('timing', '计时', {
@@ -153,6 +160,8 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
         max_output_tokens: run.max_output_tokens,
         history_count: run.history_count,
         history_rounds: run.history_rounds,
+        cost_usd_micro: run.cost,
+        pricing: run.pricing,
       }),
     ],
   });
@@ -343,6 +352,8 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
       snapshotName: run.model_name_snapshot,
     },
     context,
+    cost: run.cost,
+    pricing: run.pricing,
     records,
   };
 }

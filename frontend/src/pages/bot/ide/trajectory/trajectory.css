@@ -726,6 +726,154 @@
   }
 }
 
+/* ---------- 执行片段（阶段 7 trace_span 瀑布） ---------- */
+/*
+ * 轮次分隔行内的自包含区块：点开才拉数据。
+ * td 上有 white-space: nowrap + overflow: hidden（height 在表格布局里是
+ * 最小高度，内容长高会撑开行），这里把自身容器恢复 normal 即可。
+ */
+.traj-spans {
+  margin: 3px 0 4px 20px;
+  white-space: normal;
+}
+
+.traj-spans-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  padding: 0 7px;
+  border: 1px solid var(--mc-border);
+  border-radius: 3px;
+  background: var(--mc-bg-container);
+  color: var(--mc-text-tertiary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.traj-spans-toggle:hover {
+  color: var(--mc-text);
+  border-color: var(--mc-text-tertiary);
+}
+
+.traj-spans-caret {
+  font-size: 9px;
+}
+
+.traj-spans-count {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--mc-fill-tertiary);
+  color: var(--mc-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.traj-spans-hint {
+  margin-left: 8px;
+  color: var(--mc-text-tertiary);
+  font-size: 11px;
+}
+
+.traj-spans-error {
+  color: var(--mc-error);
+}
+
+.traj-spans-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+}
+
+.traj-spans-item {
+  display: grid;
+  grid-template-columns: 44px minmax(72px, 168px) minmax(48px, 1fr) 56px;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.traj-spans-item:hover,
+.traj-spans-item.expanded {
+  background: var(--mc-fill-quaternary);
+}
+
+.traj-spans-item .traj-kind-tag {
+  justify-content: center;
+}
+
+.traj-spans-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--mc-text-secondary);
+}
+
+.traj-spans-track {
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--mc-fill-quaternary);
+}
+
+.traj-spans-item:hover .traj-spans-track,
+.traj-spans-item.expanded .traj-spans-track {
+  background: var(--mc-fill-tertiary);
+}
+
+.traj-spans-bar {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 1px;
+  background: var(--mc-text-tertiary);
+}
+
+/* 泳道配色与时间概览保持一致（violet=llm / amber=tool / green=retrieval） */
+.traj-spans-bar[data-type='llm'] {
+  background: #8b7cf0;
+}
+
+.traj-spans-bar[data-type='tool'] {
+  background: #d09a3c;
+}
+
+.traj-spans-bar[data-type='retrieval'] {
+  background: #3f9d6d;
+}
+
+.traj-spans-item[data-status='error'] .traj-spans-bar {
+  background: var(--mc-error);
+}
+
+.traj-spans-item[data-status='degraded'] .traj-spans-bar {
+  opacity: 0.55;
+}
+
+.traj-spans-duration {
+  text-align: right;
+  color: var(--mc-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.traj-spans-detail {
+  margin: 2px 0 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  background: var(--mc-fill-quaternary);
+  color: var(--mc-text-secondary);
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .traj-dot,
   .traj-timeline-span.running {

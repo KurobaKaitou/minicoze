@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { Empty, Spin } from 'antd';
 import { KIND_META } from './types';
-import { formatDuration, formatTokens } from './format';
+import { formatDuration, formatTokens, formatUSD } from './format';
+import { TrajectorySpans } from './TrajectorySpans';
 import type { TrajectoryRecord, TrajectoryTurn } from './types';
 
 /**
@@ -125,24 +126,30 @@ export function TrajectoryLedger({
                 onClick={() => onToggleTurn(t.turn)}
               >
                 <td colSpan={3}>
-                  <span className="traj-turn-caret">{collapsed ? '▸' : '▾'}</span>
-                  <span className="traj-turn-label">第 {t.turn} 轮</span>
-                  <span className="traj-turn-meta">
-                    {t.model?.name || '未知模型'}
-                    {t.model && t.model.contextWindow > 0 &&
-                      ` · 上下文 ${formatTokens(t.model.contextWindow)}`}
-                    {t.context &&
-                      t.context.messageCount > 0 &&
-                      ` · 携带 ${t.context.messageCount} 条历史`}
-                    {t.request.ttftMs !== undefined &&
-                      ` · 首 token ${formatDuration(t.request.ttftMs)}`}
-                    {t.request.endedAt != null &&
-                      ` · 总时长 ${formatDuration(
-                        t.request.endedAt - t.request.startedAt,
-                      )}`}
-                    {t.request.status === 'running' && ' · 进行中'}
-                    {t.request.status === 'error' && ' · 失败'}
-                  </span>
+                  <div className="traj-turn-line">
+                    <span className="traj-turn-caret">{collapsed ? '▸' : '▾'}</span>
+                    <span className="traj-turn-label">第 {t.turn} 轮</span>
+                    <span className="traj-turn-meta">
+                      {t.model?.name || '未知模型'}
+                      {t.model && t.model.contextWindow > 0 &&
+                        ` · 上下文 ${formatTokens(t.model.contextWindow)}`}
+                      {t.context &&
+                        t.context.messageCount > 0 &&
+                        ` · 携带 ${t.context.messageCount} 条历史`}
+                      {t.request.ttftMs !== undefined &&
+                        ` · 首 token ${formatDuration(t.request.ttftMs)}`}
+                      {t.request.endedAt != null &&
+                        ` · 总时长 ${formatDuration(
+                          t.request.endedAt - t.request.startedAt,
+                        )}`}
+                      {t.cost !== undefined &&
+                        t.cost > 0 &&
+                        ` · 成本 ${formatUSD(t.cost)}`}
+                      {t.request.status === 'running' && ' · 进行中'}
+                      {t.request.status === 'error' && ' · 失败'}
+                    </span>
+                  </div>
+                  <TrajectorySpans runId={t.runId} />
                 </td>
               </tr>
             );

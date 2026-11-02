@@ -1,5 +1,5 @@
 import { get, post } from './http';
-import type { DebugSession, TrajectoryRun } from './types';
+import type { DebugSession, TrajectoryRun, TrajectorySpan } from './types';
 
 /**
  * 对话域（阶段三）：会话清理、执行轨迹与调试会话恢复。
@@ -24,6 +24,12 @@ export const conversationApi = {
       `/conversation/trajectory?conversation_id=${params.conversationId}` +
         (params.limit ? `&limit=${params.limit}` : '') +
         (params.currentSectionOnly ? '&current_section_only=true' : ''),
+    ),
+  /** 单次 run 的执行片段（阶段 7 trace_span）：llm/tool/retrieval，按 start_at 升序 */
+  listTrajectorySpans: (runId: string, limit?: number) =>
+    get<TrajectorySpan[]>(
+      `/conversation/trajectory/spans?run_id=${encodeURIComponent(runId)}` +
+        (limit ? `&limit=${limit}` : ''),
     ),
   /** Agent IDE 打开时恢复调试上下文:按 agent 查调试会话与近期消息(无会话时 conversation_id="0") */
   getDebugSession: (agentId: string) =>
