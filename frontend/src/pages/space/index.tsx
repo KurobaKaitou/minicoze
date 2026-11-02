@@ -9,21 +9,21 @@ import {
   Select,
   Spin,
   Table,
-  Tag,
 } from 'antd';
 import type { TableProps } from 'antd';
 import { PageHeader } from '@/components/PageHeader';
+import { StatusTag } from '@/components/StatusTag';
 import { TableCard } from '@/components/TableCard';
 import { spaceApi } from '@/service/space';
 import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
-import type { SpaceMember } from '@/service/types';
+import type { SpaceMember, StatusTone } from '@/service/types';
 
-const ROLE_META: Record<SpaceMember['role'], { label: string; color: string }> =
+const ROLE_META: Record<SpaceMember['role'], { label: string; tone: StatusTone }> =
   {
-    owner: { label: '所有者', color: 'gold' },
-    admin: { label: '管理员', color: 'blue' },
-    member: { label: '成员', color: 'default' },
+    owner: { label: '所有者', tone: 'purple' },
+    admin: { label: '管理员', tone: 'blue' },
+    member: { label: '成员', tone: 'neutral' },
   };
 
 /** 空间设置:成员管理(学习版仅展示与邀请,权限校验由后端做) */
@@ -58,7 +58,9 @@ export function SpacePage() {
       dataIndex: 'role',
       width: 120,
       render: (r: SpaceMember['role']) => (
-        <Tag color={ROLE_META[r]?.color}>{ROLE_META[r]?.label ?? r}</Tag>
+        <StatusTag tone={ROLE_META[r]?.tone ?? 'neutral'}>
+          {ROLE_META[r]?.label ?? r}
+        </StatusTag>
       ),
     },
     {

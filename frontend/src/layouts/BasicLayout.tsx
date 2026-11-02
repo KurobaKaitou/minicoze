@@ -295,7 +295,7 @@ export function BasicLayout() {
               <Avatar
                 size={26}
                 shape="square"
-                style={{ borderRadius: 4, backgroundColor: '#5147e5' }}
+                style={{ borderRadius: 4, backgroundColor: 'var(--mc-primary)' }}
               >
                 {(user?.name ?? '?').slice(0, 1).toUpperCase()}
               </Avatar>

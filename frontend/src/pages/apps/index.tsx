@@ -9,11 +9,11 @@ import {
   Popconfirm,
   Select,
   Spin,
-  Tag,
 } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
 import { PageHeader } from '@/components/PageHeader';
+import { StatusTag } from '@/components/StatusTag';
 import { appApi } from '@/service/develop';
 import { workflowApi } from '@/service/workflow';
 import { useSpaceStore } from '@/stores/space';
@@ -109,7 +109,7 @@ export function AppsPage() {
                 <div
                   className="bot-card-emoji"
                   style={{
-                    background: '#ed8936',
+                    background: 'var(--mc-warning-bg)',
                   }}
                 >
                   🚀
@@ -119,11 +119,11 @@ export function AppsPage() {
                     <span className="bot-card-name-text" title={app.name}>
                       {app.name}
                     </span>
-                    <Tag
-                      color={app.status === 'published' ? 'success' : 'warning'}
+                    <StatusTag
+                      tone={app.status === 'published' ? 'success' : 'warning'}
                     >
                       {app.status === 'published' ? '已发布' : '草稿'}
-                    </Tag>
+                    </StatusTag>
                   </div>
                   <div className="bot-card-time">
                     更新于 {formatTime(app.updated_at)}

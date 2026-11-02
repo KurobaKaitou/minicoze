@@ -1,9 +1,10 @@
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { App, Button, Segmented, Spin, Tag } from 'antd';
+import { App, Button, Segmented, Spin } from 'antd';
 import { useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { PageHeader } from '@/components/PageHeader';
+import { StatusTag } from '@/components/StatusTag';
 import { templateApi } from '@/service/develop';
 import { useSpaceStore } from '@/stores/space';
 import type { BotTemplate } from '@/service/types';
@@ -99,7 +100,7 @@ function TemplateCard({
         <div
           className="bot-card-emoji"
           style={{
-            background: '#2b9d8f',
+            background: 'var(--mc-teal-bg)',
           }}
         >
           {tpl.emoji}
@@ -109,7 +110,7 @@ function TemplateCard({
             <span className="bot-card-name-text" title={tpl.name}>
               {tpl.name}
             </span>
-            <Tag>{tpl.category}</Tag>
+            <StatusTag tone="neutral">{tpl.category}</StatusTag>
           </div>
         </div>
       </div>

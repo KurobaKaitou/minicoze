@@ -60,13 +60,13 @@ function CostLineChart({ buckets }: { buckets: CostBucket[] }) {
       />
       <polyline
         fill="none"
-        stroke="#5147e5"
+        stroke="var(--mc-primary)"
         strokeWidth={2}
         points={points.map((p) => `${p.x},${p.y}`).join(' ')}
       />
       {points.map((p, index) => (
         <g key={p.bucket.key}>
-          <circle cx={p.x} cy={p.y} r={3} fill="#5147e5" />
+          <circle cx={p.x} cy={p.y} r={3} fill="var(--mc-primary)" />
           {index % labelStep === 0 && (
             <text
               x={p.x}
@@ -109,7 +109,7 @@ function CostBarList({ buckets }: { buckets: CostBucket[] }) {
               style={{
                 width: `${Math.max((bucket.cost / maxCost) * 100, 0)}%`,
                 height: '100%',
-                background: '#5147e5',
+                background: 'var(--mc-primary)',
                 borderRadius: 2,
               }}
             />
@@ -246,8 +246,9 @@ export default function ObservabilityPage() {
           {totals.cost === 0 && (
             <div
               style={{
-                border: '1px solid #f0c36d',
-                background: '#fffbe6',
+                border: '1px solid var(--mc-warning-bg)',
+                background: 'var(--mc-warning-bg)',
+                color: 'var(--mc-warning)',
                 borderRadius: 4,
                 padding: '8px 12px',
                 marginBottom: 12,
