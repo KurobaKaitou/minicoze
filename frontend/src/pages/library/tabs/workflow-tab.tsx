@@ -9,11 +9,11 @@ import {
   Modal,
   Popconfirm,
   Spin,
-  Tag,
   Tooltip,
 } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
+import { StatusTag } from '@/components/StatusTag';
 import { workflowApi } from '@/service/workflow';
 import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
@@ -178,7 +178,7 @@ function WorkflowCard({
         <div
           className="bot-card-emoji"
           style={{
-            background: '#5147e5',
+            background: 'var(--mc-blue-bg)',
           }}
         >
           🧩
@@ -188,9 +188,9 @@ function WorkflowCard({
             <span className="bot-card-name-text" title={wf.name}>
               {wf.name}
             </span>
-            <Tag color={wf.status === 'published' ? 'success' : 'warning'}>
+            <StatusTag tone={wf.status === 'published' ? 'success' : 'warning'}>
               {wf.status === 'published' ? '已发布' : '草稿'}
-            </Tag>
+            </StatusTag>
           </div>
           <div className="bot-card-time">
             更新于 {formatTime(wf.updated_at)}

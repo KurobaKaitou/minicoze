@@ -10,11 +10,11 @@ import {
   Popconfirm,
   Segmented,
   Spin,
-  Tag,
   Typography,
 } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
+import { StatusTag } from '@/components/StatusTag';
 import { pluginApi } from '@/service/plugin';
 import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
@@ -117,7 +117,7 @@ export function PluginTab() {
                 <div
                   className="bot-card-emoji"
                   style={{
-                    background: '#c05621',
+                    background: 'var(--mc-teal-bg)',
                   }}
                 >
                   🔌
@@ -127,7 +127,7 @@ export function PluginTab() {
                     <span className="bot-card-name-text" title={p.name}>
                       {p.name}
                     </span>
-                    <Tag>{SOURCE_LABEL[p.source]}</Tag>
+                    <StatusTag tone="neutral">{SOURCE_LABEL[p.source]}</StatusTag>
                   </div>
                   <div className="bot-card-time">
                     更新于 {formatTime(p.updated_at)}

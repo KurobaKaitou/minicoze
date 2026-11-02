@@ -11,11 +11,11 @@ import {
   Popconfirm,
   Select,
   Spin,
-  Tag,
   Tooltip,
 } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
+import { StatusTag } from '@/components/StatusTag';
 import { databaseApi } from '@/service/database';
 import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
@@ -98,7 +98,7 @@ export function DatabaseTab() {
                 <div
                   className="bot-card-emoji"
                   style={{
-                    background: '#2b6cb0',
+                    background: 'var(--mc-success-bg)',
                   }}
                 >
                   🗄️
@@ -108,7 +108,7 @@ export function DatabaseTab() {
                     <span className="bot-card-name-text" title={t.name}>
                       {t.name}
                     </span>
-                    <Tag>{t.fields.length} 字段</Tag>
+                    <StatusTag tone="neutral">{t.fields.length} 字段</StatusTag>
                   </div>
                   <div className="bot-card-time">
                     更新于 {formatTime(t.updated_at)}

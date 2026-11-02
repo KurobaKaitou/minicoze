@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Form, Input, Modal, Popconfirm, Spin, Tag, Tooltip } from 'antd';
+import { App, Button, Form, Input, Modal, Popconfirm, Spin, Tooltip } from 'antd';
 import {
   DeleteOutlined,
   EditOutlined,
@@ -10,13 +10,23 @@ import {
 } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
 import { PageHeader } from '@/components/PageHeader';
+import { StatusTag } from '@/components/StatusTag';
 import { botApi } from '@/service/bot';
 import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
 import type { Bot } from '@/service/types';
 
-/** 按 agent_id 取一组固定的纯色（扁平化），让头像有层次又不喧宾夺主 */
-const AVATAR_COLORS = ['#5147e5', '#2b9d8f', '#ed8936', '#d53f8c', '#6b46c1'];
+/**
+ * 按 agent_id 取一组固定的浅底色（类别色家族，与 --mc-*-bg token 同源），
+ * 彩色由 emoji 自带，浅底只做区分 —— 比实色底轻盈，层次不喧宾夺主。
+ */
+const AVATAR_COLORS = [
+  '#eff0fd',
+  '#e6f6f4',
+  '#fff6e6',
+  '#f1edfd',
+  '#feecec',
+];
 
 /**
  * agent_id 是雪花 ID 字符串，转 Number 会丢精度，这里做字符串稳定哈希取色
@@ -208,7 +218,7 @@ function BotCard({
               发布状态不在草稿接口里，需要单独查历史；
               列表页不逐条打请求，统一显示「草稿」标签，详情页再展示真实版本。
             */}
-            <Tag color="warning">草稿</Tag>
+            <StatusTag tone="warning">草稿</StatusTag>
           </div>
           <div className="bot-card-time">
             更新于 {formatTime(bot.updated_at)}

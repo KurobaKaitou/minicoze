@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Form, Input, Modal, Popconfirm, Spin, Tag, Tooltip } from 'antd';
+import { App, Button, Form, Input, Modal, Popconfirm, Spin, Tooltip } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
+import { StatusTag } from '@/components/StatusTag';
 import { FORMAT_TYPE_TEXT, knowledgeApi } from '@/service/knowledge';
 import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
@@ -88,7 +89,7 @@ export function KnowledgeTab() {
                 <div
                   className="bot-card-emoji"
                   style={{
-                    background: '#553c9a',
+                    background: 'var(--mc-purple-bg)',
                   }}
                 >
                   📚
@@ -98,7 +99,9 @@ export function KnowledgeTab() {
                     <span className="bot-card-name-text" title={kb.name}>
                       {kb.name}
                     </span>
-                    <Tag>{FORMAT_TYPE_TEXT[kb.format_type]}</Tag>
+                    <StatusTag tone="neutral">
+                      {FORMAT_TYPE_TEXT[kb.format_type]}
+                    </StatusTag>
                   </div>
                   <div className="bot-card-time">
                     更新于 {formatTime(kb.updated_at)}

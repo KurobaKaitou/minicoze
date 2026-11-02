@@ -99,7 +99,7 @@ export function PromptTab() {
                 <div
                   className="bot-card-emoji"
                   style={{
-                    background: '#6b46c1',
+                    background: 'var(--mc-primary-bg)',
                   }}
                 >
                   ✨
