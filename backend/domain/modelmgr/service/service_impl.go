@@ -193,10 +193,13 @@ func buildModelsFromRemote(remote []entity.RemoteModel, providerID int64, baseUR
 			ContextWindow:   ctxWin,
 			MaxOutputTokens: maxOut,
 			ProviderID:      providerID,
-			Capability:      entity.Capability{},
-			Parameters:      defaultParamMeta(),
-			Source:          entity.ModelSourceSynced,
-			Status:          entity.ModelStatusEnabled,
+			Capability: entity.Capability{
+				FunctionCall: localModelEntry.ToolCall,
+				JSONOutput:   localModelEntry.StructuredOutput,
+			},
+			Parameters: defaultParamMeta(),
+			Source:     entity.ModelSourceSynced,
+			Status:     entity.ModelStatusEnabled,
 			Pricing: entity.Pricing{
 				Input:     localModelEntry.Cost.Input,
 				Output:    localModelEntry.Cost.Output,

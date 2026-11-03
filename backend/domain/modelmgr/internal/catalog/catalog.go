@@ -16,14 +16,17 @@ import (
 var raw []byte
 
 type ModelEntry struct {
-	Name  string `json:"name"`
-	Limit struct {
+	Name             string `json:"name"`
+	ToolCall         bool   `json:"tool_call"`
+	StructuredOutput bool   `json:"structured_output"`
+	Limit            struct {
 		Context int64 `json:"context"`
 		Output  int64 `json:"output"`
 	} `json:"limit"`
 	Cost struct {
 		Input     float64 `json:"input"`
 		Output    float64 `json:"output"`
+		Reasoning float64 `json:"reasoning"`
 		CacheRead float64 `json:"cache_read"`
 	} `json:"cost"`
 }
