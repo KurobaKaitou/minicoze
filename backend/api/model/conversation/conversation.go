@@ -1004,6 +1004,8 @@ type TrajectoryRun struct {
 	// 0 或未上报时前端显示「未报告」
 	InputTokens  *int64 `thrift:"input_tokens,13,optional" form:"input_tokens" json:"input_tokens,omitempty" query:"input_tokens"`
 	OutputTokens *int64 `thrift:"output_tokens,14,optional" form:"output_tokens" json:"output_tokens,omitempty" query:"output_tokens"`
+	// 命中前缀缓存的输入 token（已含在 input_tokens 里）；未上报时为 0/不传
+	CacheReadTokens *int64 `thrift:"cache_read_tokens,21,optional" form:"cache_read_tokens" json:"cache_read_tokens,omitempty" query:"cache_read_tokens"`
 	// 本轮消息,时间正序
 	Messages          []*TrajectoryMessage `thrift:"messages,15,required,list<TrajectoryMessage>" form:"messages,required" json:"messages,required" query:"messages,required"`
 	HistoryCount      *int32               `thrift:"history_count,16,optional" form:"history_count" json:"history_count,omitempty" query:"history_count"`
@@ -1108,6 +1110,15 @@ func (p *TrajectoryRun) GetOutputTokens() (v int64) {
 	return *p.OutputTokens
 }
 
+var TrajectoryRun_CacheReadTokens_DEFAULT int64
+
+func (p *TrajectoryRun) GetCacheReadTokens() (v int64) {
+	if !p.IsSetCacheReadTokens() {
+		return TrajectoryRun_CacheReadTokens_DEFAULT
+	}
+	return *p.CacheReadTokens
+}
+
 func (p *TrajectoryRun) GetMessages() (v []*TrajectoryMessage) {
 	return p.Messages
 }
@@ -1172,6 +1183,7 @@ var fieldIDToName_TrajectoryRun = map[int16]string{
 	12: "last_error",
 	13: "input_tokens",
 	14: "output_tokens",
+	21: "cache_read_tokens",
 	15: "messages",
 	16: "history_count",
 	17: "history_rounds",
@@ -1202,6 +1214,10 @@ func (p *TrajectoryRun) IsSetInputTokens() bool {
 
 func (p *TrajectoryRun) IsSetOutputTokens() bool {
 	return p.OutputTokens != nil
+}
+
+func (p *TrajectoryRun) IsSetCacheReadTokens() bool {
+	return p.CacheReadTokens != nil
 }
 
 func (p *TrajectoryRun) IsSetHistoryCount() bool {
@@ -1367,6 +1383,14 @@ func (p *TrajectoryRun) Read(iprot thrift.TProtocol) (err error) {
 		case 14:
 			if fieldTypeId == thrift.I64 {
 				if err = p.ReadField14(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 21:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField21(iprot); err != nil {
 					goto ReadFieldError
 				}
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
@@ -1650,6 +1674,17 @@ func (p *TrajectoryRun) ReadField14(iprot thrift.TProtocol) error {
 	p.OutputTokens = _field
 	return nil
 }
+func (p *TrajectoryRun) ReadField21(iprot thrift.TProtocol) error {
+
+	var _field *int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.CacheReadTokens = _field
+	return nil
+}
 func (p *TrajectoryRun) ReadField15(iprot thrift.TProtocol) error {
 	_, size, err := iprot.ReadListBegin()
 	if err != nil {
@@ -1786,6 +1821,10 @@ func (p *TrajectoryRun) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField14(oprot); err != nil {
 			fieldId = 14
+			goto WriteFieldError
+		}
+		if err = p.writeField21(oprot); err != nil {
+			fieldId = 21
 			goto WriteFieldError
 		}
 		if err = p.writeField15(oprot); err != nil {
@@ -2078,6 +2117,25 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 14 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 14 end error: ", p), err)
+}
+
+func (p *TrajectoryRun) writeField21(oprot thrift.TProtocol) (err error) {
+	if p.IsSetCacheReadTokens() {
+		if err = oprot.WriteFieldBegin("cache_read_tokens", thrift.I64, 21); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI64(*p.CacheReadTokens); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 21 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 21 end error: ", p), err)
 }
 
 func (p *TrajectoryRun) writeField15(oprot thrift.TProtocol) (err error) {

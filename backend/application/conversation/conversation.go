@@ -225,6 +225,10 @@ func runDo2Trajectory(runDO *entity.Run, model trajectoryModel, snapshot *runSna
 		inputTokens, outputTokens := runDO.Usage.InputTokens, runDO.Usage.OutputTokens
 		run.InputTokens = &inputTokens
 		run.OutputTokens = &outputTokens
+		if runDO.Usage.CacheReadTokens > 0 {
+			cacheReadTokens := runDO.Usage.CacheReadTokens
+			run.CacheReadTokens = &cacheReadTokens
+		}
 	}
 	if snapshot != nil {
 		if snapshot.Model != "" {

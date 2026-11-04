@@ -47,7 +47,7 @@ func (r *RunDAO) StepToInProgress(ctx context.Context, runID int64) error {
 	return nil
 }
 
-func (r *RunDAO) StepToCompleted(ctx context.Context, runID, firstTokenAt, cost int64, usage *entity.Usage, modelPricing entity.ModelPricing) error {
+func (r *RunDAO) StepToCompleted(ctx context.Context, runID, firstTokenAt, cost int64, usage *entity.Usage, modelPricing *entity.ModelPricing) error {
 	now := time.Now().UnixMilli()
 	runPO := &model.RunRecord{
 		Status:       string(entity.RunStatusCompleted),
@@ -56,7 +56,7 @@ func (r *RunDAO) StepToCompleted(ctx context.Context, runID, firstTokenAt, cost 
 		CompletedAt:  now,
 		UpdatedAt:    now,
 		Cost:         cost,
-		ModelPricing: &modelPricing,
+		ModelPricing: modelPricing,
 	}
 	res, err := r.query.RunRecord.WithContext(ctx).Where(r.query.RunRecord.ID.Eq(runID)).
 		Select(
@@ -167,6 +167,7 @@ func (r *RunDAO) CostSummary(ctx context.Context, params entity.CostSummaryParam
 									   count(*) AS runs,
 									   coalesce(sum(coalesce((usage->>'input_tokens')::bigint, 0)), 0) AS input_tokens,
 									   coalesce(sum(coalesce((usage->>'output_tokens')::bigint, 0)), 0) AS output_tokens,
+									   coalesce(sum(coalesce((usage->>'cache_read_tokens')::bigint, 0)), 0) AS cache_read_tokens,
 									   coalesce(sum(cost), 0) AS cost
 								FROM run_record
 								WHERE %s
@@ -174,11 +175,12 @@ func (r *RunDAO) CostSummary(ctx context.Context, params entity.CostSummaryParam
 								ORDER BY %s`, keyExpr, where, groupExpr, orderBy)
 
 	var rows []struct {
-		BucketKey    string
-		Runs         int64
-		InputTokens  int64
-		OutputTokens int64
-		Cost         int64
+		BucketKey       string
+		Runs            int64
+		InputTokens     int64
+		OutputTokens    int64
+		CacheReadTokens int64
+		Cost            int64
 	}
 	if err := r.query.RunRecord.WithContext(ctx).UnderlyingDB().Raw(rawSQL, args...).Scan(&rows).Error; err != nil {
 		return nil, fmt.Errorf("cost summary: %w", err)
@@ -186,11 +188,12 @@ func (r *RunDAO) CostSummary(ctx context.Context, params entity.CostSummaryParam
 	out := make([]entity.CostBucket, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, entity.CostBucket{
-			Key:          row.BucketKey,
-			Runs:         row.Runs,
-			InputTokens:  row.InputTokens,
-			OutputTokens: row.OutputTokens,
-			Cost:         row.Cost,
+			Key:             row.BucketKey,
+			Runs:            row.Runs,
+			InputTokens:     row.InputTokens,
+			OutputTokens:    row.OutputTokens,
+			CacheReadTokens: row.CacheReadTokens,
+			Cost:            row.Cost,
 		})
 	}
 	return out, nil

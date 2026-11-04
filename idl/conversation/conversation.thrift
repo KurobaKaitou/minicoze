@@ -44,6 +44,7 @@ struct TrajectoryRun {
     12: optional string last_error // 失败原因
     13: optional i64 input_tokens // 0 或未上报时前端显示「未报告」
     14: optional i64 output_tokens
+    21: optional i64 cache_read_tokens // 命中前缀缓存的输入 token（已含在 input_tokens 里）；未上报时为 0/不传
     15: required list<TrajectoryMessage> messages // 本轮消息,时间正序
     16: optional i32 history_count
     17: optional i32 history_rounds

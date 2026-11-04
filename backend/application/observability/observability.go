@@ -54,11 +54,12 @@ func (s *ApplicationService) CostSummary(ctx context.Context, req *observability
 	data := make([]*apiObs.CostBucket, 0, len(buckets))
 	for _, bucket := range buckets {
 		item := &apiObs.CostBucket{
-			Key:          bucket.Key,
-			Runs:         bucket.Runs,
-			InputTokens:  bucket.InputTokens,
-			OutputTokens: bucket.OutputTokens,
-			Cost:         bucket.Cost,
+			Key:             bucket.Key,
+			Runs:            bucket.Runs,
+			InputTokens:     bucket.InputTokens,
+			OutputTokens:    bucket.OutputTokens,
+			CacheReadTokens: bucket.CacheReadTokens,
+			Cost:            bucket.Cost,
 		}
 		if label := labels[bucket.Key]; label != "" {
 			item.Label = &label

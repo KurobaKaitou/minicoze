@@ -10,9 +10,10 @@
 | 2 | `ROADMAP.md` | 14 个阶段（0~13）的划分、依赖与进度（**阶段状态的唯一事实来源**，2026-10-30 升级 v2） |
 | 3 | **`docs/knowledge/PLAN.md`** | 阶段 6（知识库）的完整交接文档：设计 + 事件契约 + 里程碑拆解 |
 
-## 当前状态（2026-10-30）
+## 当前状态（2026-11-04）
 
-- 阶段 0~6.5 **全部完成**（用户空间 / 模型 / 对话 / 智能体含三态发布 / 插件与工具 / **知识库 RAG** / 提示词库）
+- 阶段 0~7 **全部完成**（用户空间 / 模型 / 对话 / 智能体含三态发布 / 插件与工具 / **知识库 RAG** / 提示词库 /
+  **可观测性基座**）
 - **路线图已升级 v2**：定位「**可版本化、可观测、可评测的 Agent 架构平台**」；v1 的 7~11 重排为 7~13，
   新增可观测性（7）/ 评测（8）/ 架构即快照（10），NL2SQL 降级为 13 内按需项（映射见 ROADMAP §1）
 - 核心链路：解析（builtin / **MinerU**）→ 切片 → BGE-M3 dense+sparse 写 Milvus ∥ BM25 写 ES →
@@ -23,7 +24,9 @@
   （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、卡片来源标签、单击看全文、最多 3 条并排对比
 - 环境：`.wslconfig` 已生效（MemTotal ≈ 25.2GB）；解析大 PDF 时 MinerU 占 ~3GB、把 CPU 打满，
   rerank 可能撞超时并降级 RRF（超时已是环境变量 `MINICOZE_RERANK_TIMEOUT_SEC`，`docker/.env` 现设 20s）
-- 下一步：**阶段 7（可观测性基座：token/成本面板 + trace span，零新中间件）**；
+- 阶段 7 收口：成本面板（按天 / 按智能体 / 按模型）+ `trace_span` 时间线 + 模型定价 `{input, output, cache_read}`
+  （同步自 `models.json` 的 `cost`）；验收脚本 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
+- 下一步：**阶段 8（评测体系：数据集 / 用例 / 评分器，跑在不可变 agent version 上）**；
   开工前清账：CORS 收紧 + 补关键路径测试（见 `ROADMAP.md` §7）
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +
   给补丁；`docker/`、`frontend/`、`docs/`、`ROADMAP.md`、`AGENTS.md` 由 assistant 维护

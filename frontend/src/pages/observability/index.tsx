@@ -153,9 +153,10 @@ export default function ObservabilityPage() {
           runs: acc.runs + bucket.runs,
           input: acc.input + bucket.input_tokens,
           output: acc.output + bucket.output_tokens,
+          cached: acc.cached + (bucket.cache_read_tokens ?? 0),
           cost: acc.cost + bucket.cost,
         }),
-        { runs: 0, input: 0, output: 0, cost: 0 },
+        { runs: 0, input: 0, output: 0, cached: 0, cost: 0 },
       ),
     [buckets],
   );
@@ -171,6 +172,19 @@ export default function ObservabilityPage() {
     { title: '输入 tokens', dataIndex: 'input_tokens', key: 'in', width: 130, align: 'right', render: fmtTokens },
     { title: '输出 tokens', dataIndex: 'output_tokens', key: 'out', width: 130, align: 'right', render: fmtTokens },
     {
+      title: '缓存 tokens',
+      dataIndex: 'cache_read_tokens',
+      key: 'cached',
+      width: 130,
+      align: 'right',
+      render: (n?: number) =>
+        n && n > 0 ? (
+          fmtTokens(n)
+        ) : (
+          <span style={{ color: 'var(--mc-text-tertiary)' }}>—</span>
+        ),
+    },
+    {
       title: '成本',
       dataIndex: 'cost',
       key: 'cost',
@@ -179,6 +193,11 @@ export default function ObservabilityPage() {
       render: (cost: number) => (cost > 0 ? fmtUSD(cost) : <span style={{ color: 'var(--mc-text-tertiary)' }}>未定价</span>),
     },
   ];
+  /** 缓存命中率：命中 token / 输入 token（未上报时显示 —） */
+  const hitRate =
+    totals.input > 0 && totals.cached > 0
+      ? `${((totals.cached / totals.input) * 100).toFixed(1)}%`
+      : '—';
 
   const summaryCell = (title: string, value: string, hint?: string) => (
     <div style={{ flex: 1, padding: '14px 16px', border: BORDER, borderRadius: 4 }}>
@@ -228,6 +247,7 @@ export default function ObservabilityPage() {
         {summaryCell('Run 数', String(totals.runs), '只统计已完成的 run')}
         {summaryCell('输入 tokens', fmtTokens(totals.input))}
         {summaryCell('输出 tokens', fmtTokens(totals.output))}
+        {summaryCell('缓存 tokens', fmtTokens(totals.cached), `命中率 ${hitRate}`)}
       </div>
 
       {!spaceId ? (

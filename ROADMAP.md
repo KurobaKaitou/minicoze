@@ -208,25 +208,38 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
 
 ---
 
-### 阶段 7：可观测性基座 🚧 进行中（M1 表结构已落，2026-10-31）
+### 阶段 7：可观测性基座 ✅ 完成（2026-11-04）
 
 > 一句话：把已经躺在 `run_record.usage` / `first_token_at` 里的数据变成面板，并补上 span 级追踪。
 > 这是「可观测 → 可评测 → 可重构」链条的第一环，也是全路线图唯一**零新中间件**的阶段。
 
-| 交付项 | 说明 |
+| 交付项 | 落地情况 |
 | --- | --- |
-| 模型定价 | `model_instance` 加 `pricing jsonb`（input/output 每 1M token 单价 + 币种）；与 `capability` 分离——价格不是能力 |
-| run 成本 | `run_record` 加 `cost`（bigint 微美元）+ `model_pricing jsonb` 快照——**落库时即算即存**，价格后续变更不影响历史口径；存量 run 靠已有 `usage` 一次性回填 |
-| `trace_span` 表 | run 下的执行片段：`run_id / parent_span_id / span_type(llm/tool/retrieval/node 预留) / name / status(ok/error/degraded) / start_at / end_at / duration_ms / prompt_tokens / completion_tokens / meta jsonb` |
-| chat 链路埋点 | ① 每次 LLM 流式调用（ReAct 每轮一条，含**本轮** usage / 首 token 延迟——现有 `outcome.Usage` 是跨轮累加值，拆轮在此顺手完成）② 每次 `Binding.Invoke` 工具执行（入参摘要 / 耗时 / 截断 / 错误）③ RAG 召回（各路分数、RRF 名次、rerank 分、degraded 与否——`RetrieveForChat` 已返回现成结构） |
-| 轨迹接口扩展 | trajectory 返回 span 列表；Agent IDE 轨迹 Tab 升级为 span 时间线 |
-| 观测页 | 成本仪表盘：按天 / 按智能体 / 按模型三条曲线 + 单 run 成本分解；预算上限告警（可选） |
+| 模型定价 | `model_instance.pricing jsonb`，形状由 IDL `pricing.ModelPricing` 定义：`input / output / cache_read`（每 1M token 的美元数，models.dev 口径）。同步模型时 `catalog` 读内嵌 `models.json` 的 `cost` 段落库，也可在模型编辑弹窗手改；与 `capability` 分离——价格不是能力 |
+| run 成本 | `run_record` 加 `space_id` / `cost`（bigint 微美元）/ `model_pricing`（快照）。口径 `(in−cache_read)×input + cache_read×cache_read + out×output`，**落库时即算即存**，改价不改历史；未定价 cost=0 |
+| 缓存命中 | `usage.cache_read_tokens` 取 eino `PromptTokenDetails.CachedTokens`（DeepSeek / GLM 均上报），观测页展示缓存 tokens 与命中率 |
+| `trace_span` 表 | llm / tool / retrieve / run 四类 span；`meta` 存 timings / overlap / arguments / rerank 等信息 |
+| chat 链路埋点 | 每轮 LLM 一条（含**本轮** tokens）、每次工具一条、每轮检索一条（rerank 降级记 `degraded`）、失败补 run span |
+| 接口 | `GET /api/observability/cost/summary`（day / agent / model 分组 + label 注入 + 空间鉴权）、`GET /api/conversation/trajectory/spans` |
+| 观测页 | 总成本 / Run 数 / 输入·输出·缓存 tokens 概览 + 按天折线、按 agent/model 横向条形 + 明细表 + 未定价提示 |
+| 轨迹时间线 | Agent IDE 轨迹 Tab 的「执行片段」瀑布图（llm/tool/retrieve 片段 + 耗时 + 单轮用量含缓存读取） |
 
-**里程碑**：M1 定价 + 成本落库与存量回填 → M2 `trace_span` 表 + chat 埋点 →
-M3 轨迹时间线 + 观测页（M4 预算告警 / SSE 实时 span 可选）。
+**验收（`probe/m7e2e`，2026-11-04）**：14 OK / 0 FAIL / 1 SKIP —— 成本逐条重算与落库一致、逐日聚合
+`runs/tokens/cache/cost` 全对齐、非成员空间查不到数据、`sum(llm.tokens)==run.usage`、轨迹 cache 字段与库一致；
+「未定价 → cost=0」因当前库里没有未定价 run 而 SKIP（清空某模型定价跑一轮即覆盖）。
 
-**验收标准**：跑一轮带工具 + 知识库的对话，轨迹里能看到每次 LLM 调用 / 工具调用 / 检索的
-耗时与 token；成本面板三条曲线出数；改一次定价，历史 run 成本不变（快照生效）。
+**与计划的偏差（有意为之）**
+- `pricing` 走 **IDL 结构体**而非 jsonb 字符串：ORM 侧 `serializer:json` 声明式，与 `capability` /
+  `parameters` / `usage` 同款，彻底消灭手工 json 解析（`22P02 invalid input syntax for type json` 一类问题
+  从构造上不可能再出现）。
+- 值对象**不跨域**：`modelmgr/entity.Pricing`（当前价）与 `conversation/entity.ModelPricing`（完成时快照）
+  各持一份，搬运只发生在 application 层，保住「七个域互不 import」这条铁律。
+- 存量回填作废：库里已无历史 run，新 run 一律带 `space_id / cost / 快照`。
+
+**遗留（不阻塞）**
+- `chat.go` 成功路径的 llm span `meta` 未带 `cache_read_tokens`（失败路径已带）→ 轨迹里 llm 片段行尾的
+  「缓存 xK」标签暂不显示，前端已按「缺省即隐藏」处理。
+- 未定价 run 的 `model_pricing` 落全零对象而非 NULL → 轨迹会显示「入价 $0 / 出价 $0」。
 
 **新中间件**：零。
 

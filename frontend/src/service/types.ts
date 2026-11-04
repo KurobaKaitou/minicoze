@@ -823,6 +823,8 @@ export interface TrajectoryRun {
   /** 未上报时缺省，UI 显示「未报告」而不是 0 */
   input_tokens?: number;
   output_tokens?: number;
+  /** 命中前缀缓存的输入 token（已含在 input_tokens 里）；未上报时缺省 */
+  cache_read_tokens?: number;
   /** 本轮消息，时间正序 */
   messages: TrajectoryMessage[];
   /**

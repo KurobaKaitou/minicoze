@@ -849,6 +849,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 命中前缀缓存的 token 数：跟在耗时前面，弱化显示 */
+.traj-spans-cached {
+  color: var(--mc-text-tertiary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .traj-spans-detail {
   margin: 2px 0 4px;
   padding: 6px 8px;

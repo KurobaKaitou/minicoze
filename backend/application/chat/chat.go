@@ -333,7 +333,13 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 	}
 
 	cost := conversationEntity.CostMicroUSD(usage, pricing)
-	if err = s.ConversationSVC.StepRunRecordCompleted(ctx, runID, firstTokenAt, usage, cost, pricing); err != nil {
+
+	var pricingSnapshot *conversationEntity.ModelPricing
+	if pricing.Priced() {
+		pricingSnapshot = &pricing
+	}
+
+	if err = s.ConversationSVC.StepRunRecordCompleted(ctx, runID, firstTokenAt, usage, cost, pricingSnapshot); err != nil {
 		return resp, s.streamFailed(ctx, send, runID, fmt.Errorf("step run record: %w", err))
 	}
 	if sendErr := send(EventChatCompleted, map[string]any{
@@ -667,12 +673,15 @@ func (s *ApplicationService) runReActLoop(ctx context.Context, send SendFunc, ru
 				}
 				outcome.Usage.InputTokens += int64(u.PromptTokens)
 				outcome.Usage.OutputTokens += int64(u.CompletionTokens)
+				outcome.Usage.CacheReadTokens += int64(u.PromptTokenDetails.CachedTokens)
+
 				roundUsage.InputTokens += int64(u.PromptTokens)
 				roundUsage.OutputTokens += int64(u.CompletionTokens)
+				roundUsage.CacheReadTokens += int64(u.PromptTokenDetails.CachedTokens)
 			}
 		}
 		respReader.Close()
-		spans.addLLMSpan(roundStart, time.Now().UnixMilli(), roundUsage, conversationEntity.SpanStatusOK, map[string]any{"round": round})
+		spans.addLLMSpan(roundStart, time.Now().UnixMilli(), roundUsage, conversationEntity.SpanStatusOK, map[string]any{"round": round, "cache_read_tokens": roundUsage.CacheReadTokens})
 		full, concatErr := schema.ConcatMessages(chunks)
 		if concatErr != nil {
 			return nil, fmt.Errorf("concat stream chunks: %w", concatErr)

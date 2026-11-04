@@ -16,7 +16,8 @@ struct CostBucket {
     3: required i64 runs          // run 数
     4: required i64 input_tokens
     5: required i64 output_tokens
-    6: required i64 cost          // 微美元；无定价的 run 计 0
+    6: required i64 cache_read_tokens
+    7: required i64 cost          // 微美元；无定价的 run 计 0
 }
 
 struct CostSummaryRequest {

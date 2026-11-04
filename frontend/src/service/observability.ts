@@ -7,6 +7,8 @@ export interface CostBucket {
   runs: number;
   input_tokens: number;
   output_tokens: number;
+  /** 命中前缀缓存的输入 token（已含在 input_tokens 里） */
+  cache_read_tokens?: number;
   cost: number;
 }
 

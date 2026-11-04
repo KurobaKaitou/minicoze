@@ -23,11 +23,12 @@ type CostBucket struct {
 	// 展示名（agent 名 / 模型名）；day 桶为空
 	Label *string `thrift:"label,2,optional" form:"label" json:"label,omitempty" query:"label"`
 	// run 数
-	Runs         int64 `thrift:"runs,3,required" form:"runs,required" json:"runs,required" query:"runs,required"`
-	InputTokens  int64 `thrift:"input_tokens,4,required" form:"input_tokens,required" json:"input_tokens,required" query:"input_tokens,required"`
-	OutputTokens int64 `thrift:"output_tokens,5,required" form:"output_tokens,required" json:"output_tokens,required" query:"output_tokens,required"`
+	Runs            int64 `thrift:"runs,3,required" form:"runs,required" json:"runs,required" query:"runs,required"`
+	InputTokens     int64 `thrift:"input_tokens,4,required" form:"input_tokens,required" json:"input_tokens,required" query:"input_tokens,required"`
+	OutputTokens    int64 `thrift:"output_tokens,5,required" form:"output_tokens,required" json:"output_tokens,required" query:"output_tokens,required"`
+	CacheReadTokens int64 `thrift:"cache_read_tokens,6,required" form:"cache_read_tokens,required" json:"cache_read_tokens,required" query:"cache_read_tokens,required"`
 	// 微美元；无定价的 run 计 0
-	Cost int64 `thrift:"cost,6,required" form:"cost,required" json:"cost,required" query:"cost,required"`
+	Cost int64 `thrift:"cost,7,required" form:"cost,required" json:"cost,required" query:"cost,required"`
 }
 
 func NewCostBucket() *CostBucket {
@@ -62,6 +63,10 @@ func (p *CostBucket) GetOutputTokens() (v int64) {
 	return p.OutputTokens
 }
 
+func (p *CostBucket) GetCacheReadTokens() (v int64) {
+	return p.CacheReadTokens
+}
+
 func (p *CostBucket) GetCost() (v int64) {
 	return p.Cost
 }
@@ -72,7 +77,8 @@ var fieldIDToName_CostBucket = map[int16]string{
 	3: "runs",
 	4: "input_tokens",
 	5: "output_tokens",
-	6: "cost",
+	6: "cache_read_tokens",
+	7: "cost",
 }
 
 func (p *CostBucket) IsSetLabel() bool {
@@ -87,6 +93,7 @@ func (p *CostBucket) Read(iprot thrift.TProtocol) (err error) {
 	var issetRuns bool = false
 	var issetInputTokens bool = false
 	var issetOutputTokens bool = false
+	var issetCacheReadTokens bool = false
 	var issetCost bool = false
 
 	if _, err = iprot.ReadStructBegin(); err != nil {
@@ -152,6 +159,15 @@ func (p *CostBucket) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField6(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetCacheReadTokens = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 7:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField7(iprot); err != nil {
+					goto ReadFieldError
+				}
 				issetCost = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
@@ -189,8 +205,13 @@ func (p *CostBucket) Read(iprot thrift.TProtocol) (err error) {
 		goto RequiredFieldNotSetError
 	}
 
-	if !issetCost {
+	if !issetCacheReadTokens {
 		fieldId = 6
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetCost {
+		fieldId = 7
 		goto RequiredFieldNotSetError
 	}
 	return nil
@@ -274,6 +295,17 @@ func (p *CostBucket) ReadField6(iprot thrift.TProtocol) error {
 	} else {
 		_field = v
 	}
+	p.CacheReadTokens = _field
+	return nil
+}
+func (p *CostBucket) ReadField7(iprot thrift.TProtocol) error {
+
+	var _field int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
 	p.Cost = _field
 	return nil
 }
@@ -306,6 +338,10 @@ func (p *CostBucket) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField6(oprot); err != nil {
 			fieldId = 6
+			goto WriteFieldError
+		}
+		if err = p.writeField7(oprot); err != nil {
+			fieldId = 7
 			goto WriteFieldError
 		}
 	}
@@ -414,10 +450,10 @@ WriteFieldEndError:
 }
 
 func (p *CostBucket) writeField6(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("cost", thrift.I64, 6); err != nil {
+	if err = oprot.WriteFieldBegin("cache_read_tokens", thrift.I64, 6); err != nil {
 		goto WriteFieldBeginError
 	}
-	if err := oprot.WriteI64(p.Cost); err != nil {
+	if err := oprot.WriteI64(p.CacheReadTokens); err != nil {
 		return err
 	}
 	if err = oprot.WriteFieldEnd(); err != nil {
@@ -428,6 +464,23 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 6 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 6 end error: ", p), err)
+}
+
+func (p *CostBucket) writeField7(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("cost", thrift.I64, 7); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.Cost); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 7 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 7 end error: ", p), err)
 }
 
 func (p *CostBucket) String() string {

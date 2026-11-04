@@ -44,7 +44,7 @@ type MessageRepository interface {
 type RunRepository interface {
 	Create(ctx context.Context, runDO *entity.Run) error
 	StepToInProgress(ctx context.Context, runID int64) error
-	StepToCompleted(ctx context.Context, runID, firstTokenAt, cost int64, usage *entity.Usage, modelPricing entity.ModelPricing) error
+	StepToCompleted(ctx context.Context, runID, firstTokenAt, cost int64, usage *entity.Usage, modelPricing *entity.ModelPricing) error
 	StepToFailed(ctx context.Context, runID int64, lastErr string) error
 	GetByID(ctx context.Context, runID int64) (*entity.Run, error)
 	ListBySection(ctx context.Context, conversationID, sectionID int64, limit int) ([]*entity.Run, error)

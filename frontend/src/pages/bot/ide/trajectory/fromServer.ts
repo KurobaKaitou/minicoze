@@ -339,7 +339,11 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
       status,
       ttftMs,
       usage: hasUsage
-        ? { inputTokens: run.input_tokens, outputTokens: run.output_tokens }
+        ? {
+            inputTokens: run.input_tokens,
+            outputTokens: run.output_tokens,
+            cachedTokens: run.cache_read_tokens,
+          }
         : undefined,
       error: run.last_error,
     },

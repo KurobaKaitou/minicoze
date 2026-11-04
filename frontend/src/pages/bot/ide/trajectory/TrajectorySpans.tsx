@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { conversationApi } from '@/service/conversation';
 import type { TrajectorySpan } from '@/service/types';
-import { formatClock, formatDuration } from './format';
+import { formatClock, formatDuration, formatTokens } from './format';
 
 /**
  * 单轮 run 的执行片段（阶段 7 trace_span）瀑布图。
@@ -122,6 +122,8 @@ export function TrajectorySpans({ runId }: Props) {
               label: s.span_type,
               tone: 'neutral',
             };
+            // 命中前缀缓存的输入 token：只对 llm 片段有意义，缺失时为 0（不显示）
+            const cachedTokens = Number(metaOf(s).cache_read_tokens ?? 0);
             const left = ((s.start_at - windowStart) / windowMs) * 100;
             const width = Math.max((s.duration_ms / windowMs) * 100, 0.8);
             const expanded = expandedId === s.span_id;
@@ -150,6 +152,11 @@ export function TrajectorySpans({ runId }: Props) {
                   <span className="traj-spans-duration">
                     {formatDuration(s.duration_ms)}
                   </span>
+                  {s.span_type === 'llm' && cachedTokens > 0 && (
+                    <span className="traj-spans-cached">
+                      缓存 {formatTokens(cachedTokens)}
+                    </span>
+                  )}
                 </div>
                 {expanded && (
                   <pre className="traj-spans-detail">

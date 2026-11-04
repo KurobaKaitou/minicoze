@@ -11,16 +11,23 @@ type ModelPricing struct {
 }
 
 func (p ModelPricing) Priced() bool {
-	return p.Input > 0 || p.Output > 0
+	return p.Input > 0 || p.Output > 0 || p.CacheRead > 0
 }
 
 func CostMicroUSD(u *Usage, p ModelPricing) int64 {
 	if u == nil || !p.Priced() {
 		return 0
 	}
-	totalPrice := float64(u.InputTokens)*p.Input + float64(u.OutputTokens)*p.Output
-	if totalPrice <= 0 {
+	cached := u.CacheReadTokens
+	if cached < 0 {
+		cached = 0
+	}
+	if cached > u.InputTokens {
+		cached = u.InputTokens
+	}
+	total := float64(u.InputTokens-cached)*p.Input + float64(cached)*p.CacheRead + float64(u.OutputTokens)*p.Output
+	if total <= 0 {
 		return 0
 	}
-	return int64(math.Round(totalPrice))
+	return int64(math.Round(total))
 }

@@ -16,7 +16,7 @@
 ALTER TABLE model_instance
     ADD COLUMN IF NOT EXISTS pricing jsonb NOT NULL DEFAULT '{}'::jsonb;
 
-COMMENT ON COLUMN model_instance.pricing IS 'Pricing: {currency, input_per_1m, output_per_1m} (USD per 1M tokens); empty = unpriced';
+COMMENT ON COLUMN model_instance.pricing IS 'Pricing: {input, output, cache_read} (USD per 1M tokens, models.dev cost shape); all zero = unpriced';
 
 -- ------------------------------------------------------------
 -- 2. run 级成本与空间

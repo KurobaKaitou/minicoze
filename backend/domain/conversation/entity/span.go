@@ -43,10 +43,11 @@ type CostSummaryParams struct {
 }
 
 type CostBucket struct {
-	Key          string
-	Label        string
-	Runs         int64
-	InputTokens  int64
-	OutputTokens int64
-	Cost         int64
+	Key             string
+	Label           string
+	Runs            int64
+	InputTokens     int64
+	OutputTokens    int64
+	CacheReadTokens int64
+	Cost            int64
 }
