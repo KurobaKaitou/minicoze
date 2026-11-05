@@ -37,6 +37,7 @@ type ConversationService interface {
 	CreateMessage(ctx context.Context, params CreateMessageParams) (*entity.Message, error)
 	ListMessages(ctx context.Context, conversationID, userID int64, limit int) ([]*entity.Message, error)
 	AssembleHistory(ctx context.Context, conversationDO *entity.Conversation, rounds int) ([]*entity.Message, error)
+	GetOwnedMessage(ctx context.Context, messageID int64, userID int64) (*entity.Message, error)
 
 	// run record
 	CreateRunRecord(ctx context.Context, runDO *entity.Run) (*entity.Run, error)

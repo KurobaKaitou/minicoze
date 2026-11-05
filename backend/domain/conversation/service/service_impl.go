@@ -252,6 +252,20 @@ func (s *serviceImpl) AssembleHistory(ctx context.Context, conversationDO *entit
 	return messageDOs, nil
 }
 
+func (s *serviceImpl) GetOwnedMessage(ctx context.Context, messageID int64, userID int64) (*entity.Message, error) {
+	if messageID <= 0 {
+		return nil, errorx.New(errno.ErrConversationInvalidParamCode, errorx.KV("msg", "message id is required"))
+	}
+	messageDO, err := s.MessageRepo.GetByID(ctx, messageID)
+	if err != nil {
+		return nil, errorx.New(errno.ErrConversationNotFoundCode)
+	}
+	if _, err := s.getOwnedConversation(ctx, messageDO.ConversationID, userID); err != nil {
+		return nil, err
+	}
+	return messageDO, nil
+}
+
 func (s *serviceImpl) CreateRunSpans(ctx context.Context, spans []*entity.Span) error {
 	if len(spans) == 0 {
 		return nil

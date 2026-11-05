@@ -32,6 +32,9 @@ type Message struct {
 	CreatedAt        int64          `gorm:"column:created_at;not null;autoCreateTime:milli;comment:Creation Time (Milliseconds)" json:"created_at"`                 // Creation Time (Milliseconds)
 	UpdatedAt        int64          `gorm:"column:updated_at;not null;autoUpdateTime:milli;comment:Update Time (Milliseconds)" json:"updated_at"`                   // Update Time (Milliseconds)
 	DeletedAt        gorm.DeletedAt `gorm:"column:deleted_at;comment:Deletion Time (Milliseconds)" json:"deleted_at"`                                               // Deletion Time (Milliseconds)
+	Feedback         int16          `gorm:"column:feedback;not null;comment:User Feedback: 0 none / 1 like / 2 dislike" json:"feedback"`                            // User Feedback: 0 none / 1 like / 2 dislike
+	FeedbackAt       int64          `gorm:"column:feedback_at;not null;comment:Feedback Time (Milliseconds)" json:"feedback_at"`                                    // Feedback Time (Milliseconds)
+	FeedbackNote     string         `gorm:"column:feedback_note;not null;comment:Feedback Note" json:"feedback_note"`                                               // Feedback Note
 }
 
 // TableName Message's table name

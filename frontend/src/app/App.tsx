@@ -24,6 +24,7 @@ const SettingsPage = lazy(() => import('@/pages/settings'));
 const AppsPage = lazy(() => import('@/pages/apps'));
 const TemplatesPage = lazy(() => import('@/pages/templates'));
 const ObservabilityPage = lazy(() => import('@/pages/observability'));
+const EvalPage = lazy(() => import('@/pages/eval'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -143,6 +144,7 @@ export default function App() {
                   <Route path="/apps" element={<AppsPage />} />
                   <Route path="/templates" element={<TemplatesPage />} />
                   <Route path="/observability" element={<ObservabilityPage />} />
+                  <Route path="/eval" element={<EvalPage />} />
                 </Route>
                 <Route path="*" element={<Navigate to="/bot" replace />} />
               </Routes>

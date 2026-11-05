@@ -7,6 +7,7 @@ include "./plugin/plugin.thrift"
 include "./knowledge/knowledge.thrift"
 include "./prompt/prompt.thrift"
 include "./observability/observability.thrift"
+include "./eval/eval.thrift"
 
 
 namespace go minicoze

@@ -27,6 +27,7 @@ import (
 
 	agentEntity "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/entity"
 	conversationEntity "github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
+	evalEntity "github.com/KurobaKaitou/minicoze/backend/domain/eval/entity"
 	knowledgeEntity "github.com/KurobaKaitou/minicoze/backend/domain/knowledge/entity"
 	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	pluginEntity "github.com/KurobaKaitou/minicoze/backend/domain/plugin/entity"
@@ -92,6 +93,15 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 	},
 	"domain/prompt/internal/dal/query": {
 		"prompt_resource": {},
+	},
+	"domain/eval/internal/dal/query": {
+		"eval_dataset": {},
+		"eval_case": {
+			"expected": &evalEntity.Expectation{},
+			"scorers":  &[]evalEntity.Scorer{},
+		},
+		"eval_run":    {},
+		"eval_result": {},
 	},
 }
 

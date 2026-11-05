@@ -48,6 +48,9 @@ func newMessage(db *gorm.DB, opts ...gen.DOOption) message {
 	_message.CreatedAt = field.NewInt64(tableName, "created_at")
 	_message.UpdatedAt = field.NewInt64(tableName, "updated_at")
 	_message.DeletedAt = field.NewField(tableName, "deleted_at")
+	_message.Feedback = field.NewInt16(tableName, "feedback")
+	_message.FeedbackAt = field.NewInt64(tableName, "feedback_at")
+	_message.FeedbackNote = field.NewString(tableName, "feedback_note")
 
 	_message.fillFieldMap()
 
@@ -78,6 +81,9 @@ type message struct {
 	CreatedAt        field.Int64  // Creation Time (Milliseconds)
 	UpdatedAt        field.Int64  // Update Time (Milliseconds)
 	DeletedAt        field.Field  // Deletion Time (Milliseconds)
+	Feedback         field.Int16  // User Feedback: 0 none / 1 like / 2 dislike
+	FeedbackAt       field.Int64  // Feedback Time (Milliseconds)
+	FeedbackNote     field.String // Feedback Note
 
 	fieldMap map[string]field.Expr
 }
@@ -114,6 +120,9 @@ func (m *message) updateTableName(table string) *message {
 	m.CreatedAt = field.NewInt64(table, "created_at")
 	m.UpdatedAt = field.NewInt64(table, "updated_at")
 	m.DeletedAt = field.NewField(table, "deleted_at")
+	m.Feedback = field.NewInt16(table, "feedback")
+	m.FeedbackAt = field.NewInt64(table, "feedback_at")
+	m.FeedbackNote = field.NewString(table, "feedback_note")
 
 	m.fillFieldMap()
 
@@ -130,7 +139,7 @@ func (m *message) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (m *message) fillFieldMap() {
-	m.fieldMap = make(map[string]field.Expr, 20)
+	m.fieldMap = make(map[string]field.Expr, 23)
 	m.fieldMap["id"] = m.ID
 	m.fieldMap["run_id"] = m.RunID
 	m.fieldMap["conversation_id"] = m.ConversationID
@@ -151,6 +160,9 @@ func (m *message) fillFieldMap() {
 	m.fieldMap["created_at"] = m.CreatedAt
 	m.fieldMap["updated_at"] = m.UpdatedAt
 	m.fieldMap["deleted_at"] = m.DeletedAt
+	m.fieldMap["feedback"] = m.Feedback
+	m.fieldMap["feedback_at"] = m.FeedbackAt
+	m.fieldMap["feedback_note"] = m.FeedbackNote
 }
 
 func (m message) clone(db *gorm.DB) message {

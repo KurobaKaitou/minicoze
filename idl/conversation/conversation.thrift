@@ -120,6 +120,17 @@ struct DebugSessionResponse {
     2: required string msg
     3: required DebugSessionData data
 }
+// 消息点踩（阶段 8：反馈闭环，点踩后可一键转评测用例）
+struct MessageFeedbackRequest {
+    1: required i64 message_id (agw.js_conv = "str", api.js_conv = "true")
+    2: required i16 feedback // 0 = 取消 / 1 = 赞 / 2 = 踩
+    3: optional string note
+}
+
+struct MessageFeedbackResponse {
+    1: required i32 code
+    2: required string msg
+}
 
 service ConversationService {
     ClearHistoryResponse ClearHistory(1: ClearHistoryRequest request) (api.post = "/api/conversation/clear_history")
@@ -129,4 +140,6 @@ service ConversationService {
     DebugSessionResponse GetDebugSession(1: DebugSessionRequest request) (api.get = "/api/conversation/debug_session")
 
     ListTrajectorySpansResponse ListTrajectorySpans(1: ListTrajectorySpansRequest request) (api.get = "/api/conversation/trajectory/spans")
+
+    MessageFeedbackResponse MessageFeedback(1: MessageFeedbackRequest request) (api.post = "/api/conversation/message/feedback")
 }

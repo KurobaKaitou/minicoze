@@ -67,7 +67,7 @@ type modelInstance struct {
 	CreatedAt       field.Int64  // Creation Time (Milliseconds)
 	UpdatedAt       field.Int64  // Update Time (Milliseconds)
 	DeletedAt       field.Field  // Deletion Time (Milliseconds)
-	Pricing         field.Field  // Pricing: {currency, input_per_1m, output_per_1m} (USD per 1M tokens); empty = unpriced
+	Pricing         field.Field  // Pricing: {input, output, cache_read} (USD per 1M tokens, models.dev cost shape); all zero = unpriced
 
 	fieldMap map[string]field.Expr
 }

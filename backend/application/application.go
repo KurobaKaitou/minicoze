@@ -8,6 +8,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/application/base/appinfra"
 	"github.com/KurobaKaitou/minicoze/backend/application/chat"
 	"github.com/KurobaKaitou/minicoze/backend/application/conversation"
+	"github.com/KurobaKaitou/minicoze/backend/application/eval"
 	"github.com/KurobaKaitou/minicoze/backend/application/knowledge"
 	"github.com/KurobaKaitou/minicoze/backend/application/modelmgr"
 	"github.com/KurobaKaitou/minicoze/backend/application/observability"
@@ -28,6 +29,7 @@ type basicServices struct {
 	knowledgeSVC     *knowledge.ApplicationService
 	promptSVC        *prompt.ApplicationService
 	observabilitySVC *observability.ApplicationService
+	evalSVC          *eval.ApplicationService
 }
 
 func Init(ctx context.Context) (err error) {
@@ -62,6 +64,8 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 	promptSVC := prompt.InitService(ctx, infra.DB, userDomain)
 	// observability
 	observabilitySVC := observability.InitService(conversationDomain, userDomain, agentDomain, modelDomain)
+	// eval
+	evalSVC := eval.InitService(ctx, infra.DB, userDomain, conversationDomain)
 	return &basicServices{
 		infra:            infra,
 		userSVC:          userSVC,
@@ -73,5 +77,6 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 		knowledgeSVC:     knowledgeSVC,
 		promptSVC:        promptSVC,
 		observabilitySVC: observabilitySVC,
+		evalSVC:          evalSVC,
 	}, nil
 }

@@ -7,6 +7,7 @@ import {
   AppstoreOutlined,
   CodeOutlined,
   FolderOutlined,
+  ExperimentOutlined,
   LineChartOutlined,
   LogoutOutlined,
   MoonOutlined,
@@ -33,6 +34,7 @@ const NAV_ITEMS = [
   { to: '/templates', label: t('nav.templates'), icon: ShopOutlined },
   { to: '/models', label: t('nav.models'), icon: ApiOutlined },
   { to: '/observability', label: t('nav.observability'), icon: LineChartOutlined },
+  { to: '/eval', label: t('nav.eval'), icon: ExperimentOutlined },
   { to: '/develop', label: t('nav.develop'), icon: CodeOutlined },
 ];
 
@@ -70,6 +72,7 @@ export function BasicLayout() {
     { to: '/templates', label: t('nav.templates') },
     { to: '/models', label: t('nav.models') },
     { to: '/observability', label: t('nav.observability') },
+    { to: '/eval', label: t('nav.eval') },
     { to: '/develop', label: t('nav.develop') },
   ];
 
