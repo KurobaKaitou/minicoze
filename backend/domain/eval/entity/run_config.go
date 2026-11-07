@@ -1,0 +1,13 @@
+package entity
+
+type RunConfig struct {
+	Repeat        int32         `json:"repeat,omitempty"`
+	PassThreshold int32         `json:"pass_threshold,omitempty"`
+	Cases         []*CaseConfig `json:"cases,omitempty"`
+}
+
+type CaseConfig struct {
+	CaseID  int64     `json:"case_id"`
+	Weight  int16     `json:"weight,omitempty"`
+	Scorers []*Scorer `json:"scorers,omitempty"`
+}

@@ -75,3 +75,38 @@ func _updateevaldatasetMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _runMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _cancelevalrunMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _createevalrunMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _getevalrunMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _listevalrunsMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _versionMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _listevalversionsMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}

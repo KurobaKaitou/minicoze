@@ -3,19 +3,36 @@ package eval
 import (
 	"context"
 
+	chatApp "github.com/KurobaKaitou/minicoze/backend/application/chat"
+	agentService "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/service"
 	conversationService "github.com/KurobaKaitou/minicoze/backend/domain/conversation/service"
 	evalRepository "github.com/KurobaKaitou/minicoze/backend/domain/eval/repository"
 	evalService "github.com/KurobaKaitou/minicoze/backend/domain/eval/service"
 	userService "github.com/KurobaKaitou/minicoze/backend/domain/user/service"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"gorm.io/gorm"
 )
 
-func InitService(ctx context.Context, db *gorm.DB, userSVC userService.UserService, conversationSVC conversationService.ConversationService) *ApplicationService {
+func InitService(ctx context.Context, db *gorm.DB,
+	userSVC userService.UserService,
+	conversationSVC conversationService.ConversationService,
+	agentSVC agentService.SingleAgentService,
+	chatSVC *chatApp.ApplicationService) *ApplicationService {
 	ApplicationSVC.DomainSVC = evalService.NewEvalDomain(ctx, &evalService.Components{
 		DatasetRepo: evalRepository.NewDatasetRepo(db),
 		CaseRepo:    evalRepository.NewCaseRepo(db),
+		RunRepo:     evalRepository.NewRunRepo(db),
+		ResultRepo:  evalRepository.NewResultRepo(db),
 	})
 	ApplicationSVC.UserSVC = userSVC
 	ApplicationSVC.ConversationSVC = conversationSVC
+	ApplicationSVC.AgentSVC = agentSVC
+	ApplicationSVC.ChatSVC = chatSVC
+	// 崩溃恢复：把上次进程遗留的 pending/running 标 failed
+	if n, err := ApplicationSVC.DomainSVC.MarkInterruptedRuns(ctx); err != nil {
+		logs.CtxErrorf(ctx, "[eval] mark interrupted runs failed: %v", err)
+	} else if n > 0 {
+		logs.CtxWarnf(ctx, "[eval] marked %d interrupted eval runs as failed", n)
+	}
 	return ApplicationSVC
 }

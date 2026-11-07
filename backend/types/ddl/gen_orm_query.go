@@ -100,7 +100,9 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 			"expected": &evalEntity.Expectation{},
 			"scorers":  &[]evalEntity.Scorer{},
 		},
-		"eval_run":    {},
+		"eval_run": {
+			"config": &evalEntity.RunConfig{},
+		},
 		"eval_result": {},
 	},
 }

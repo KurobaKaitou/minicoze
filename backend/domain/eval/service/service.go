@@ -44,6 +44,18 @@ type UpdateCaseParams struct {
 	Enabled  *bool
 }
 
+type CreateRunParams struct {
+	SpaceID      int64
+	DatasetID    int64
+	AgentID      int64
+	VersionID    int64
+	Version      string
+	JudgeModelID int64
+	Config       *entity.RunConfig
+	CaseTotal    int32
+	CreatorID    int64
+}
+
 type EvalService interface {
 	CreateDataset(ctx context.Context, params CreateDatasetParams) (*entity.Dataset, error)
 	UpdateDataset(ctx context.Context, params UpdateDatasetParams) (*entity.Dataset, error)
@@ -56,4 +68,16 @@ type EvalService interface {
 	DeleteCase(ctx context.Context, caseID int64) error
 	GetCase(ctx context.Context, caseID int64) (*entity.Case, error)
 	ListCases(ctx context.Context, datasetID int64, enabledOnly bool) ([]*entity.Case, error)
+
+	CreateRun(ctx context.Context, params CreateRunParams) (*entity.Run, error)
+	GetRun(ctx context.Context, runID int64) (*entity.Run, error)
+	ListRuns(ctx context.Context, datasetID int64, limit int) ([]*entity.Run, error)
+	StepRunRunning(ctx context.Context, runID int64) error
+	StepRunProgress(ctx context.Context, runID int64, casePassed, scoreSum, caseTotal int32) error
+	FinishRun(ctx context.Context, runID int64, casePassed, scoreSum, caseTotal int32) error
+	FailRun(ctx context.Context, runID int64, reason string) error
+	CancelRun(ctx context.Context, runID int64) error
+	MarkInterruptedRuns(ctx context.Context) (int64, error)
+	CreateResult(ctx context.Context, resultDO *entity.Result) error
+	ListResults(ctx context.Context, runID int64) ([]*entity.Result, error)
 }

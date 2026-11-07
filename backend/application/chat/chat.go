@@ -92,7 +92,7 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 	uid := ctxutil.MustGetUIDFromCtx(ctx)
 	content := strings.TrimSpace(req.GetContent())
 
-	target, err := s.resolveTarget(ctx, uid, req.GetConversationID(), req.GetAgentID(), req.GetDraftMode())
+	target, err := s.resolveTarget(ctx, uid, req.GetConversationID(), req.GetAgentID(), req.GetDraftMode(), req.GetVersionID())
 	if err != nil {
 		return nil, err
 	}
@@ -352,7 +352,10 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 	return resp, nil
 }
 
-func (s *ApplicationService) resolveTarget(ctx context.Context, userID, conversationID, agentID int64, draftMode bool) (*chatTarget, error) {
+func (s *ApplicationService) resolveTarget(ctx context.Context, userID, conversationID, agentID int64, draftMode bool, versionID int64) (*chatTarget, error) {
+	if versionID > 0 {
+		return s.resolveAgentVersionTarget(ctx, agentID, versionID, conversationID, userID)
+	}
 	if agentID > 0 {
 		return s.resolveAgentTarget(ctx, agentID, userID, draftMode)
 	}
@@ -822,6 +825,50 @@ func (s *ApplicationService) invokeTool(ctx context.Context, send SendFunc, tc s
 		logs.CtxWarnf(ctx, "[tool] send tool.call result failed: %v", sendErr)
 	}
 	return outcome
+}
+
+func (s *ApplicationService) resolveAgentVersionTarget(ctx context.Context, agentID, versionID, conversationID, userID int64) (*chatTarget, error) {
+	versionDO, _, err := s.SingleAgentSVC.GetRunnableVersion(ctx, agentID, versionID, userID)
+	if err != nil {
+		return nil, err
+	}
+	modelID, err := conv.StrToInt64(versionDO.ModelInfo.ModelID)
+	if err != nil || modelID <= 0 {
+		return nil, errorx.New(errno.ErrAgentInvalidParamCode, errorx.KV("msg", "agent version has no valid model found"))
+	}
+	var conversationDO *conversationEntity.Conversation
+	if conversationID > 0 {
+		conversationDO, err = s.ConversationSVC.GetConversation(ctx, conversationID, userID)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		conversationDO, err = s.ConversationSVC.CreateConversation(ctx, conversationService.CreateConversationParams{
+			CreatorID: userID,
+			ModelID:   modelID,
+			Name:      versionDO.Name,
+			AgentID:   agentID,
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	bindings, bindErr := s.loadBindings(ctx, versionDO.Plugin)
+	if bindErr != nil {
+		logs.CtxErrorf(ctx, "[chat] agent %d version %d load bindings failed: %v", agentID, versionID, bindErr)
+	}
+	return &chatTarget{
+		conversationDO:      conversationDO,
+		modelID:             modelID,
+		systemPrompt:        resolveAgentPrompt(versionDO.Prompt),
+		historyRounds:       resolveHistoryRounds(versionDO.ModelInfo.ContextRounds),
+		temperature:         &versionDO.ModelInfo.Temperature,
+		topP:                &versionDO.ModelInfo.TopP,
+		maxCompletionTokens: &versionDO.ModelInfo.MaxTokens,
+		knowledgeIDs:        parseKnowledgeIDs(versionDO.Knowledge),
+		spaceID:             versionDO.SpaceID,
+		bindings:            bindings,
+	}, nil
 }
 
 func checkParams(_ context.Context, req *chat.StreamChatRequest) error {

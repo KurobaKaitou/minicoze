@@ -46,4 +46,7 @@ type SingleAgentService interface {
 	PublishDraft(ctx context.Context, params PublishVersionParams, userID int64) (string, error)
 	ListPublishHistory(ctx context.Context, agentID, userID int64) ([]*entity.AgentPublish, error)
 	GetRunnableAgent(ctx context.Context, agentID int64, userID int64, draftMode bool) (*entity.AgentDraft, error)
+
+	GetRunnableVersion(ctx context.Context, agentID, versionID, userID int64) (*entity.AgentDraft, *entity.AgentVersionInfo, error)
+	ListVersions(ctx context.Context, agentID, userID int64) ([]*entity.AgentVersionInfo, error)
 }

@@ -2,9 +2,16 @@ package eval
 
 import (
 	"context"
+	"fmt"
+	"strconv"
+	"time"
 
+	"github.com/KurobaKaitou/minicoze/backend/api/model/chat"
 	"github.com/KurobaKaitou/minicoze/backend/api/model/eval"
 	"github.com/KurobaKaitou/minicoze/backend/application/base/ctxutil"
+	chatApp "github.com/KurobaKaitou/minicoze/backend/application/chat"
+	agentEntity "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/entity"
+	agentService "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/service"
 	conversationEntity "github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
 	conversationService "github.com/KurobaKaitou/minicoze/backend/domain/conversation/service"
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/entity"
@@ -12,6 +19,8 @@ import (
 	userService "github.com/KurobaKaitou/minicoze/backend/domain/user/service"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/ptr"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 )
 
@@ -21,6 +30,8 @@ type ApplicationService struct {
 	DomainSVC       evalService.EvalService
 	UserSVC         userService.UserService
 	ConversationSVC conversationService.ConversationService
+	AgentSVC        agentService.SingleAgentService
+	ChatSVC         *chatApp.ApplicationService
 }
 
 func (s *ApplicationService) ListEvalDatasets(ctx context.Context, req *eval.ListEvalDatasetsRequest) (resp *eval.ListEvalDatasetsResponse, err error) {
@@ -229,6 +240,306 @@ func (s *ApplicationService) DeleteEvalDataset(ctx context.Context, req *eval.De
 	}, nil
 }
 
+func (s *ApplicationService) CreateEvalRun(ctx context.Context, req *eval.CreateEvalRunRequest) (resp *eval.CreateEvalRunResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	datasetDO, err := s.DomainSVC.GetDataset(ctx, req.GetDatasetID())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, datasetDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	draftDO, versionInfo, err := s.AgentSVC.GetRunnableVersion(ctx, datasetDO.AgentID, req.GetVersionID(), uid)
+	if err != nil {
+		return nil, err
+	}
+	cases, err := s.DomainSVC.ListCases(ctx, datasetDO.ID, true)
+	if err != nil {
+		return nil, err
+	}
+	if len(cases) == 0 {
+		return nil, errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", "dataset has no enabled case"))
+	}
+	runDO, err := s.DomainSVC.CreateRun(ctx, evalService.CreateRunParams{
+		SpaceID:      datasetDO.SpaceID,
+		DatasetID:    datasetDO.ID,
+		AgentID:      datasetDO.AgentID,
+		VersionID:    req.GetVersionID(),
+		Version:      versionLabel(versionInfo),
+		JudgeModelID: req.GetJudgeModelID(),
+		Config:       buildRunConfig(cases),
+		CaseTotal:    int32(len(cases)),
+		CreatorID:    uid,
+	})
+	if err != nil {
+		return nil, err
+	}
+	go s.executeRun(context.WithoutCancel(ctx), runDO.ID, draftDO)
+	return &eval.CreateEvalRunResponse{
+		Code: 0,
+		Data: runDo2To(runDO),
+	}, nil
+}
+
+func (s *ApplicationService) executeRun(ctx context.Context, runID int64, draftDO *agentEntity.AgentDraft) {
+	runDO, err := s.DomainSVC.GetRun(ctx, runID)
+	if err != nil {
+		logs.CtxWarnf(ctx, "[eval] run %d load failed: %v", runID, err)
+		return
+	}
+	cases, err := s.DomainSVC.ListCases(ctx, runDO.DatasetID, true)
+	if err != nil {
+		if failErr := s.DomainSVC.FailRun(ctx, runID, truncateReason(err.Error())); failErr != nil {
+			logs.CtxWarnf(ctx, "[eval] run %d mark fail: %v", runID, failErr)
+		}
+		return
+	}
+	if err := s.DomainSVC.StepRunRunning(ctx, runID); err != nil {
+		logs.CtxWarnf(ctx, "[eval] run %d mark running: %v", runID, err)
+		return
+	}
+	var passed, scoreSum int32
+	for _, caseDO := range cases {
+		currentDO, getErr := s.DomainSVC.GetRun(ctx, runID)
+		if getErr != nil {
+			logs.CtxWarnf(ctx, "[eval] run %d reload fail: %v", runID, getErr)
+			return
+		}
+		if currentDO.Status == entity.RunStatusCancelled {
+			logs.CtxWarnf(ctx, "[eval] run %d canceled,stop at case %d", runID, caseDO.ID)
+			return
+		}
+		resultDO, caseErr := s.runOneCase(ctx, currentDO, caseDO, draftDO)
+		if caseErr != nil {
+			logs.CtxWarnf(ctx, "[eval] run %d case %d execute failed: %v", runID, caseDO.ID, caseErr)
+			continue
+		}
+		if resultDO.Status == int16(entity.ResultStatusPassed) {
+			passed++
+		}
+		scoreSum += int32(resultDO.Score)
+		if err := s.DomainSVC.StepRunProgress(ctx, runID, passed, scoreSum, currentDO.CaseTotal); err != nil {
+			logs.CtxWarnf(ctx, "[eval] run %d flush progress: %v", runID, err)
+		}
+	}
+	if err := s.DomainSVC.FinishRun(ctx, runID, passed, scoreSum, runDO.CaseTotal); err != nil {
+		logs.CtxWarnf(ctx, "[eval] run %d mark finished: %v", runID, err)
+	}
+}
+
+func (s *ApplicationService) runOneCase(ctx context.Context, runDO *entity.Run, caseDO *entity.Case, draftDO *agentEntity.AgentDraft) (*entity.Result, error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	startAt := time.Now()
+
+	convDO, err := s.ConversationSVC.CreateConversation(ctx, conversationService.CreateConversationParams{
+		CreatorID: runDO.CreatorID,
+		ModelID:   draftModelID(draftDO),
+		Name:      fmt.Sprintf("[eval] run %d / case %d", runDO.ID, caseDO.ID),
+		AgentID:   runDO.AgentID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create eval conversation: %w", err)
+	}
+	var (
+		answer    string
+		chatRunID int64
+	)
+	send := func(event string, data any) error {
+		payload, ok := data.(map[string]any)
+		if !ok {
+			return nil
+		}
+		switch event {
+		case chatApp.EventMessageCompleted:
+			if content, ok := payload["content"].(string); ok {
+				answer = content
+			}
+		case chatApp.EventChatCompleted:
+			if raw, ok := payload["run_id"].(string); ok {
+				if id, convErr := strconv.ParseInt(raw, 10, 64); convErr == nil {
+					chatRunID = id
+				}
+			}
+		}
+		return nil
+	}
+	_, chatErr := s.ChatSVC.StreamChat(ctx, &chat.StreamChatRequest{
+		ConversationID: ptr.Of(convDO.ID),
+		Content:        caseDO.Input,
+		AgentID:        ptr.Of(runDO.AgentID),
+		DraftMode:      ptr.Of(false),
+		VersionID:      ptr.Of(runDO.VersionID),
+	}, send)
+
+	resultDO := &entity.Result{
+		RunID:     runDO.ID,
+		CaseID:    caseDO.ID,
+		Output:    answer,
+		ChatRunID: chatRunID,
+		LatencyMs: time.Since(startAt).Milliseconds(),
+	}
+
+	if chatRunID > 0 {
+		if chatRunDO, runErr := s.ChatSVC.ConversationSVC.GetOwnedRun(ctx, chatRunID, uid); runErr == nil && chatRunDO != nil {
+			resultDO.Cost = chatRunDO.Cost
+			if chatRunDO.Usage != nil {
+				resultDO.PromptTokens = chatRunDO.Usage.InputTokens
+				resultDO.CompletionTokens = chatRunDO.Usage.OutputTokens
+			}
+		}
+	}
+
+	switch {
+	case chatErr != nil:
+		resultDO.Status = int16(entity.ResultStatusError)
+		resultDO.Reason = truncateReason(chatErr.Error())
+	case answer == "":
+		resultDO.Status = int16(entity.ResultStatusError)
+		resultDO.Reason = "empty answer"
+	default:
+		resultDO.Status = int16(entity.ResultStatusPassed)
+		resultDO.Score = 0
+		resultDO.Reason = scoringPendingReason
+	}
+	if err = s.DomainSVC.CreateResult(ctx, resultDO); err != nil {
+		return nil, err
+	}
+	return resultDO, nil
+}
+
+func (s *ApplicationService) ListEvalRuns(ctx context.Context, req *eval.ListEvalRunsRequest) (resp *eval.ListEvalRunsResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	if err := s.checkDatasetAccess(ctx, req.GetDatasetID(), uid); err != nil {
+		return nil, err
+	}
+	runDOs, err := s.DomainSVC.ListRuns(ctx, req.GetDatasetID(), int(req.GetLimit()))
+	if err != nil {
+		return nil, err
+	}
+	return &eval.ListEvalRunsResponse{
+		Code: 0,
+		Data: slices.Transform(runDOs, runDo2To),
+	}, nil
+}
+
+func (s *ApplicationService) GetEvalRun(ctx context.Context, req *eval.GetEvalRunRequest) (resp *eval.GetEvalRunResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	runDO, err := s.DomainSVC.GetRun(ctx, req.GetRunID())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, runDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	resultDOs, err := s.DomainSVC.ListResults(ctx, runDO.ID)
+	if err != nil {
+		return nil, err
+	}
+	caseDOs, err := s.DomainSVC.ListCases(ctx, runDO.DatasetID, false)
+	if err != nil {
+		return nil, err
+	}
+	caseInputMap := slices.ToMap(caseDOs, func(caseDO *entity.Case) (int64, string) {
+		return caseDO.ID, caseDO.Input
+	})
+	for _, resultDO := range resultDOs {
+		if input, ok := caseInputMap[resultDO.CaseID]; ok {
+			resultDO.CaseInput = input
+		}
+	}
+	return &eval.GetEvalRunResponse{
+		Code: 0,
+		Data: &eval.EvalRunDetail{
+			Run:     runDo2To(runDO),
+			Results: slices.Transform(resultDOs, resultDo2To),
+		},
+	}, nil
+}
+
+func (s *ApplicationService) CancelEvalRun(ctx context.Context, req *eval.CancelEvalRunRequest) (resp *eval.CancelEvalRunResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	runDO, err := s.DomainSVC.GetRun(ctx, req.GetRunID())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, runDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	if runDO.Finished() {
+		return nil, errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", "run already finished"))
+	}
+	if err := s.DomainSVC.CancelRun(ctx, runDO.ID); err != nil {
+		return nil, err
+	}
+	cancelledDO, err := s.DomainSVC.GetRun(ctx, runDO.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &eval.CancelEvalRunResponse{
+		Code: 0,
+		Data: runDo2To(cancelledDO),
+	}, nil
+}
+
+func (s *ApplicationService) ListEvalVersions(ctx context.Context, req *eval.ListEvalVersionsRequest) (resp *eval.ListEvalVersionsResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	versionsInfo, err := s.AgentSVC.ListVersions(ctx, req.GetAgentID(), uid)
+	if err != nil {
+		return nil, err
+	}
+	return &eval.ListEvalVersionsResponse{
+		Code: 0,
+		Data: slices.Transform(versionsInfo, versionInfo2To),
+	}, nil
+}
+
+const scoringPendingReason = "scoring pending（M2 仅跑通执行链路，评分器在 M3 接入）"
+
+func buildRunConfig(cases []*entity.Case) *entity.RunConfig {
+	if len(cases) == 0 {
+		return nil
+	}
+	caseConfigs := slices.Transform(cases, func(caseDO *entity.Case) *entity.CaseConfig {
+		return &entity.CaseConfig{
+			CaseID:  caseDO.ID,
+			Weight:  caseDO.Weight,
+			Scorers: caseDO.Scorers,
+		}
+	})
+	return &entity.RunConfig{
+		Repeat: 1,
+		Cases:  caseConfigs,
+	}
+}
+func draftModelID(draftDO *agentEntity.AgentDraft) int64 {
+	if draftDO == nil || draftDO.ModelInfo.ModelID == "" {
+		return 0
+	}
+	id, err := strconv.ParseInt(draftDO.ModelInfo.ModelID, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return id
+}
+
+func truncateReason(reason string) string {
+	const maxLen = 500
+	r := []rune(reason)
+	if len(r) < maxLen {
+		return reason
+	}
+	return string(r[:maxLen])
+}
+
+func versionLabel(info *agentEntity.AgentVersionInfo) string {
+	if info == nil {
+		return ""
+	}
+	if info.Version != "" {
+		return info.Version
+	}
+	return strconv.FormatInt(info.VersionID, 10)
+}
 func pickQuestion(messages []*conversationEntity.Message) string {
 	for _, m := range messages {
 		if m.Role == conversationEntity.MessageRoleUser && m.MessageType == conversationEntity.MessageTypeQuestion {
@@ -274,6 +585,55 @@ func caseDo2To(caseDO *entity.Case) *eval.EvalCase {
 		caseTO.SourceMessageID = &caseDO.SourceMessageID
 	}
 	return caseTO
+}
+
+func resultDo2To(resultDO *entity.Result) *eval.EvalResult {
+	resultTO := &eval.EvalResult{
+		ID:        resultDO.ID,
+		RunID:     resultDO.RunID,
+		CaseID:    resultDO.CaseID,
+		Status:    resultDO.Status,
+		Score:     resultDO.Score,
+		CreatedAt: resultDO.CreatedAt,
+	}
+	if resultDO.CaseInput != "" {
+		resultTO.CaseInput = &resultDO.CaseInput
+	}
+	if resultDO.Reason != "" {
+		resultTO.Reason = &resultDO.Reason
+	}
+	if resultDO.Output != "" {
+		resultTO.Output = &resultDO.Output
+	}
+	if resultDO.ChatRunID > 0 {
+		resultTO.ChatRunID = &resultDO.ChatRunID
+	}
+	if resultDO.LatencyMs > 0 {
+		resultTO.LatencyMs = &resultDO.LatencyMs
+	}
+	if resultDO.Cost > 0 {
+		resultTO.Cost = &resultDO.Cost
+	}
+	return resultTO
+}
+
+func versionInfo2To(versionInfo *agentEntity.AgentVersionInfo) *eval.EvalVersionInfo {
+	versionTO := &eval.EvalVersionInfo{
+		VersionID: versionInfo.VersionID,
+		AgentID:   versionInfo.AgentID,
+		Version:   versionInfo.Version,
+		CreatedAt: versionInfo.CreatedAt,
+	}
+	if versionInfo.Name != "" {
+		versionTO.Name = &versionInfo.Name
+	}
+	if versionInfo.VersionDesc != "" {
+		versionTO.VersionDesc = &versionInfo.VersionDesc
+	}
+	if versionInfo.Online {
+		versionTO.Online = &versionInfo.Online
+	}
+	return versionTO
 }
 
 func expectationToTo(e *entity.Expectation) *eval.EvalExpectation {
@@ -324,6 +684,44 @@ func scorersToTo(list []*entity.Scorer) []*eval.EvalScorer {
 		out = append(out, scorer)
 	}
 	return out
+}
+
+func runDo2To(runDO *entity.Run) *eval.EvalRun {
+	runTO := &eval.EvalRun{
+		ID:        runDO.ID,
+		DatasetID: runDO.DatasetID,
+		AgentID:   runDO.AgentID,
+		VersionID: runDO.VersionID,
+		Version:   runDO.Version,
+		Status:    int16(runDO.Status),
+		CreatedAt: runDO.CreatedAt,
+	}
+	if runDO.JudgeModelID > 0 {
+		runTO.JudgeModelID = &runDO.JudgeModelID
+	}
+	if runDO.CasePassed > 0 {
+		runTO.CasePassed = &runDO.CasePassed
+	}
+	if runDO.ScoreSum > 0 {
+		runTO.ScoreSum = &runDO.ScoreSum
+	}
+	if runDO.CaseTotal > 0 {
+		runTO.CaseTotal = &runDO.CaseTotal
+		passRate := runDO.PassRate()
+		avgScore := runDO.AvgScore()
+		runTO.PassRate = &passRate
+		runTO.AvgScore = &avgScore
+	}
+	if runDO.StartedAt > 0 {
+		runTO.StartedAt = &runDO.StartedAt
+	}
+	if runDO.CompletedAt > 0 {
+		runTO.CompletedAt = &runDO.CompletedAt
+	}
+	if runDO.FailedReason != "" {
+		runTO.FailedReason = &runDO.FailedReason
+	}
+	return runTO
 }
 
 func scorersToDO(list []*eval.EvalScorer) []*entity.Scorer {

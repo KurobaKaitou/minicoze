@@ -30,6 +30,50 @@ type serviceImpl struct {
 	*Components
 }
 
+func (s *serviceImpl) GetRunnableVersion(ctx context.Context, agentID, versionID, userID int64) (*entity.AgentDraft, *entity.AgentVersionInfo, error) {
+	if agentID <= 0 || versionID <= 0 {
+		return nil, nil, errorx.New(errno.ErrAgentInvalidParamCode, errorx.KV("msg", "agent id and version id are required"))
+	}
+	if _, err := s.getOwnedAgentDraft(ctx, agentID, userID); err != nil {
+		return nil, nil, err
+	}
+	snapshot, ok, err := s.AgentPublishRepo.GetVersionByID(ctx, versionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !ok || snapshot == nil {
+		return nil, nil, errorx.New(errno.ErrAgentInvalidParamCode, errorx.KV("msg", "agent version not found"))
+	}
+	if snapshot.AgentID != agentID {
+		return nil, nil, errorx.New(errno.ErrAgentInvalidParamCode, errorx.KV("msg", "version does not belong to this agent"))
+	}
+	info, _, err := s.AgentPublishRepo.GetVersionInfoByID(ctx, versionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return snapshot, info, nil
+}
+
+func (s *serviceImpl) ListVersions(ctx context.Context, agentID, userID int64) ([]*entity.AgentVersionInfo, error) {
+	if _, err := s.getOwnedAgentDraft(ctx, agentID, userID); err != nil {
+		return nil, err
+	}
+	versions, err := s.AgentPublishRepo.ListVersions(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	online, exists, err := s.AgentPublishRepo.GetLatestOnlineVersion(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		for _, v := range versions {
+			v.Online = v.Version == online
+		}
+	}
+	return versions, nil
+}
+
 func (s *serviceImpl) GetRunnableAgent(ctx context.Context, agentID int64, userID int64, draftMode bool) (*entity.AgentDraft, error) {
 	if agentID <= 0 {
 		return nil, errorx.New(errno.ErrAgentInvalidParamCode, errorx.KV("msg", "invalid agent id"))

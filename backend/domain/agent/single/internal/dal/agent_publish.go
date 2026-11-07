@@ -22,6 +22,55 @@ type AgentPublishDAO struct {
 	query *query.Query
 }
 
+func (dao *AgentPublishDAO) GetVersionByID(ctx context.Context, versionID int64) (*entity.AgentDraft, bool, error) {
+	versionPO, err := dao.query.SingleAgentVersion.WithContext(ctx).Where(dao.query.SingleAgentVersion.ID.Eq(versionID)).First()
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("get agent version: %w", err)
+	}
+	return versionPo2DraftDo(versionPO), true, nil
+}
+
+func (dao *AgentPublishDAO) ListVersions(ctx context.Context, agentID int64) ([]*entity.AgentVersionInfo, error) {
+	v := dao.query.SingleAgentVersion
+	versionPOs, err := v.WithContext(ctx).Where(v.AgentID.Eq(agentID)).Order(v.ID.Desc()).Find()
+	if err != nil {
+		return nil, fmt.Errorf("list agent version: %w", err)
+	}
+	versionDOs := slices.Transform(versionPOs, func(versionPO *model.SingleAgentVersion) *entity.AgentVersionInfo {
+		return &entity.AgentVersionInfo{
+			VersionID:   versionPO.ID,
+			AgentID:     versionPO.AgentID,
+			Version:     versionPO.Version,
+			Name:        versionPO.Name,
+			VersionDesc: versionPO.VersionDesc,
+			CreatedAt:   versionPO.CreatedAt,
+		}
+	})
+	return versionDOs, nil
+}
+
+func (dao *AgentPublishDAO) GetVersionInfoByID(ctx context.Context, versionID int64) (*entity.AgentVersionInfo, bool, error) {
+	v := dao.query.SingleAgentVersion
+	versionPO, err := v.WithContext(ctx).Where(v.ID.Eq(versionID)).First()
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("get agent version info: %w", err)
+	}
+	return &entity.AgentVersionInfo{
+		VersionID:   versionPO.ID,
+		AgentID:     versionPO.AgentID,
+		Version:     versionPO.Version,
+		Name:        versionPO.Name,
+		VersionDesc: versionPO.VersionDesc,
+		CreatedAt:   versionPO.CreatedAt,
+	}, true, nil
+}
+
 func (dao *AgentPublishDAO) GetVersion(ctx context.Context, agentID int64, version string) (*entity.AgentDraft, bool, error) {
 	draftVersionPO, err := dao.query.SingleAgentVersion.WithContext(ctx).Where(
 		dao.query.SingleAgentVersion.AgentID.Eq(agentID),

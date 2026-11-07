@@ -19,6 +19,8 @@ func NewEvalDomain(ctx context.Context, c *Components) EvalService {
 type Components struct {
 	DatasetRepo repository.DatasetRepository
 	CaseRepo    repository.CaseRepository
+	RunRepo     repository.RunRepository
+	ResultRepo  repository.ResultRepository
 }
 
 type serviceImpl struct {
@@ -194,6 +196,92 @@ func (s *serviceImpl) ListCases(ctx context.Context, datasetID int64, enabledOnl
 		return nil, invalidParam("dataset id is required")
 	}
 	return s.CaseRepo.ListByDataset(ctx, datasetID, enabledOnly)
+}
+
+func (s *serviceImpl) CreateRun(ctx context.Context, params CreateRunParams) (*entity.Run, error) {
+	if params.DatasetID <= 0 || params.VersionID <= 0 {
+		return nil, invalidParam("dataset id and version id is required")
+	}
+	runDO := &entity.Run{
+		SpaceID:      params.SpaceID,
+		DatasetID:    params.DatasetID,
+		AgentID:      params.AgentID,
+		VersionID:    params.VersionID,
+		Version:      params.Version,
+		Status:       entity.RunStatusPending,
+		JudgeModelID: params.JudgeModelID,
+		Config:       params.Config,
+		CaseTotal:    params.CaseTotal,
+		CreatorID:    params.CreatorID,
+	}
+	if err := s.RunRepo.Create(ctx, runDO); err != nil {
+		return nil, err
+	}
+	return runDO, nil
+}
+
+func (s *serviceImpl) GetRun(ctx context.Context, runID int64) (*entity.Run, error) {
+	if runID <= 0 {
+		return nil, invalidParam("run id is required")
+	}
+	return s.RunRepo.GetByID(ctx, runID)
+}
+
+func (s *serviceImpl) ListRuns(ctx context.Context, datasetID int64, limit int) ([]*entity.Run, error) {
+	if datasetID <= 0 {
+		return nil, invalidParam("dataset id is required")
+	}
+	return s.RunRepo.ListByDataset(ctx, datasetID, limit)
+}
+
+func (s *serviceImpl) StepRunRunning(ctx context.Context, runID int64) error {
+	if runID <= 0 {
+		return invalidParam("run id is required")
+	}
+	return s.RunRepo.StepRunning(ctx, runID)
+}
+
+func (s *serviceImpl) StepRunProgress(ctx context.Context, runID int64, casePassed, scoreSum, caseTotal int32) error {
+	if runID <= 0 {
+		return invalidParam("run id is required")
+	}
+	return s.RunRepo.StepProgress(ctx, runID, casePassed, scoreSum, caseTotal)
+}
+
+func (s *serviceImpl) FinishRun(ctx context.Context, runID int64, casePassed, scoreSum, caseTotal int32) error {
+	if runID <= 0 {
+		return invalidParam("run id is required")
+	}
+	return s.RunRepo.Finish(ctx, runID, casePassed, scoreSum, caseTotal)
+}
+
+func (s *serviceImpl) FailRun(ctx context.Context, runID int64, reason string) error {
+	if runID <= 0 {
+		return invalidParam("run id is required")
+	}
+	return s.RunRepo.Fail(ctx, runID, reason)
+}
+
+func (s *serviceImpl) CancelRun(ctx context.Context, runID int64) error {
+	if runID <= 0 {
+		return invalidParam("run id is required")
+	}
+	return s.RunRepo.Cancel(ctx, runID)
+}
+
+func (s *serviceImpl) MarkInterruptedRuns(ctx context.Context) (int64, error) {
+	return s.RunRepo.MarkInterrupted(ctx)
+}
+
+func (s *serviceImpl) CreateResult(ctx context.Context, resultDO *entity.Result) error {
+	return s.ResultRepo.Create(ctx, resultDO)
+}
+
+func (s *serviceImpl) ListResults(ctx context.Context, runID int64) ([]*entity.Result, error) {
+	if runID <= 0 {
+		return nil, invalidParam("run id is required")
+	}
+	return s.ResultRepo.ListByRun(ctx, runID)
 }
 
 func invalidParam(msg string) error {

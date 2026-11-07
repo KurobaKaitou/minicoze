@@ -29,4 +29,7 @@ type AgentPublishRepository interface {
 	ListHistory(ctx context.Context, agentID int64) ([]*entity.AgentPublish, error)
 	GetLatestOnlineVersion(ctx context.Context, agentID int64) (string, bool, error)
 	GetVersion(ctx context.Context, agentID int64, version string) (*entity.AgentDraft, bool, error)
+	GetVersionByID(ctx context.Context, versionID int64) (*entity.AgentDraft, bool, error)
+	ListVersions(ctx context.Context, agentID int64) ([]*entity.AgentVersionInfo, error)
+	GetVersionInfoByID(ctx context.Context, versionID int64) (*entity.AgentVersionInfo, bool, error)
 }

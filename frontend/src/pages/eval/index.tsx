@@ -27,6 +27,7 @@ import { botApi } from '@/service/bot';
 import { evalApi } from '@/service/eval';
 import type { EvalCase, EvalDataset, EvalScorer, EvalScorerType } from '@/service/eval';
 import { useSpaceStore } from '@/stores/space';
+import { EvalRunPanel } from './RunPanel';
 
 const BORDER = '1px solid var(--mc-border)';
 
@@ -495,6 +496,9 @@ export default function EvalPage() {
           )}
         </div>
       </div>
+
+      {/* 评测运行：选版本 → 跑 → 报告（逐 case 可下钻 trace） */}
+      {datasetId && <EvalRunPanel key={datasetId} datasetId={datasetId} agentId={effectiveAgentId} />}
 
       {/* 数据集 新建/编辑 */}
       <Modal

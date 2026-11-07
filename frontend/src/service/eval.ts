@@ -98,3 +98,76 @@ export const evalApi = {
       dataset_id: datasetId,
     }),
 };
+
+// ---------------- M2：评测运行 ----------------
+
+/** 1 pending / 2 running / 3 completed / 4 failed / 5 cancelled */
+export type EvalRunStatus = 1 | 2 | 3 | 4 | 5;
+
+export interface EvalRun {
+  id: string;
+  dataset_id: string;
+  agent_id: string;
+  version_id: string;
+  version: string;
+  status: EvalRunStatus;
+  judge_model_id?: string;
+  case_total?: number;
+  case_passed?: number;
+  score_sum?: number;
+  pass_rate?: number;
+  avg_score?: number;
+  started_at?: number;
+  completed_at?: number;
+  failed_reason?: string;
+  created_at: number;
+}
+
+/** 1 passed / 2 failed / 3 error / 4 skipped */
+export type EvalResultStatus = 1 | 2 | 3 | 4;
+
+export interface EvalResult {
+  id: string;
+  run_id: string;
+  case_id: string;
+  case_input?: string;
+  status: EvalResultStatus;
+  score: number;
+  reason?: string;
+  output?: string;
+  chat_run_id?: string;
+  latency_ms?: number;
+  cost?: number;
+  created_at: number;
+}
+
+export interface EvalRunDetail {
+  run: EvalRun;
+  results: EvalResult[];
+}
+
+export interface EvalVersionInfo {
+  version_id: string;
+  agent_id: string;
+  version: string;
+  name?: string;
+  version_desc?: string;
+  online?: boolean;
+  created_at: number;
+}
+
+export const evalRunApi = {
+  listVersions: (agentId: string) =>
+    get<EvalVersionInfo[]>(
+      `/eval/version/list?agent_id=${encodeURIComponent(agentId)}`,
+    ),
+  createRun: (payload: { dataset_id: string; version_id: string; judge_model_id?: string }) =>
+    post<EvalRun>('/eval/run/create', payload),
+  listRuns: (datasetId: string, limit = 20) =>
+    get<EvalRun[]>(
+      `/eval/run/list?dataset_id=${encodeURIComponent(datasetId)}&limit=${limit}`,
+    ),
+  getRun: (runId: string) =>
+    get<EvalRunDetail>(`/eval/run/detail?run_id=${encodeURIComponent(runId)}`),
+  cancelRun: (runId: string) => post<EvalRun>('/eval/run/cancel', { run_id: runId }),
+};

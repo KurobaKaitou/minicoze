@@ -36,7 +36,7 @@ func newEvalRun(db *gorm.DB, opts ...gen.DOOption) evalRun {
 	_evalRun.Version = field.NewString(tableName, "version")
 	_evalRun.Status = field.NewInt16(tableName, "status")
 	_evalRun.JudgeModelID = field.NewInt64(tableName, "judge_model_id")
-	_evalRun.Config = field.NewString(tableName, "config")
+	_evalRun.Config = field.NewField(tableName, "config")
 	_evalRun.CaseTotal = field.NewInt32(tableName, "case_total")
 	_evalRun.CasePassed = field.NewInt32(tableName, "case_passed")
 	_evalRun.ScoreSum = field.NewInt32(tableName, "score_sum")
@@ -64,7 +64,7 @@ type evalRun struct {
 	Version      field.String // Version Label (redundant, e.g. v3)
 	Status       field.Int16  // Status: 1 pending / 2 running / 3 completed / 4 failed / 5 cancelled
 	JudgeModelID field.Int64  // Judge Model ID Used in This Run; 0 = no judge scorer
-	Config       field.String // Scorer + Threshold Snapshot for Reproducibility
+	Config       field.Field  // Scorer + Threshold Snapshot for Reproducibility
 	CaseTotal    field.Int32  // Number of Cases Executed
 	CasePassed   field.Int32  // Number of Cases Passed
 	ScoreSum     field.Int32  // Sum of Case Scores (0-100): pass rate = passed/total, avg = sum/total
@@ -98,7 +98,7 @@ func (e *evalRun) updateTableName(table string) *evalRun {
 	e.Version = field.NewString(table, "version")
 	e.Status = field.NewInt16(table, "status")
 	e.JudgeModelID = field.NewInt64(table, "judge_model_id")
-	e.Config = field.NewString(table, "config")
+	e.Config = field.NewField(table, "config")
 	e.CaseTotal = field.NewInt32(table, "case_total")
 	e.CasePassed = field.NewInt32(table, "case_passed")
 	e.ScoreSum = field.NewInt32(table, "score_sum")
