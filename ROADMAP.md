@@ -52,8 +52,8 @@
 | 5 | 插件与工具 | ✅ 完成（实现为 2 表，见 §5） |
 | 6 | 知识库（RAG） | ✅ 完成（M1~M6-B + RAG 接入对话 + 切片管理 + Rerank 精排 + 预切片审阅 + MinerU）→ [详情](docs/knowledge/PLAN.md) |
 | 6.5 | 提示词库 + 快捷指令 | ✅ 完成（2026-10-30：`prompt_resource` 表 + 资源库提示词 Tab 对接真后端） |
-| 7 | 可观测性基座（token/成本面板 + trace span） | 🚧 **进行中**（M1 DDL + IDL 已落） |
-| 8 | 评测体系 | ⬜ 未开始 |
+| 7 | 可观测性基座（token/成本面板 + trace span） | ✅ 完成（2026-11-04，验收 14 OK / 0 FAIL / 1 SKIP） |
+| 8 | 评测体系 | 🚧 **进行中**（M1 数据集/用例 ✅ + M2 执行器 ✅；M3 评分器 → M5 待做） |
 | 9 | 统一图引擎（工作流执行器） | ⬜ 未开始 |
 | 10 | 架构即快照（编排图 + 架构编辑器） | ⬜ 未开始 |
 | 11 | 应用与发布 + 触发器 | ⬜ 未开始 |
@@ -245,7 +245,7 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
 
 ---
 
-### 阶段 8：评测体系 ⬜
+### 阶段 8：评测体系 🚧 进行中（M1~M2 已验收，2026-11-07）
 
 > 一句话：给「改了 prompt 怕改坏」一个工程答案。`single_agent_version` 不可变快照在这里等来
 > 天选用途——**评测必须跑在不可变制品上**，版本 N vs N+1 对比是天然形态。
@@ -261,9 +261,49 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
 - 报告：pass rate、两 version diff、case 级下钻到阶段 7 的 span。
 - RAG 专项（可选 M5）：hit rate / MRR——把阶段 6 的召回对比面板泛化成自动评测。
 
-**里程碑**：M1 数据集两表 + 点踩转用例 → M2 执行器 → M3 评分器 → M4 报告与对比（M5 RAG 专项可选）。
+**里程碑状态**
 
-**验收标准**：建一个 10 case 数据集，对同一 agent 的两个 version 各跑一遍，报告显示 pass rate
+| 里程碑 | 内容 | 状态 |
+| --- | --- | --- |
+| M1 | 数据集/用例 CRUD + 判分器配置 + 消息点踩转用例 | ✅ 2026-11-06 验收 |
+| M2 | 执行器：`version_id` 进 chat、串行跑 case、进度轮询、取消、崩溃恢复 | ✅ 2026-11-07 验收 |
+| M3 | 评分器：`keyword` / `regex` / `json_schema` / `llm_judge`，回填分数并重算聚合 | ⬜ 下一步 |
+| M4 | 报告与对比：`CompareRuns` + 两 version diff + case 下钻 span | ⬜ |
+| M5 | 可选：RAG 专项（hit rate / MRR） | ⬜ |
+
+**M1~M2 落地要点**
+
+- **用例模型**：`eval_case` = 输入 + 期望（`keywords` / `must_not` / `points`）+ 判分器数组
+  （`type` / `all` / `min_ratio` / `pattern` / `schema` / `model_id` / `threshold` / `rubric`）；
+  两个 jsonb 都走声明式结构体（`serializer:json`）。
+- **点踩转用例**：不建独立表——`message` 加三个 feedback 列，用例记 `source=2` + `source_message_id`。
+- **run 绑定不可变 version**：`eval_run` = 数据集 × 某个 `single_agent_version`；`config` jsonb 冻结
+  本次 run 的权重与判分器快照（`RunConfig{cases[{case_id,weight,scorers}]}`），case 事后被编辑也不影响历史报告。
+- **执行器**：`go` 里用 `context.WithoutCancel` 保住 uid；单飞 goroutine **串行**跑 case（评测要可复现，
+  不做并发压测）；chat 侧新增 `version_id` 分支 `resolveAgentVersionTarget`，强制 `draft_mode=false`；
+  每 case 前查一次 status 支持取消；一个 run 每个 case 一个专用会话（`[eval] run X / case Y`）。
+- **收尾纪律**：`Finish` / `Fail` / `StepProgress` 全部带 `status IN (pending, running)` 守卫——实测踩到过
+  「执行中被取消，收尾把 `cancelled` 覆盖成 `completed`」。
+- **崩溃恢复**：启动时 `MarkInterruptedRuns` 把遗留 `pending/running` 标 `failed`。
+- **成本回填**：case 跑完按 `chat_run_id` 回读 `run_record.cost`（chat 在发 `chat.completed` 之前已落库），
+  报告的成本列与 `run_record` 逐条对齐。
+- **M2 不评分**：`status=passed`、`score=0`、`reason="scoring pending（M2 仅跑通执行链路，评分器在 M3 接入）"`
+  ——**不写 100 冒充满分**。
+
+**验收进展**
+
+已达成：建数据集 → 发布版本 → `run/create` → 轮询 `run/detail`（`status` 1→2→3、`pass_rate`、`config` 快照）
+→ 展开 case 看回答与轨迹 → 运行中取消（30s 后仍为 `cancelled`）→ 成本与 `run_record` 对账。
+**尚未达成**：两个 version 的 pass rate 对比（依赖 M3 评分器）、RAG 专项（M5）。
+
+**遗留（不阻塞，进 M3 前清）**
+
+- ✅ not-found 已收口 errno（`ErrEvalRunNotFoundCode = 100000004`；run / dataset / case 三个 DAL 全覆盖）。
+- ✅ `ResultDAO.ListByRun` 已加 `Order`；当前方向为 `Desc`（用例倒序展示），待定是否改 `Asc`。
+- ✅ `eval_result` 的 tokens 已回填（按 `chat_run_id` 读 `run_record.usage`，实测 40 / 668；`cost` 同步有值）。
+- 判分器 `judge_model_id` 未做存在性校验。
+
+**验收标准（原定）**：建一个 10 case 数据集，对同一 agent 的两个 version 各跑一遍，报告显示 pass rate
 差异且能下钻到每个 case 的执行 trace；点踩一条消息能一键变成用例。
 
 **新中间件**：零（judge 用已接入的模型）。
@@ -415,23 +455,39 @@ Agent 的「状态」分两层：结构化变量（可读写）与对话记忆�
 
 ---
 
-## 7. 当前待办（2026-10-30，准备进阶段 7）
+## 7. 当前待办（2026-11-07，阶段 8 · M3 之前）
 
-**阶段 7 开工前清账（建议一次做完）：**
+**阶段 8 收尾（进 M3 前清）：**
 
-1. CORS `AllowAllOrigins` 收紧（`main.go:84`）——三项安全遗留里仅剩的一项
+1. ✅ **已完成**（2026-11-07）：`ErrEvalRunNotFoundCode = 100000004` 已入 `types/errno/eval.go` 并注册；
+   `RunDAO.GetByID` / `Cancel`、`DatasetDAO.GetByID`、`CaseDAO.GetByID` 的 not-found 全部改走 `errorx`。
+   实测 5 条路径返回业务码而非 500：run/detail 与 run/cancel 未知 run → `100000004`、未知 dataset →
+   `100000002`、未知 case → `100000003`、取消已完成的 run → `100000001`。
+2. ✅ **已完成**（2026-11-07）：`ResultDAO.ListByRun` 已加 `Order(EvalResult.ID.Desc())`。
+   ⚠️ 方向待定：报告 UI 用 `dataSource={detail.results}` 未再排序，`Desc` 会把用例倒着显示；
+   若期望按用例顺序阅读，应改 `ID.Asc()`。
+3. ✅ **已完成**（2026-11-07）：`eval_result` 的 `prompt_tokens` / `completion_tokens` 已按 `chat_run_id`
+   从 `run_record.usage` 回填，实测 run 8 → `40 / 668 / 407`（与 `run_record` 一致）。
+4. `probe/e8e2e` 验收脚本：create → 轮询 → detail 聚合 → 取消终态不被覆盖 → 成本与 `run_record` 对齐。
+
+**安全与测试清账（阶段 7 起就挂着，仍然有效）：**
+
+5. CORS `AllowAllOrigins` 收紧（`main.go`）——三项安全遗留里最后一项
    （`hmacSecret` 已环境变量化 `MINICOZE_SESSION_HMAC_KEY`、`SessionAuthMW` 已返 401，均实测确认已修复）。
-2. 补关键路径测试：RRF 融合、session 校验、切片器——这是评测体系上线前最后的手工防线。
-3. `errno/user.go` 的 `ErrUserResourceNotFound` 占位符（`{type} not found: {id}`）已无调用点，改模板或删除。
+6. 补关键路径测试：RRF 融合、session 校验、切片器——M3 评分器上线前最后的手工防线。
+7. `errno/user.go` 的 `ErrUserResourceNotFound` 占位符（`{type} not found: {id}`）已无调用点，改模板或删除。
 
 **遗留打磨（不阻塞）：**
 
+- 阶段 7：成功路径 llm span 的 `meta` 缺 `cache_read_tokens`（1 行，轨迹里缓存标签暂不显示）；
+  未定价 run 的 `model_pricing` 落全零对象而非 NULL。
 - `MINICOZE_REVIEW_ENABLED` 是全局开关且默认 `true`：想按库启用要加 `knowledge.enable_review` 列
   （DDL + IDL + 后端判定 + 前端开关），已决定留到以后。
 - recovery 中间件：暂缓（用户决定）；阶段 9 图引擎 panic 风险高于 CRUD，**进阶段 9 前再评估一次**。
 - 阶段 6 其余遗留项已全部解决或明确缓做（见 `docs/knowledge/PLAN.md` §7.5）。
 
-**文档**：`PROJECT_OVERVIEW.md` 已于 2026-10-30 与 v2 路线图同步（进度、接口总表、表清单、领域与 infra 描述）。
+**文档**：`PROJECT_OVERVIEW.md` 已于 2026-11-07 与 v2 路线图同步（进度、表清单补 `trace_span` / `eval_*`、
+领域与 infra 描述）。
 
 - 前端联调真后端前，把 `frontend/.env.development` 的 `VITE_ENABLE_MOCK` 改成 `false`
   （仓库里默认是 `true`，MSW 会把 `/api/*` 全拦掉）。

@@ -32,7 +32,10 @@ func (dao *ResultDAO) Create(ctx context.Context, resultDO *entity.Result) error
 }
 
 func (dao *ResultDAO) ListByRun(ctx context.Context, runID int64) ([]*entity.Result, error) {
-	resultPOs, err := dao.query.EvalResult.WithContext(ctx).Where(dao.query.EvalResult.RunID.Eq(runID)).Find()
+	resultPOs, err := dao.query.EvalResult.WithContext(ctx).
+		Where(dao.query.EvalResult.RunID.Eq(runID)).
+		Order(dao.query.EvalResult.ID.Desc()).
+		Find()
 	if err != nil {
 		return nil, fmt.Errorf("list results: %w", err)
 	}

@@ -405,9 +405,9 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 | `space` | user | IDENTITY 起始 `7563946286781562881`（避开雪花 ID 撞号） |
 | `space_user` | user | `role_type` 1/2/3；`(space_id,user_id)` 唯一 |
 | `model_provider` | modelmgr | `api_key` 加密；`protocol` 与 `api_protocol` 分离 |
-| `model_instance` | modelmgr | `capability`/`parameters` jsonb；部分唯一索引去重 |
+| `model_instance` | modelmgr | `capability`/`parameters`/`pricing` jsonb（阶段 7 加定价）；部分唯一索引去重 |
 | `conversation` | conversation | `section_id` 清空历史机制 |
-| `run_record` | conversation | `status` 字符串枚举；`chat_request`/`usage` jsonb；`first_token_at` |
+| `run_record` | conversation | `status` 字符串枚举；`chat_request`/`usage` jsonb；`first_token_at`；阶段 7 加 `space_id`/`cost`/`model_pricing` 快照 |
 | `message` | conversation | `section_id` + `run_id`；`reasoning_content`；`meta_info`（引用/检索信息） |
 | `single_agent_draft` | agent | 三态之草稿；工具/知识库引用为 jsonb 弱引用；`shortcut_command` jsonb |
 | `single_agent_version` | agent | 发布时全量快照，不可变；运行时只认它 |
@@ -419,6 +419,11 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 | `knowledge_document_slice` | knowledge | 切片；向量写 Milvus、全文写 ES |
 | `knowledge_document_review` | knowledge | 预切片审阅；partial unique `(knowledge_id, uri)` |
 | `prompt_resource` | prompt | 空间级提示词库 |
+| `trace_span` | conversation | 阶段 7：llm / tool / retrieve / run 四类 span；`meta` jsonb 存耗时 / 重叠 / 参数 / rerank |
+| `eval_dataset` | eval | 阶段 8：评测数据集（绑定 agent；软删走 `deleted_at`） |
+| `eval_case` | eval | 阶段 8：用例 = 输入 + 期望 + 判分器，`expected`/`scorers` 两个 jsonb |
+| `eval_run` | eval | 阶段 8：一次评测 = 数据集 × 不可变 version；`config` jsonb 冻结权重与判分器快照 |
+| `eval_result` | eval | 阶段 8：每 case 一条（分数 / 依据 / 回答 / `chat_run_id` / 成本） |
 
 `01-extensions.sql` 启用 **pgvector** 扩展，但**阶段 6 起向量不用它**：
 向量存 **Milvus**、全文检索用 **Elasticsearch + IK**（M4），设计见 PLAN §2.2。pgvector 保留不用。
@@ -438,8 +443,8 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 
 ## 6. 当前进度与未完事项
 
-> **状态时标**（2026-11-04）：阶段 0~7 全部完成（含可观测性基座）；路线图已升级 **v2**
-> （定位：可版本化、可观测、可评测的 Agent 架构平台），**下一阶段：阶段 8 · 评测体系**。
+> **状态时标**（2026-11-07）：阶段 0~7 全部完成；**阶段 8（评测体系）M1 + M2 已完成并验收**，
+> 下一步 M3 评分器。路线图为 **v2**（定位：可版本化、可观测、可评测的 Agent 架构平台）。
 > 分阶段进度以 **`ROADMAP.md`（v2）** 为准；阶段 6 详情见
 > **[`docs/knowledge/PLAN.md`](docs/knowledge/PLAN.md)**。
 
@@ -461,6 +466,12 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
    切片管理 → 预切片审阅 → MinerU 解析（详见 `docs/knowledge/PLAN.md`）
 9. **prompt 域**（阶段 6.5，2026-10-30）：`prompt_resource` 提示词库四接口 +
    资源库「提示词」Tab 接真实后端；快捷指令迁入 `single_agent_draft.shortcut_command`
+10. **observability 域**（阶段 7，2026-11-04）：`model_instance.pricing` + `run_record.cost` / `model_pricing`
+    快照 + `usage.cache_read_tokens` 全链路 → `trace_span`（llm / tool / retrieve / run）+ chat 9 处埋点 →
+    成本面板（按天 / 按智能体 / 按模型）+ 轨迹 span 瀑布图；验收 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
+11. **eval 域**（阶段 8 · M1~M2，2026-11-07）：4 表 + 数据集 / 用例 CRUD + 判分器配置 + 点踩转用例 +
+    执行器（`version_id` 进 chat、串行跑 case、进度轮询、取消、崩溃恢复、成本回填）+
+    前端评测页（数据集 / 用例表 / 运行记录 / 报告抽屉含轨迹）
 
 ### 未完事项
 
@@ -470,6 +481,7 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 | SSE `workflow.node.*` | 节点级中间步骤事件，阶段 9 M4 落地 |
 | `AssembleHistory` | 无 token 预算裁剪，长会话可能超上下文（`chat.go:113`） |
 | `user_impl.go:77,99` | 两处 `// TODO fetch Icon url`，头像/空间图标 URL 未接 |
+| `domain/eval`（阶段 8 收尾） | M3 评分器 / M4 报告对比 / M5 RAG 专项未做；`run/detail` 查不到 run 仍返 500（errno 未收口）；`ResultDAO.ListByRun` 缺 `Order`；`eval_result` 的 tokens 未回填 |
 
 ### 已修复（旧版文档记录过的问题，2026-10-30 实测确认）
 
@@ -548,6 +560,8 @@ pnpm dev                      # http://localhost:5173
 | ReAct 工具循环 / SSE 编排 | `backend/application/chat/chat.go`、`infra/toolcall/`、`infra/sse/` |
 | RAG 召回与融合 | `backend/domain/knowledge/service/retrieve.go`、`debug_retrieve.go` |
 | 知识异步索引流水线 | `backend/domain/knowledge/service/event_handle.go`、`internal/splitter/` |
+| 成本聚合与 span 查询（阶段 7） | `backend/application/observability/observability.go`、`application/chat/spans.go` |
+| 评测执行器与报告（阶段 8） | `backend/application/eval/eval.go`（`executeRun` / `runOneCase`）、`backend/domain/eval/` |
 | LLM 接入 | `backend/infra/llm/llm.go`、`infra/modelfetch/` |
 | 表结构事实来源 | `docker/init/01..05-*.sql` |
 | 前端路由 | `frontend/src/app/App.tsx`、`app/AuthGuard.tsx` |

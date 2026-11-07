@@ -2,13 +2,16 @@ package dal
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/internal/dal/model"
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/internal/dal/query"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 	"gorm.io/gorm"
 )
 
@@ -26,6 +29,9 @@ func (dao *DatasetDAO) GetByID(ctx context.Context, datasetID int64) (*entity.Da
 	d := dao.query.EvalDataset
 	datasetPO, err := d.WithContext(ctx).Where(d.ID.Eq(datasetID)).First()
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errorx.New(errno.ErrEvalDatasetNotFoundCode)
+		}
 		return nil, fmt.Errorf("get eval dataset %d: %w", datasetID, err)
 	}
 	return datasetPo2Do(datasetPO), nil

@@ -10,24 +10,29 @@
 | 2 | `ROADMAP.md` | 14 个阶段（0~13）的划分、依赖与进度（**阶段状态的唯一事实来源**，2026-10-30 升级 v2） |
 | 3 | **`docs/knowledge/PLAN.md`** | 阶段 6（知识库）的完整交接文档：设计 + 事件契约 + 里程碑拆解 |
 
-## 当前状态（2026-11-04）
+## 当前状态（2026-11-07）
 
-- 阶段 0~7 **全部完成**（用户空间 / 模型 / 对话 / 智能体含三态发布 / 插件与工具 / **知识库 RAG** / 提示词库 /
-  **可观测性基座**）
-- **路线图已升级 v2**：定位「**可版本化、可观测、可评测的 Agent 架构平台**」；v1 的 7~11 重排为 7~13，
+- 阶段 0~7 **全部完成**；**阶段 8（评测体系）M1 + M2 已完成并验收**，下一步 M3 评分器
+- **路线图 v2**：定位「**可版本化、可观测、可评测的 Agent 架构平台**」；v1 的 7~11 重排为 7~13，
   新增可观测性（7）/ 评测（8）/ 架构即快照（10），NL2SQL 降级为 13 内按需项（映射见 ROADMAP §1）
-- 核心链路：解析（builtin / **MinerU**）→ 切片 → BGE-M3 dense+sparse 写 Milvus ∥ BM25 写 ES →
+- 知识库核心链路：解析（builtin / **MinerU**）→ 切片 → BGE-M3 dense+sparse 写 Milvus ∥ BM25 写 ES →
   三路 RRF → **rerank 精排（阈值 0.3）** → 注入对话（**0 条命中就不注入、不落卡片、不推事件**）
+- 评测链路（M2 已通）：数据集（绑定 agent）→ 用例（输入 + 期望 + 判分器 jsonb）→
+  **run 绑定不可变 version** → 串行跑 case（chat 走 `version_id` 分支、强制非草稿）→
+  `eval_result` 落回答 / `chat_run_id` / 成本 → 报告轮询与取消
+- 评测纪律：`Finish` / `Fail` / `StepProgress` 均带 `status IN (pending,running)` 守卫
+  （否则会把 `cancelled` 覆盖成 `completed`，M2 实测踩到）；启动时 `MarkInterruptedRuns`
+  把遗留 `pending/running` 标 failed；M2 不评分（`score=0` + 明确的 pending 说明，不写满分的假象）
 - 已就绪中间件（**14 个服务**：12 常驻 + 2 一次性 init）：postgres / redis / MinIO / NSQ×3 / etcd · Milvus 3.0.2 · Attu ·
   embedding 服务(8090，dense + sparse + **rerank**) · Elasticsearch 8.18 + IK · **MinerU 2.7.6(8080)**
-- 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
-  （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、卡片来源标签、单击看全文、最多 3 条并排对比
 - 环境：`.wslconfig` 已生效（MemTotal ≈ 25.2GB）；解析大 PDF 时 MinerU 占 ~3GB、把 CPU 打满，
   rerank 可能撞超时并降级 RRF（超时已是环境变量 `MINICOZE_RERANK_TIMEOUT_SEC`，`docker/.env` 现设 20s）
-- 阶段 7 收口：成本面板（按天 / 按智能体 / 按模型）+ `trace_span` 时间线 + 模型定价 `{input, output, cache_read}`
-  （同步自 `models.json` 的 `cost`）；验收脚本 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
-- 下一步：**阶段 8（评测体系：数据集 / 用例 / 评分器，跑在不可变 agent version 上）**；
-  开工前清账：CORS 收紧 + 补关键路径测试（见 `ROADMAP.md` §7）
+- 阶段 7 收口：成本面板（按天 / 按智能体 / 按模型）+ `trace_span` 时间线 + 模型定价
+  `{input, output, cache_read}`（同步自 `models.json` 的 `cost`）；验收脚本 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
+- 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
+  （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、最多 3 条并排对比
+- 下一步：**阶段 8 · M3 评分器**（`keyword` / `regex` 先行 → `json_schema` → `llm_judge`）；
+  开工前清账见 `ROADMAP.md` §7（errno 收口 / `ListByRun` 排序 / tokens 回填 / `probe/e8e2e`）
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +
   给补丁；`docker/`、`frontend/`、`docs/`、`ROADMAP.md`、`AGENTS.md` 由 assistant 维护
 

@@ -9,7 +9,9 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/internal/dal/model"
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/internal/dal/query"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 	"gorm.io/gorm"
 )
 
@@ -37,7 +39,7 @@ func (dao *RunDAO) Create(ctx context.Context, runDO *entity.Run) error {
 func (dao *RunDAO) GetByID(ctx context.Context, runID int64) (*entity.Run, error) {
 	runPO, err := dao.query.EvalRun.WithContext(ctx).Where(dao.query.EvalRun.ID.Eq(runID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, fmt.Errorf("eval run %d not found", runID)
+		return nil, errorx.New(errno.ErrEvalRunNotFoundCode)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get eval run %d: %w", runID, err)
@@ -107,7 +109,7 @@ func (dao *RunDAO) Cancel(ctx context.Context, runID int64) error {
 		return err
 	}
 	if res.RowsAffected == 0 {
-		return fmt.Errorf("eval run %d is not pending or running", runID)
+		return errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", fmt.Sprintf("eval run %d is not pending or running", runID)))
 	}
 	return nil
 }

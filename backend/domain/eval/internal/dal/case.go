@@ -2,13 +2,16 @@ package dal
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/internal/dal/model"
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/internal/dal/query"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 	"gorm.io/gorm"
 )
 
@@ -25,7 +28,10 @@ type CaseDAO struct {
 func (dao *CaseDAO) GetByID(ctx context.Context, caseID int64) (*entity.Case, error) {
 	casePO, err := dao.query.EvalCase.WithContext(ctx).Where(dao.query.EvalCase.ID.Eq(caseID)).First()
 	if err != nil {
-		return nil, fmt.Errorf("get eval class %d: %w", caseID, err)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errorx.New(errno.ErrEvalCaseNotFoundCode)
+		}
+		return nil, fmt.Errorf("get eval cases %d: %w", caseID, err)
 	}
 	return casePo2Do(casePO), nil
 }
