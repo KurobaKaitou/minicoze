@@ -443,8 +443,8 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 
 ## 6. 当前进度与未完事项
 
-> **状态时标**（2026-11-07）：阶段 0~7 全部完成；**阶段 8（评测体系）M1 + M2 已完成并验收**，
-> 下一步 M3 评分器。路线图为 **v2**（定位：可版本化、可观测、可评测的 Agent 架构平台）。
+> **状态时标**（2026-11-09）：阶段 0~7 全部完成；**阶段 8（评测体系）M1~M3 已完成并验收**，
+> 下一步 M4 报告与对比。路线图为 **v2**（定位：可版本化、可观测、可评测的 Agent 架构平台）。
 > 分阶段进度以 **`ROADMAP.md`（v2）** 为准；阶段 6 详情见
 > **[`docs/knowledge/PLAN.md`](docs/knowledge/PLAN.md)**。
 
@@ -469,9 +469,10 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 10. **observability 域**（阶段 7，2026-11-04）：`model_instance.pricing` + `run_record.cost` / `model_pricing`
     快照 + `usage.cache_read_tokens` 全链路 → `trace_span`（llm / tool / retrieve / run）+ chat 9 处埋点 →
     成本面板（按天 / 按智能体 / 按模型）+ 轨迹 span 瀑布图；验收 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
-11. **eval 域**（阶段 8 · M1~M2，2026-11-07）：4 表 + 数据集 / 用例 CRUD + 判分器配置 + 点踩转用例 +
+11. **eval 域**（阶段 8 · M1~M3，2026-11-09）：4 表 + 数据集 / 用例 CRUD + 判分器配置 + 点踩转用例 +
     执行器（`version_id` 进 chat、串行跑 case、进度轮询、取消、崩溃恢复、成本回填）+
-    前端评测页（数据集 / 用例表 / 运行记录 / 报告抽屉含轨迹）
+    **M3 评分器**（keyword / regex / json_schema / llm_judge，均分聚合 + 一票否决，期望随 run 冻结）+
+    前端评测页（数据集 / 用例表 / 运行记录 / 报告抽屉含轨迹 / judge 模型选择）
 
 ### 未完事项
 
@@ -481,7 +482,7 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 | SSE `workflow.node.*` | 节点级中间步骤事件，阶段 9 M4 落地 |
 | `AssembleHistory` | 无 token 预算裁剪，长会话可能超上下文（`chat.go:113`） |
 | `user_impl.go:77,99` | 两处 `// TODO fetch Icon url`，头像/空间图标 URL 未接 |
-| `domain/eval`（阶段 8 收尾） | M3 评分器 / M4 报告对比 / M5 RAG 专项未做；`run/detail` 查不到 run 仍返 500（errno 未收口）；`ResultDAO.ListByRun` 缺 `Order`；`eval_result` 的 tokens 未回填 |
+| `domain/eval`（阶段 8 收尾） | M4 报告对比 / M5 RAG 专项未做；评分器单测 `scoring_test.go` 待补（M4 验收前） |
 
 ### 已修复（旧版文档记录过的问题，2026-10-30 实测确认）
 

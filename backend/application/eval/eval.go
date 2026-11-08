@@ -415,7 +415,7 @@ func (s *ApplicationService) scoreResult(ctx context.Context, resultDO *entity.R
 	scorers, expected := runCaseJudgement(runDO, caseDO)
 	if len(scorers) == 0 {
 		resultDO.Status = int16(entity.ResultStatusPassed)
-		resultDO.Reason = "not config scorer"
+		resultDO.Reason = "未配置判分器"
 		return
 	}
 	cv, err := s.DomainSVC.ScoreOutput(ctx, evalService.ScoreOutputParams{
@@ -470,10 +470,10 @@ func (s *ApplicationService) validateJudgeModels(ctx context.Context, runJudgeMo
 	for modelID := range need {
 		modelDO, err := s.ModelSVC.GetModel(ctx, modelID)
 		if err != nil {
-			return errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", fmt.Sprintf("judge model %d not founded", modelID)))
+			return errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", fmt.Sprintf("judge model %d not found", modelID)))
 		}
 		if modelDO.Type != modelEntity.ModelTypeLLM {
-			return errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", fmt.Sprintf("judge model %d not is LLM type", modelID)))
+			return errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", fmt.Sprintf("judge model %d not an LLM type", modelID)))
 		}
 		if modelDO.Status != modelEntity.ModelStatusEnabled {
 			return errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", fmt.Sprintf("judge model %d is disabled", modelID)))

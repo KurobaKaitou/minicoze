@@ -53,7 +53,7 @@
 | 6 | 知识库（RAG） | ✅ 完成（M1~M6-B + RAG 接入对话 + 切片管理 + Rerank 精排 + 预切片审阅 + MinerU）→ [详情](docs/knowledge/PLAN.md) |
 | 6.5 | 提示词库 + 快捷指令 | ✅ 完成（2026-10-30：`prompt_resource` 表 + 资源库提示词 Tab 对接真后端） |
 | 7 | 可观测性基座（token/成本面板 + trace span） | ✅ 完成（2026-11-04，验收 14 OK / 0 FAIL / 1 SKIP） |
-| 8 | 评测体系 | 🚧 **进行中**（M1 数据集/用例 ✅ + M2 执行器 ✅；M3 评分器 → M5 待做） |
+| 8 | 评测体系 | 🚧 **进行中**（M1 数据集/用例 ✅ + M2 执行器 ✅ + M3 评分器 ✅；M4 报告对比 → M5 待做） |
 | 9 | 统一图引擎（工作流执行器） | ⬜ 未开始 |
 | 10 | 架构即快照（编排图 + 架构编辑器） | ⬜ 未开始 |
 | 11 | 应用与发布 + 触发器 | ⬜ 未开始 |
@@ -245,7 +245,7 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
 
 ---
 
-### 阶段 8：评测体系 🚧 进行中（M1~M2 已验收，2026-11-07）
+### 阶段 8：评测体系 🚧 进行中（M1~M3 已验收，2026-11-09）
 
 > 一句话：给「改了 prompt 怕改坏」一个工程答案。`single_agent_version` 不可变快照在这里等来
 > 天选用途——**评测必须跑在不可变制品上**，版本 N vs N+1 对比是天然形态。
@@ -267,8 +267,8 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
 | --- | --- | --- |
 | M1 | 数据集/用例 CRUD + 判分器配置 + 消息点踩转用例 | ✅ 2026-11-06 验收 |
 | M2 | 执行器：`version_id` 进 chat、串行跑 case、进度轮询、取消、崩溃恢复 | ✅ 2026-11-07 验收 |
-| M3 | 评分器：`keyword` / `regex` / `json_schema` / `llm_judge`，回填分数并重算聚合 | ⬜ 下一步 |
-| M4 | 报告与对比：`CompareRuns` + 两 version diff + case 下钻 span | ⬜ |
+| M3 | 评分器：`keyword` / `regex` / `json_schema` / `llm_judge`，回填分数并重算聚合 | ✅ 2026-11-09 验收（`probe/e8e2e` 20 OK / 0 FAIL / 0 SKIP） |
+| M4 | 报告与对比：`CompareRuns` + 两 version diff + case 下钻 span | ⬜ 下一步 |
 | M5 | 可选：RAG 专项（hit rate / MRR） | ⬜ |
 
 **M1~M2 落地要点**
@@ -290,18 +290,34 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
 - **M2 不评分**：`status=passed`、`score=0`、`reason="scoring pending（M2 仅跑通执行链路，评分器在 M3 接入）"`
   ——**不写 100 冒充满分**。
 
+**M3 落地要点**
+
+- **引擎位置**：`domain/eval/service/scoring.go`（仿知识库 RRF 融合放 service 包的先例，不用 public 子包；
+  `internal/` 会被 Go 可见性规则挡住 application 层——第一版踩过）；对外只暴露 `EvalService.ScoreOutput`，
+  判分细节是域内实现细节；llm_judge 的 LLM 能力经 `Components.Judge` 注入（application 层 `judge.go`
+  实现：modelmgr 取模型 → `infra/llm` 建客户端），跨域组合不出 application。
+- **聚合语义**：case 分数 = 各判分器均分（四舍五入）；pass = 一票否决；判分器自身故障 → 整条 error
+  （不冤枉回答）；无判分器 → passed + 「未配置判分器」（不冒充满分）；`failed`(2) 状态 M3 首次启用。
+- **期望进快照**：`RunConfig.Cases[].Expected` 随 run 冻结——judge prompt 带「评分标准 + 期望关键词/
+  要点/禁止」，keyword 的 `min_ratio` 回退词源也来自它，「case 事后编辑不影响历史报告」的语义才完整。
+- **keyword**：显式 `all` → 全命中；只配 `min_ratio` → 命中比例达标（词源回退冻结期望）。
+- **json_schema**：剥代码围栏 → 解析 → `santhosh-tekuri/jsonschema/v6` 校验（go.mod 唯一新依赖；
+  eino-contrib 那个是反射生成器，干不了实例校验）。
+- **llm_judge**：Temperature=0、MaxCompletionTokens=512、60s 超时（不拖垮串行执行器）；输出剥围栏 +
+  截取 `{...}`，解析失败重试 1 次；judge 模型解析 = 判分器级 `model_id` 优先，回退 run 级 `judge_model_id`。
+- **前置校验**：`CreateEvalRun` 时 `validateJudgeModels`——llm_judge 用到的模型存在、是 LLM、启用，
+  否则 `100000001` 拦下（不等跑到一半才炸）。
+
 **验收进展**
 
-已达成：建数据集 → 发布版本 → `run/create` → 轮询 `run/detail`（`status` 1→2→3、`pass_rate`、`config` 快照）
-→ 展开 case 看回答与轨迹 → 运行中取消（30s 后仍为 `cancelled`）→ 成本与 `run_record` 对账。
-**尚未达成**：两个 version 的 pass rate 对比（依赖 M3 评分器）、RAG 专项（M5）。
-
-**遗留（不阻塞，进 M3 前清）**
-
-- ✅ not-found 已收口 errno（`ErrEvalRunNotFoundCode = 100000004`；run / dataset / case 三个 DAL 全覆盖）。
-- ✅ `ResultDAO.ListByRun` 已加 `Order`；当前方向为 `Desc`（用例倒序展示），待定是否改 `Asc`。
-- ✅ `eval_result` 的 tokens 已回填（按 `chat_run_id` 读 `run_record.usage`，实测 40 / 668；`cost` 同步有值）。
-- 判分器 `judge_model_id` 未做存在性校验。
+- M2（2026-11-07）：建数据集 → 发布版本 → `run/create` → 轮询 `run/detail` → 展开看回答与轨迹 →
+  运行中取消（30s 后仍 `cancelled`）→ 成本对账。
+- M3（2026-11-09，`probe/e8e2e` **20 OK / 0 FAIL / 0 SKIP**）：全新用户全链路，5 用例四类判分器分数
+  逐条断言全中——keyword 必中 100 / 必不中 0(failed)、`min_ratio` 回退冻结期望 67（=2/3，**Expected
+  冻结的回归锚点**）、json_schema 100、llm_judge 100+理由落库；detail 聚合对账；成本/tokens 与
+  `run_record` 逐条对齐；取消终态 10s 后仍 `cancelled`；负向 judge 模型未指定 / 不存在均被 `100000001` 拦截。
+  **尚未达成**：两个 version 的 pass rate 对比（M4 `CompareRuns`）、RAG 专项（M5）；
+  `domain/eval` 单测（`scoring_test.go`，设计已定，验收 M4 前补上）。
 
 **验收标准（原定）**：建一个 10 case 数据集，对同一 agent 的两个 version 各跑一遍，报告显示 pass rate
 差异且能下钻到每个 case 的执行 trace；点踩一条消息能一键变成用例。
@@ -455,9 +471,9 @@ Agent 的「状态」分两层：结构化变量（可读写）与对话记忆�
 
 ---
 
-## 7. 当前待办（2026-11-07，阶段 8 · M3 之前）
+## 7. 当前待办（2026-11-09，阶段 8 · M4 之前）
 
-**阶段 8 收尾（进 M3 前清）：**
+**阶段 8 收尾（M3 前清账已全部完成）：**
 
 1. ✅ **已完成**（2026-11-07）：`ErrEvalRunNotFoundCode = 100000004` 已入 `types/errno/eval.go` 并注册；
    `RunDAO.GetByID` / `Cancel`、`DatasetDAO.GetByID`、`CaseDAO.GetByID` 的 not-found 全部改走 `errorx`。
@@ -468,13 +484,16 @@ Agent 的「状态」分两层：结构化变量（可读写）与对话记忆�
    若期望按用例顺序阅读，应改 `ID.Asc()`。
 3. ✅ **已完成**（2026-11-07）：`eval_result` 的 `prompt_tokens` / `completion_tokens` 已按 `chat_run_id`
    从 `run_record.usage` 回填，实测 run 8 → `40 / 668 / 407`（与 `run_record` 一致）。
-4. `probe/e8e2e` 验收脚本：create → 轮询 → detail 聚合 → 取消终态不被覆盖 → 成本与 `run_record` 对齐。
+4. ✅ **已完成**（2026-11-09）：`probe/e8e2e.py` 验收脚本（本地不入库，同历届 probe 惯例）——
+   create → 轮询 → detail 聚合 → 取消终态不被覆盖 → 成本与 `run_record` 对齐，外加 M3 四类判分器
+   分数断言与 judge 模型前置校验负向用例，实测 **20 OK / 0 FAIL / 0 SKIP**。
 
 **安全与测试清账（阶段 7 起就挂着，仍然有效）：**
 
 5. CORS `AllowAllOrigins` 收紧（`main.go`）——三项安全遗留里最后一项
    （`hmacSecret` 已环境变量化 `MINICOZE_SESSION_HMAC_KEY`、`SessionAuthMW` 已返 401，均实测确认已修复）。
-6. 补关键路径测试：RRF 融合、session 校验、切片器——M3 评分器上线前最后的手工防线。
+6. 补关键路径测试：RRF 融合、session 校验、切片器，外加 `domain/eval` 评分器单测（`scoring_test.go`，
+   设计已定稿于对话）——M4 报告对比上线前的手工防线。
 7. `errno/user.go` 的 `ErrUserResourceNotFound` 占位符（`{type} not found: {id}`）已无调用点，改模板或删除。
 
 **遗留打磨（不阻塞）：**

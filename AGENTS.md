@@ -10,16 +10,19 @@
 | 2 | `ROADMAP.md` | 14 个阶段（0~13）的划分、依赖与进度（**阶段状态的唯一事实来源**，2026-10-30 升级 v2） |
 | 3 | **`docs/knowledge/PLAN.md`** | 阶段 6（知识库）的完整交接文档：设计 + 事件契约 + 里程碑拆解 |
 
-## 当前状态（2026-11-07）
+## 当前状态（2026-11-09）
 
-- 阶段 0~7 **全部完成**；**阶段 8（评测体系）M1 + M2 已完成并验收**，下一步 M3 评分器
+- 阶段 0~7 **全部完成**；**阶段 8（评测体系）M1~M3 已完成并验收**（M3 评分器 2026-11-09，
+  `probe/e8e2e` = 20 OK / 0 FAIL / 0 SKIP），下一步 M4 报告与对比
 - **路线图 v2**：定位「**可版本化、可观测、可评测的 Agent 架构平台**」；v1 的 7~11 重排为 7~13，
   新增可观测性（7）/ 评测（8）/ 架构即快照（10），NL2SQL 降级为 13 内按需项（映射见 ROADMAP §1）
 - 知识库核心链路：解析（builtin / **MinerU**）→ 切片 → BGE-M3 dense+sparse 写 Milvus ∥ BM25 写 ES →
   三路 RRF → **rerank 精排（阈值 0.3）** → 注入对话（**0 条命中就不注入、不落卡片、不推事件**）
-- 评测链路（M2 已通）：数据集（绑定 agent）→ 用例（输入 + 期望 + 判分器 jsonb）→
-  **run 绑定不可变 version** → 串行跑 case（chat 走 `version_id` 分支、强制非草稿）→
-  `eval_result` 落回答 / `chat_run_id` / 成本 → 报告轮询与取消
+- 评测链路（M3 已通）：数据集（绑定 agent）→ 用例（输入 + 期望 + 判分器 jsonb）→
+  **run 绑定不可变 version**（判分器 + 期望双快照进 `RunConfig`）→ 串行跑 case（chat 走 `version_id`
+  分支、强制非草稿）→ **评分**（keyword / regex / json_schema / llm_judge；均分聚合、一票否决）→
+  `eval_result` 落分数 / 依据 / 回答 / `chat_run_id` / 成本 → 报告轮询与取消；
+  评分引擎在 `domain/eval/service/scoring.go`，judge 客户端经 `Components.Judge` 注入
 - 评测纪律：`Finish` / `Fail` / `StepProgress` 均带 `status IN (pending,running)` 守卫
   （否则会把 `cancelled` 覆盖成 `completed`，M2 实测踩到）；启动时 `MarkInterruptedRuns`
   把遗留 `pending/running` 标 failed；M2 不评分（`score=0` + 明确的 pending 说明，不写满分的假象）
@@ -31,8 +34,9 @@
   `{input, output, cache_read}`（同步自 `models.json` 的 `cost`）；验收脚本 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
 - 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
   （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、最多 3 条并排对比
-- 下一步：**阶段 8 · M3 评分器**（`keyword` / `regex` 先行 → `json_schema` → `llm_judge`）；
-  开工前清账见 `ROADMAP.md` §7（errno 收口 / `ListByRun` 排序 / tokens 回填 / `probe/e8e2e`）
+- 下一步：**阶段 8 · M4 报告与对比**（`CompareRuns` + 两 version diff + case 下钻 span）；
+  M3 前清账已全部完成（errno 收口 / `ListByRun` 排序 / tokens 回填 / `judge_model_id` 校验 / `probe/e8e2e`）；
+  评分器单测 `scoring_test.go` 在 M4 验收前补上
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +
   给补丁；`docker/`、`frontend/`、`docs/`、`ROADMAP.md`、`AGENTS.md` 由 assistant 维护
 
