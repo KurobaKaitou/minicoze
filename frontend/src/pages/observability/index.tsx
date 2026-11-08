@@ -1,11 +1,17 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Empty, Segmented, Select, Spin, Table } from 'antd';
+import { Button, Empty, Segmented, Spin, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { ReloadOutlined } from '@ant-design/icons';
+import { EmptyState } from '@/components/EmptyState';
+import { PageHeader } from '@/components/PageHeader';
 import { observabilityApi } from '@/service/observability';
 import type { CostBucket, CostGroupBy } from '@/service/observability';
 import { useSpaceStore } from '@/stores/space';
+import { formatMicroUSD as fmtUSD } from '@/utils/format';
+import { RankBars, TrendChart } from './charts';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const RANGE_OPTIONS = [
   { label: '近 7 天', value: 7 },
@@ -13,13 +19,25 @@ const RANGE_OPTIONS = [
   { label: '近 90 天', value: 90 },
 ];
 
-const BORDER = '1px solid var(--mc-border)';
+interface Totals {
+  runs: number;
+  input: number;
+  output: number;
+  cached: number;
+  cost: number;
+}
 
-/** 微美元 → 美元（小于 0.0001 不显示成 0.0000，避免被误读成未定价） */
-function fmtUSD(uusd: number): string {
-  const usd = uusd / 1_000_000;
-  if (uusd > 0 && usd < 0.0001) return '< $0.0001';
-  return `$${usd.toFixed(4)}`;
+function sumBuckets(buckets: CostBucket[]): Totals {
+  return buckets.reduce(
+    (acc, b) => ({
+      runs: acc.runs + b.runs,
+      input: acc.input + b.input_tokens,
+      output: acc.output + b.output_tokens,
+      cached: acc.cached + (b.cache_read_tokens ?? 0),
+      cost: acc.cost + b.cost,
+    }),
+    { runs: 0, input: 0, output: 0, cached: 0, cost: 0 },
+  );
 }
 
 function fmtTokens(n: number): string {
@@ -29,100 +47,37 @@ function fmtTokens(n: number): string {
 }
 
 function bucketLabel(bucket: CostBucket): string {
-  if (bucket.label) return bucket.label;
-  return bucket.key || '—';
+  return bucket.label || bucket.key || '—';
 }
 
-/** 按天：手写 SVG 折线（与轨迹面板同一套画法，不引图表库） */
-function CostLineChart({ buckets }: { buckets: CostBucket[] }) {
-  const width = 760;
-  const height = 200;
-  const padX = 40;
-  const padY = 24;
-  const maxCost = Math.max(...buckets.map((b) => b.cost), 1);
-  const stepX = buckets.length > 1 ? (width - padX * 2) / (buckets.length - 1) : 0;
-
-  const points = buckets.map((bucket, index) => {
-    const x = padX + index * stepX;
-    const y = height - padY - (bucket.cost / maxCost) * (height - padY * 2);
-    return { x, y, bucket };
-  });
-  const labelStep = Math.max(1, Math.ceil(buckets.length / 8));
-
+/** 「较上期」走势：信息性指标，不上语义色；上期为 0 且本期有值显示「新增」 */
+function Delta({
+  cur,
+  prev,
+  fmt,
+}: {
+  cur: number;
+  prev: number;
+  fmt: (n: number) => string;
+}) {
+  if (cur === 0 && prev === 0) return null;
+  if (prev === 0) {
+    return (
+      <span className="stat-delta" title={`上一周期（${fmt(0)}）`}>
+        新增
+      </span>
+    );
+  }
+  const pct = ((cur - prev) / prev) * 100;
+  const arrow = pct >= 0 ? '↑' : '↓';
+  const abs =
+    Math.abs(pct) >= 100
+      ? Math.round(Math.abs(pct)).toString()
+      : Math.abs(pct).toFixed(1);
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', height }}>
-      <line
-        x1={padX}
-        y1={height - padY}
-        x2={width - padX}
-        y2={height - padY}
-        stroke="var(--mc-border)"
-      />
-      <polyline
-        fill="none"
-        stroke="var(--mc-primary)"
-        strokeWidth={2}
-        points={points.map((p) => `${p.x},${p.y}`).join(' ')}
-      />
-      {points.map((p, index) => (
-        <g key={p.bucket.key}>
-          <circle cx={p.x} cy={p.y} r={3} fill="var(--mc-primary)" />
-          {index % labelStep === 0 && (
-            <text
-              x={p.x}
-              y={height - padY + 14}
-              fontSize={10}
-              textAnchor="middle"
-              fill="var(--mc-text-tertiary)"
-            >
-              {p.bucket.key.slice(5)}
-            </text>
-          )}
-        </g>
-      ))}
-    </svg>
-  );
-}
-
-/** 按智能体 / 按模型：横向条形（成本占比一眼可比） */
-function CostBarList({ buckets }: { buckets: CostBucket[] }) {
-  const maxCost = Math.max(...buckets.map((b) => b.cost), 1);
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {buckets.map((bucket) => (
-        <div key={bucket.key} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div
-            style={{
-              width: 200,
-              fontSize: 12,
-              color: 'var(--mc-text-secondary)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-            title={bucketLabel(bucket)}
-          >
-            {bucketLabel(bucket)}
-          </div>
-          <div style={{ flex: 1, height: 14, background: 'var(--mc-fill-quaternary)', borderRadius: 2 }}>
-            <div
-              style={{
-                width: `${Math.max((bucket.cost / maxCost) * 100, 0)}%`,
-                height: '100%',
-                background: 'var(--mc-primary)',
-                borderRadius: 2,
-              }}
-            />
-          </div>
-          <div style={{ width: 96, textAlign: 'right', fontSize: 12 }}>
-            {bucket.cost > 0 ? fmtUSD(bucket.cost) : '未定价'}
-          </div>
-          <div style={{ width: 64, textAlign: 'right', fontSize: 12, color: 'var(--mc-text-tertiary)' }}>
-            {bucket.runs} run
-          </div>
-        </div>
-      ))}
-    </div>
+    <span className="stat-delta" title={`上一周期 ${fmt(prev)}`}>
+      {arrow} {abs}%
+    </span>
   );
 }
 
@@ -130,47 +85,112 @@ export default function ObservabilityPage() {
   const space = useSpaceStore((s) => s.currentSpace);
   const spaceId = space?.space_id ? String(space.space_id) : '';
   const [rangeDays, setRangeDays] = useState(7);
-  const [groupBy, setGroupBy] = useState<CostGroupBy>('day');
+  /** 明细表的分组维度（图表与排行常驻，不再和表格共用一个开关） */
+  const [dim, setDim] = useState<CostGroupBy>('day');
   /** 时间窗右端锚点：渲染必须纯，读时间只在 lazy initializer 和事件回调里 */
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const params = useMemo(() => {
-    const to = nowMs;
-    const from = to - rangeDays * 24 * 60 * 60 * 1000;
-    return { space_id: spaceId, from_ms: from, to_ms: to, group_by: groupBy };
-  }, [spaceId, rangeDays, groupBy, nowMs]);
-
-  const { data: buckets = [], isLoading, isFetching, refetch } = useQuery({
-    queryKey: ['observability-cost', params],
-    queryFn: () => observabilityApi.costSummary(params),
+  // day 窗口取 2 倍时长：右半是当前周期（图表 + KPI），左半只用来算「较上期」
+  const dayQuery = useQuery({
+    queryKey: ['observability-cost', 'day', spaceId, rangeDays, nowMs],
+    queryFn: () =>
+      observabilityApi.costSummary({
+        space_id: spaceId,
+        from_ms: nowMs - rangeDays * 2 * DAY_MS,
+        to_ms: nowMs,
+        group_by: 'day',
+      }),
+    enabled: !!spaceId,
+  });
+  const agentQuery = useQuery({
+    queryKey: ['observability-cost', 'agent', spaceId, rangeDays, nowMs],
+    queryFn: () =>
+      observabilityApi.costSummary({
+        space_id: spaceId,
+        from_ms: nowMs - rangeDays * DAY_MS,
+        to_ms: nowMs,
+        group_by: 'agent',
+      }),
+    enabled: !!spaceId,
+  });
+  const modelQuery = useQuery({
+    queryKey: ['observability-cost', 'model', spaceId, rangeDays, nowMs],
+    queryFn: () =>
+      observabilityApi.costSummary({
+        space_id: spaceId,
+        from_ms: nowMs - rangeDays * DAY_MS,
+        to_ms: nowMs,
+        group_by: 'model',
+      }),
     enabled: !!spaceId,
   });
 
-  const totals = useMemo(
-    () =>
-      buckets.reduce(
-        (acc, bucket) => ({
-          runs: acc.runs + bucket.runs,
-          input: acc.input + bucket.input_tokens,
-          output: acc.output + bucket.output_tokens,
-          cached: acc.cached + (bucket.cache_read_tokens ?? 0),
-          cost: acc.cost + bucket.cost,
-        }),
-        { runs: 0, input: 0, output: 0, cached: 0, cost: 0 },
-      ),
-    [buckets],
-  );
+  /** 本地时区的窗口起点日期（YYYY-MM-DD），用来把 2 倍窗口的 day 分桶切成两半 */
+  const boundary = useMemo(() => {
+    const d = new Date(nowMs - rangeDays * DAY_MS);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }, [nowMs, rangeDays]);
 
-  const sorted = useMemo(() => {
-    if (groupBy === 'day') return buckets;
-    return [...buckets].sort((a, b) => b.cost - a.cost);
-  }, [buckets, groupBy]);
+  const { curTotals, prevTotals, curDayBuckets } = useMemo(() => {
+    const all = dayQuery.data ?? [];
+    const cur = all.filter((b) => b.key >= boundary);
+    const prev = all.filter((b) => b.key < boundary);
+    return {
+      curTotals: sumBuckets(cur),
+      prevTotals: sumBuckets(prev),
+      curDayBuckets: cur,
+    };
+  }, [dayQuery.data, boundary]);
+
+  const agentBuckets = useMemo(() => agentQuery.data ?? [], [agentQuery.data]);
+  const modelBuckets = useMemo(() => modelQuery.data ?? [], [modelQuery.data]);
+
+  const hitRate =
+    curTotals.input > 0 && curTotals.cached > 0
+      ? `${((curTotals.cached / curTotals.input) * 100).toFixed(1)}%`
+      : '—';
+
+  const tableSource = useMemo(() => {
+    if (dim === 'day') return curDayBuckets;
+    if (dim === 'agent')
+      return [...agentBuckets].sort((a, b) => b.cost - a.cost);
+    return [...modelBuckets].sort((a, b) => b.cost - a.cost);
+  }, [dim, curDayBuckets, agentBuckets, modelBuckets]);
 
   const columns: ColumnsType<CostBucket> = [
-    { title: groupBy === 'day' ? '日期' : '对象', dataIndex: 'key', key: 'key', render: (_, r) => bucketLabel(r) },
-    { title: 'Run 数', dataIndex: 'runs', key: 'runs', width: 100, align: 'right' },
-    { title: '输入 tokens', dataIndex: 'input_tokens', key: 'in', width: 130, align: 'right', render: fmtTokens },
-    { title: '输出 tokens', dataIndex: 'output_tokens', key: 'out', width: 130, align: 'right', render: fmtTokens },
+    {
+      title: dim === 'day' ? '日期' : '对象',
+      dataIndex: 'key',
+      key: 'key',
+      render: (_, r) => bucketLabel(r),
+    },
+    {
+      title: 'Run 数',
+      dataIndex: 'runs',
+      key: 'runs',
+      width: 100,
+      align: 'right',
+      sorter: (a, b) => a.runs - b.runs,
+    },
+    {
+      title: '输入 tokens',
+      dataIndex: 'input_tokens',
+      key: 'in',
+      width: 130,
+      align: 'right',
+      render: fmtTokens,
+      sorter: (a, b) => a.input_tokens - b.input_tokens,
+    },
+    {
+      title: '输出 tokens',
+      dataIndex: 'output_tokens',
+      key: 'out',
+      width: 130,
+      align: 'right',
+      render: fmtTokens,
+      sorter: (a, b) => a.output_tokens - b.output_tokens,
+    },
     {
       title: '缓存 tokens',
       dataIndex: 'cache_read_tokens',
@@ -183,6 +203,7 @@ export default function ObservabilityPage() {
         ) : (
           <span style={{ color: 'var(--mc-text-tertiary)' }}>—</span>
         ),
+      sorter: (a, b) => (a.cache_read_tokens ?? 0) - (b.cache_read_tokens ?? 0),
     },
     {
       title: '成本',
@@ -190,101 +211,250 @@ export default function ObservabilityPage() {
       key: 'cost',
       width: 130,
       align: 'right',
-      render: (cost: number) => (cost > 0 ? fmtUSD(cost) : <span style={{ color: 'var(--mc-text-tertiary)' }}>未定价</span>),
+      render: (cost: number) =>
+        cost > 0 ? (
+          fmtUSD(cost)
+        ) : (
+          <span style={{ color: 'var(--mc-text-tertiary)' }}>未定价</span>
+        ),
+      sorter: (a, b) => a.cost - b.cost,
     },
   ];
-  /** 缓存命中率：命中 token / 输入 token（未上报时显示 —） */
-  const hitRate =
-    totals.input > 0 && totals.cached > 0
-      ? `${((totals.cached / totals.input) * 100).toFixed(1)}%`
-      : '—';
 
-  const summaryCell = (title: string, value: string, hint?: string) => (
-    <div style={{ flex: 1, padding: '14px 16px', border: BORDER, borderRadius: 4 }}>
-      <div style={{ fontSize: 12, color: 'var(--mc-text-tertiary)' }}>{title}</div>
-      <div style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.4 }}>{value}</div>
-      {hint && <div style={{ fontSize: 11, color: 'var(--mc-text-tertiary)' }}>{hint}</div>}
+  const refreshing =
+    dayQuery.isFetching || agentQuery.isFetching || modelQuery.isFetching;
+  const noData =
+    curTotals.runs === 0 &&
+    agentBuckets.length === 0 &&
+    modelBuckets.length === 0;
+
+  const statCard = (
+    label: string,
+    value: string,
+    opts?: {
+      hint?: string;
+      delta?: { cur: number; prev: number; fmt: (n: number) => string };
+    },
+  ) => (
+    <div className="stat-card" key={label}>
+      <div className="stat-label">
+        {label}
+        {opts?.delta && (
+          <Delta
+            cur={opts.delta.cur}
+            prev={opts.delta.prev}
+            fmt={opts.delta.fmt}
+          />
+        )}
+      </div>
+      <div className="stat-value">{value}</div>
+      {opts?.hint && <div className="stat-hint">{opts.hint}</div>}
     </div>
   );
 
   return (
     <div style={{ padding: 20 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-        <div style={{ fontSize: 16, fontWeight: 600 }}>观测 · 成本</div>
-        <div style={{ flex: 1 }} />
-        <Select
-          size="small"
-          value={rangeDays}
-          options={RANGE_OPTIONS}
-          onChange={setRangeDays}
-          style={{ width: 120 }}
-        />
-        <Segmented
-          size="small"
-          value={groupBy}
-          onChange={(v) => setGroupBy(v as CostGroupBy)}
-          options={[
-            { label: '按天', value: 'day' },
-            { label: '按智能体', value: 'agent' },
-            { label: '按模型', value: 'model' },
-          ]}
-        />
-        <Button
-          size="small"
-          icon={<ReloadOutlined />}
-          loading={isFetching}
-          onClick={() => {
-            setNowMs(Date.now());
-            refetch();
-          }}
-        >
-          刷新
-        </Button>
-      </div>
-
-      <div style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
-        {summaryCell('总成本（估算）', fmtUSD(totals.cost), '按落库时的定价快照累加')}
-        {summaryCell('Run 数', String(totals.runs), '只统计已完成的 run')}
-        {summaryCell('输入 tokens', fmtTokens(totals.input))}
-        {summaryCell('输出 tokens', fmtTokens(totals.output))}
-        {summaryCell('缓存 tokens', fmtTokens(totals.cached), `命中率 ${hitRate}`)}
-      </div>
+      <PageHeader
+        title="观测"
+        subtitle="run 级成本与 token 用量，按落库时的定价快照结算"
+        extra={
+          <>
+            <Segmented
+              size="small"
+              value={rangeDays}
+              onChange={(v) => {
+                setRangeDays(v as number);
+                setNowMs(Date.now());
+              }}
+              options={RANGE_OPTIONS}
+            />
+            <Button
+              size="small"
+              icon={<ReloadOutlined />}
+              loading={refreshing}
+              onClick={() => setNowMs(Date.now())}
+            >
+              刷新
+            </Button>
+          </>
+        }
+      />
 
       {!spaceId ? (
-        <Empty description="请先选择空间" />
-      ) : isLoading ? (
+        <EmptyState description="请先选择空间" />
+      ) : dayQuery.isLoading ? (
         <div style={{ padding: 60, textAlign: 'center' }}>
           <Spin />
         </div>
-      ) : sorted.length === 0 ? (
-        <Empty description="所选区间还没有已完成的 run；跑一轮对话后再回来看" />
       ) : (
         <>
-          <div style={{ border: BORDER, borderRadius: 4, padding: 12, marginBottom: 16 }}>
-            {groupBy === 'day' ? <CostLineChart buckets={sorted} /> : <CostBarList buckets={sorted} />}
+          <div className="stat-row" style={{ marginBottom: 16 }}>
+            {statCard('总成本（估算）', fmtUSD(curTotals.cost), {
+              hint: '按落库时的定价快照累加',
+              delta: {
+                cur: curTotals.cost,
+                prev: prevTotals.cost,
+                fmt: fmtUSD,
+              },
+            })}
+            {statCard('Run 数', String(curTotals.runs), {
+              hint: '只统计已完成的 run',
+              delta: {
+                cur: curTotals.runs,
+                prev: prevTotals.runs,
+                fmt: (n) => `${n} run`,
+              },
+            })}
+            {statCard('输入 tokens', fmtTokens(curTotals.input), {
+              delta: {
+                cur: curTotals.input,
+                prev: prevTotals.input,
+                fmt: fmtTokens,
+              },
+            })}
+            {statCard('输出 tokens', fmtTokens(curTotals.output), {
+              delta: {
+                cur: curTotals.output,
+                prev: prevTotals.output,
+                fmt: fmtTokens,
+              },
+            })}
+            {statCard('缓存命中率', hitRate, {
+              hint: `缓存 ${fmtTokens(curTotals.cached)} tokens`,
+            })}
           </div>
-          {totals.cost === 0 && (
-            <div
-              style={{
-                border: '1px solid var(--mc-warning-bg)',
-                background: 'var(--mc-warning-bg)',
-                color: 'var(--mc-warning)',
-                borderRadius: 4,
-                padding: '8px 12px',
-                marginBottom: 12,
-                fontSize: 12,
-              }}
-            >
-              这些 run 都没有成本：到「模型服务 → 编辑模型」填每 1M token 单价后，<b>新</b>对话才会有成本；历史 run 不会被改写。
-            </div>
+
+          {noData ? (
+            <EmptyState description="所选区间还没有已完成的 run；跑一轮对话后再回来看" />
+          ) : (
+            <>
+              <div className="panel-card" style={{ marginBottom: 16 }}>
+                <div className="panel-head">
+                  <span className="panel-title">按天成本趋势</span>
+                  <span className="panel-sub">悬浮查看当天明细</span>
+                </div>
+                {curDayBuckets.length === 0 ? (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={
+                      <span style={{ fontSize: 12 }}>
+                        本周期没有已完成的 run
+                      </span>
+                    }
+                    style={{ padding: '24px 0' }}
+                  />
+                ) : (
+                  <TrendChart buckets={curDayBuckets} />
+                )}
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 16,
+                  marginBottom: 16,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div
+                  className="panel-card"
+                  style={{ flex: '1 1 380px', minWidth: 320 }}
+                >
+                  <div className="panel-head">
+                    <span className="panel-title">按智能体排行</span>
+                    <span className="panel-sub">
+                      合计 {fmtUSD(sumBuckets(agentBuckets).cost)} ·{' '}
+                      {sumBuckets(agentBuckets).runs} run
+                    </span>
+                  </div>
+                  {agentQuery.isLoading ? (
+                    <div style={{ padding: 32, textAlign: 'center' }}>
+                      <Spin />
+                    </div>
+                  ) : agentBuckets.length === 0 ? (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      imageStyle={{ height: 40 }}
+                      description={
+                        <span style={{ fontSize: 12 }}>暂无数据</span>
+                      }
+                      style={{ padding: '12px 0' }}
+                    />
+                  ) : (
+                    <RankBars buckets={agentBuckets} />
+                  )}
+                </div>
+                <div
+                  className="panel-card"
+                  style={{ flex: '1 1 380px', minWidth: 320 }}
+                >
+                  <div className="panel-head">
+                    <span className="panel-title">按模型排行</span>
+                    <span className="panel-sub">
+                      合计 {fmtUSD(sumBuckets(modelBuckets).cost)} ·{' '}
+                      {sumBuckets(modelBuckets).runs} run
+                    </span>
+                  </div>
+                  {modelQuery.isLoading ? (
+                    <div style={{ padding: 32, textAlign: 'center' }}>
+                      <Spin />
+                    </div>
+                  ) : modelBuckets.length === 0 ? (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      imageStyle={{ height: 40 }}
+                      description={
+                        <span style={{ fontSize: 12 }}>暂无数据</span>
+                      }
+                      style={{ padding: '12px 0' }}
+                    />
+                  ) : (
+                    <RankBars buckets={modelBuckets} />
+                  )}
+                </div>
+              </div>
+
+              {curTotals.cost === 0 && (
+                <div
+                  style={{
+                    background: 'var(--mc-warning-bg)',
+                    color: 'var(--mc-warning)',
+                    borderRadius: 4,
+                    padding: '8px 12px',
+                    marginBottom: 12,
+                    fontSize: 12,
+                  }}
+                >
+                  这些 run 都没有成本：到「模型服务 → 编辑模型」填每 1M token
+                  单价后，<b>新</b>对话才会有成本；历史 run 不会被改写。
+                </div>
+              )}
+
+              <div className="panel-card">
+                <div className="panel-head">
+                  <span className="panel-title">明细</span>
+                  <div style={{ flex: 1 }} />
+                  <Segmented
+                    size="small"
+                    value={dim}
+                    onChange={(v) => setDim(v as CostGroupBy)}
+                    options={[
+                      { label: '按天', value: 'day' },
+                      { label: '按智能体', value: 'agent' },
+                      { label: '按模型', value: 'model' },
+                    ]}
+                  />
+                </div>
+                <Table
+                  size="small"
+                  rowKey="key"
+                  columns={columns}
+                  dataSource={tableSource}
+                  pagination={false}
+                />
+              </div>
+            </>
           )}
-          <Table
-            size="small"
-            rowKey="key"
-            columns={columns}
-            dataSource={sorted}
-            pagination={false}
-          />
         </>
       )}
     </div>

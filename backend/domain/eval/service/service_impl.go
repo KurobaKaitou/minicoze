@@ -21,6 +21,7 @@ type Components struct {
 	CaseRepo    repository.CaseRepository
 	RunRepo     repository.RunRepository
 	ResultRepo  repository.ResultRepository
+	Judge       JudgeClient
 }
 
 type serviceImpl struct {
@@ -282,6 +283,19 @@ func (s *serviceImpl) ListResults(ctx context.Context, runID int64) ([]*entity.R
 		return nil, invalidParam("run id is required")
 	}
 	return s.ResultRepo.ListByRun(ctx, runID)
+}
+
+func (s *serviceImpl) ScoreOutput(ctx context.Context, params ScoreOutputParams) (ScoreOutcome, error) {
+	cv, err := runScorers(ctx, params.Scorers, scoreInput{
+		question:            params.Question,
+		answer:              params.Answer,
+		expected:            params.Expected,
+		defaultJudgeModelID: params.DefaultJudgeModelID,
+	}, s.Judge)
+	if err != nil {
+		return ScoreOutcome{}, err
+	}
+	return ScoreOutcome{Score: cv.score, Pass: cv.pass, Reason: cv.reason}, nil
 }
 
 func invalidParam(msg string) error {

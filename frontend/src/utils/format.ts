@@ -17,6 +17,16 @@ export function formatTokens(n: number): string {
   return String(n);
 }
 
+/**
+ * 微美元 → 美元展示（run_record.cost / eval_result.cost 的口径，1e-6 USD）。
+ * 小于 $0.0001 不显示成 $0.0000，避免被误读成未定价。
+ */
+export function formatMicroUSD(uusd: number): string {
+  const usd = uusd / 1_000_000;
+  if (uusd > 0 && usd < 0.0001) return '< $0.0001';
+  return `$${usd.toFixed(4)}`;
+}
+
 /** 生成本地唯一 ID（消息/会话用，非业务主键） */
 export function genId(): string {
   return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;

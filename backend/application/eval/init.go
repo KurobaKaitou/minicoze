@@ -8,6 +8,7 @@ import (
 	conversationService "github.com/KurobaKaitou/minicoze/backend/domain/conversation/service"
 	evalRepository "github.com/KurobaKaitou/minicoze/backend/domain/eval/repository"
 	evalService "github.com/KurobaKaitou/minicoze/backend/domain/eval/service"
+	modelmgrService "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/service"
 	userService "github.com/KurobaKaitou/minicoze/backend/domain/user/service"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"gorm.io/gorm"
@@ -15,6 +16,7 @@ import (
 
 func InitService(ctx context.Context, db *gorm.DB,
 	userSVC userService.UserService,
+	modelSVC modelmgrService.ModelService,
 	conversationSVC conversationService.ConversationService,
 	agentSVC agentService.SingleAgentService,
 	chatSVC *chatApp.ApplicationService) *ApplicationService {
@@ -23,8 +25,10 @@ func InitService(ctx context.Context, db *gorm.DB,
 		CaseRepo:    evalRepository.NewCaseRepo(db),
 		RunRepo:     evalRepository.NewRunRepo(db),
 		ResultRepo:  evalRepository.NewResultRepo(db),
+		Judge:       newJudgeClient(modelSVC),
 	})
 	ApplicationSVC.UserSVC = userSVC
+	ApplicationSVC.ModelSVC = modelSVC
 	ApplicationSVC.ConversationSVC = conversationSVC
 	ApplicationSVC.AgentSVC = agentSVC
 	ApplicationSVC.ChatSVC = chatSVC

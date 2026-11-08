@@ -16,6 +16,8 @@ import (
 	conversationService "github.com/KurobaKaitou/minicoze/backend/domain/conversation/service"
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/entity"
 	evalService "github.com/KurobaKaitou/minicoze/backend/domain/eval/service"
+	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
+	modelmgrService "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/service"
 	userService "github.com/KurobaKaitou/minicoze/backend/domain/user/service"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
@@ -28,6 +30,7 @@ var ApplicationSVC = &ApplicationService{}
 
 type ApplicationService struct {
 	DomainSVC       evalService.EvalService
+	ModelSVC        modelmgrService.ModelService
 	UserSVC         userService.UserService
 	ConversationSVC conversationService.ConversationService
 	AgentSVC        agentService.SingleAgentService
@@ -260,6 +263,9 @@ func (s *ApplicationService) CreateEvalRun(ctx context.Context, req *eval.Create
 	if len(cases) == 0 {
 		return nil, errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", "dataset has no enabled case"))
 	}
+	if err := s.validateJudgeModels(ctx, req.GetJudgeModelID(), cases); err != nil {
+		return nil, err
+	}
 	runDO, err := s.DomainSVC.CreateRun(ctx, evalService.CreateRunParams{
 		SpaceID:      datasetDO.SpaceID,
 		DatasetID:    datasetDO.ID,
@@ -397,14 +403,83 @@ func (s *ApplicationService) runOneCase(ctx context.Context, runDO *entity.Run, 
 		resultDO.Status = int16(entity.ResultStatusError)
 		resultDO.Reason = "empty answer"
 	default:
-		resultDO.Status = int16(entity.ResultStatusPassed)
-		resultDO.Score = 0
-		resultDO.Reason = scoringPendingReason
+		s.scoreResult(ctx, resultDO, runDO, caseDO, answer)
 	}
 	if err = s.DomainSVC.CreateResult(ctx, resultDO); err != nil {
 		return nil, err
 	}
 	return resultDO, nil
+}
+
+func (s *ApplicationService) scoreResult(ctx context.Context, resultDO *entity.Result, runDO *entity.Run, caseDO *entity.Case, answer string) {
+	scorers, expected := runCaseJudgement(runDO, caseDO)
+	if len(scorers) == 0 {
+		resultDO.Status = int16(entity.ResultStatusPassed)
+		resultDO.Reason = "not config scorer"
+		return
+	}
+	cv, err := s.DomainSVC.ScoreOutput(ctx, evalService.ScoreOutputParams{
+		Scorers:             scorers,
+		Question:            caseDO.Input,
+		Answer:              answer,
+		Expected:            expected,
+		DefaultJudgeModelID: runDO.JudgeModelID,
+	})
+	if err != nil {
+		resultDO.Status = int16(entity.ResultStatusError)
+		resultDO.Reason = truncateReason(err.Error())
+		return
+	}
+	resultDO.Score = int16(cv.Score)
+	resultDO.Reason = truncateReason(cv.Reason)
+	if cv.Pass {
+		resultDO.Status = int16(entity.ResultStatusPassed)
+	} else {
+		resultDO.Status = int16(entity.ResultStatusFailed)
+	}
+}
+
+func runCaseJudgement(runDO *entity.Run, caseDO *entity.Case) ([]*entity.Scorer, *entity.Expectation) {
+	if runDO.Config != nil {
+		for _, configCase := range runDO.Config.Cases {
+			if configCase != nil && configCase.CaseID == caseDO.ID {
+				return configCase.Scorers, configCase.Expected
+			}
+		}
+	}
+	return caseDO.Scorers, caseDO.Expected
+}
+
+func (s *ApplicationService) validateJudgeModels(ctx context.Context, runJudgeModelID int64, cases []*entity.Case) error {
+	need := make(map[int64]struct{})
+	for _, caseDO := range cases {
+		for _, sc := range caseDO.Scorers {
+			if sc == nil || sc.Type != entity.ScorerLLMJudge {
+				continue
+			}
+			modelID := sc.ModelID
+			if modelID <= 0 {
+				modelID = runJudgeModelID
+			}
+			if modelID == 0 {
+				return errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", fmt.Sprintf("llm_judge of case %d scorer not specified judge model", caseDO.ID)))
+			}
+			need[modelID] = struct{}{}
+		}
+	}
+	for modelID := range need {
+		modelDO, err := s.ModelSVC.GetModel(ctx, modelID)
+		if err != nil {
+			return errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", fmt.Sprintf("judge model %d not founded", modelID)))
+		}
+		if modelDO.Type != modelEntity.ModelTypeLLM {
+			return errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", fmt.Sprintf("judge model %d not is LLM type", modelID)))
+		}
+		if modelDO.Status != modelEntity.ModelStatusEnabled {
+			return errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", fmt.Sprintf("judge model %d is disabled", modelID)))
+		}
+	}
+	return nil
 }
 
 func (s *ApplicationService) ListEvalRuns(ctx context.Context, req *eval.ListEvalRunsRequest) (resp *eval.ListEvalRunsResponse, err error) {
@@ -493,17 +568,16 @@ func (s *ApplicationService) ListEvalVersions(ctx context.Context, req *eval.Lis
 	}, nil
 }
 
-const scoringPendingReason = "scoring pending（M2 仅跑通执行链路，评分器在 M3 接入）"
-
 func buildRunConfig(cases []*entity.Case) *entity.RunConfig {
 	if len(cases) == 0 {
 		return nil
 	}
 	caseConfigs := slices.Transform(cases, func(caseDO *entity.Case) *entity.CaseConfig {
 		return &entity.CaseConfig{
-			CaseID:  caseDO.ID,
-			Weight:  caseDO.Weight,
-			Scorers: caseDO.Scorers,
+			CaseID:   caseDO.ID,
+			Weight:   caseDO.Weight,
+			Scorers:  caseDO.Scorers,
+			Expected: caseDO.Expected,
 		}
 	})
 	return &entity.RunConfig{

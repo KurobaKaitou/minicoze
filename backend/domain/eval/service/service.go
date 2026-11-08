@@ -56,6 +56,27 @@ type CreateRunParams struct {
 	CreatorID    int64
 }
 
+type ScoreOutputParams struct {
+	Scorers             []*entity.Scorer
+	Question            string
+	Answer              string
+	Expected            *entity.Expectation
+	DefaultJudgeModelID int64
+}
+
+// ScoreOutcome 用例级裁决：score = 判分器均分；pass = 一票否决；reason = 各判分器依据拼接
+type ScoreOutcome struct {
+	Score  int
+	Pass   bool
+	Reason string
+}
+
+// JudgeClient llm_judge 的 LLM 能力契约，application 层实现注入（跨域取 modelmgr 不进 domain）
+type JudgeClient interface {
+	// Complete 以 system / user 两条消息调用指定模型的一次性补全，返回文本回复
+	Complete(ctx context.Context, modelID int64, system, user string) (string, error)
+}
+
 type EvalService interface {
 	CreateDataset(ctx context.Context, params CreateDatasetParams) (*entity.Dataset, error)
 	UpdateDataset(ctx context.Context, params UpdateDatasetParams) (*entity.Dataset, error)
@@ -80,4 +101,6 @@ type EvalService interface {
 	MarkInterruptedRuns(ctx context.Context) (int64, error)
 	CreateResult(ctx context.Context, resultDO *entity.Result) error
 	ListResults(ctx context.Context, runID int64) ([]*entity.Result, error)
+
+	ScoreOutput(ctx context.Context, params ScoreOutputParams) (ScoreOutcome, error)
 }
