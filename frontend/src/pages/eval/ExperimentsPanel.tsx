@@ -22,7 +22,14 @@ import { modelApi } from '@/service/model';
 import { formatMicroUSD, formatTime } from '@/utils/format';
 import { CompareMatrix } from './CompareMatrix';
 import type { MetricDef } from './metrics';
-import { fmtRate, kOf, metricValueOf, metricsOf, modeOf, rankToneOf } from './metrics';
+import {
+  fmtRate,
+  kOf,
+  metricValueOf,
+  metricsOf,
+  modeOf,
+  rankToneOf,
+} from './metrics';
 import {
   RUN_STATUS,
   RESULT_STATUS,
@@ -214,9 +221,7 @@ export function ExperimentsPanel({ dataset, onOpenCase }: Props) {
                 label: `${item.version}${item.name ? ` · ${item.name}` : ''}${item.online ? '（线上）' : ''}`,
               }))}
               notFoundContent={
-                <span style={{ fontSize: 12 }}>
-                  该智能体还没有已发布版本
-                </span>
+                <span style={{ fontSize: 12 }}>该智能体还没有已发布版本</span>
               }
             />
             <Select
@@ -262,11 +267,7 @@ export function ExperimentsPanel({ dataset, onOpenCase }: Props) {
           <span className="eval-section-sub">共 {runs.length} 个</span>
         )}
         <div style={{ flex: 1 }} />
-        <Tooltip
-          title={
-            selectedPair ? undefined : '勾选两个终态实验后可对比'
-          }
-        >
+        <Tooltip title={selectedPair ? undefined : '勾选两个终态实验后可对比'}>
           <span style={{ display: 'inline-flex', marginRight: 8 }}>
             <Button
               size="small"
@@ -371,7 +372,9 @@ export function ExperimentsPanel({ dataset, onOpenCase }: Props) {
                         ? fmtDuration(run.completed_at - run.started_at)
                         : '—'}
                     </span>
-                    <span className="run-time">{formatTime(run.created_at)}</span>
+                    <span className="run-time">
+                      {formatTime(run.created_at)}
+                    </span>
                   </div>
                   <div
                     className="run-actions"
@@ -425,7 +428,7 @@ export function ExperimentsPanel({ dataset, onOpenCase }: Props) {
             : '实验对比'
         }
         open={!!comparePair}
-        width={880}
+        width={960}
         onClose={() => setComparePair(null)}
         destroyOnHidden
       >
@@ -522,9 +525,7 @@ function RunCases({
             <span className="run-case-state">
               {mode === 2 ? (
                 <>
-                  <span
-                    className={`rank-chip ${rankToneOf(record.hit_rank)}`}
-                  >
+                  <span className={`rank-chip ${rankToneOf(record.hit_rank)}`}>
                     {record.hit_rank === undefined
                       ? '未标注'
                       : record.hit_rank > 0
@@ -549,7 +550,9 @@ function RunCases({
             <span className="run-case-reason" title={record.reason}>
               {record.reason || '—'}
             </span>
-            <span className="run-case-dur">{fmtDuration(record.latency_ms)}</span>
+            <span className="run-case-dur">
+              {fmtDuration(record.latency_ms)}
+            </span>
             {mode === 1 && (
               <span className="run-case-cost">
                 {record.cost ? formatMicroUSD(record.cost) : '—'}

@@ -1362,11 +1362,13 @@ body {
   min-width: 260px;
 }
 
+/* 固定槽宽：同一行的指标槽在各行宽度一致，均分 / 通过等后续列才能纵向对齐
+   （min-width 会被「100.0%+条」与「0.0%+条」的内容差撑开） */
 .run-metric {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 64px;
+  width: 120px;
 }
 
 .run-metric-label {
@@ -1381,6 +1383,7 @@ body {
 }
 
 .run-metric-value {
+  min-width: 52px;
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -1556,8 +1559,10 @@ body {
   border-top: 1px solid var(--mc-border-weak);
 }
 
+/* 固定列宽网格：输入占剩余空间，两版摘要 / Δ / 变化标签逐行对齐 */
 .diff-case-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px 18px 112px 52px 64px 24px;
   gap: 10px;
   align-items: center;
   padding: 8px 14px 6px;
@@ -1578,13 +1583,11 @@ body {
   white-space: nowrap;
 }
 
-/* 收起时的两版结果摘要：状态 + 分数，箭头点出基线 → 对比的方向 */
+/* 收起时的两版结果摘要：状态 + 分数，箭头点出基线 → 对比的方向（列宽由网格管） */
 .diff-brief {
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  width: 96px;
-  flex-shrink: 0;
   overflow: hidden;
 }
 
@@ -1603,7 +1606,8 @@ body {
 
 .diff-halves {
   display: grid;
-  grid-template-columns: 1fr 1px 1fr;
+  /* minmax(0,1fr)：长评语 / 长答案不允许把半版撑爆，把另一侧挤出抽屉 */
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
   gap: 0;
   margin: 0 14px 10px;
 }
@@ -1614,20 +1618,38 @@ body {
 
 .diff-half {
   padding: 8px 12px;
-  cursor: pointer;
   background: var(--mc-bg-subtle);
   border: 1px solid transparent;
   border-radius: 4px;
 }
 
-.diff-half:not(.muted):hover {
-  border-color: var(--mc-border-strong);
-}
-
+/* 半版本体不再整块可点（有可滚动回答后误触率高）；下钻走「详情」按钮 */
 .diff-half-label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
   margin-bottom: 4px;
   font-size: 11px;
   color: var(--mc-text-tertiary);
+}
+
+.diff-half-detail {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--mc-text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+}
+
+.diff-half-detail:hover {
+  color: var(--mc-primary);
+  background: var(--mc-fill-quaternary);
 }
 
 .diff-half-main {
@@ -1648,13 +1670,80 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.diff-half-meta {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 判分说明可能很长（llm_judge 整段评语）：展开态换行完整展示，不截断 */
 .diff-half-reason {
   margin-top: 4px;
-  overflow: hidden;
   font-size: 12px;
+  line-height: 1.6;
+  color: var(--mc-text-secondary);
+}
+
+/* 半版标签行里的长版本号：省略号，别把「详情」按钮挤走 */
+.diff-half-label > span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 收起行的 Δ 与变化标签：落在固定列上，逐行对齐 */
+.diff-case-head .cell-delta {
+  text-align: right;
+}
+
+.diff-change {
+  text-align: center;
+}
+
+/* 并排回答对照：两侧各自滚动，不开抽屉就能对答案 */
+.diff-half-answer {
+  max-height: 200px;
+  padding: 8px;
+  margin: 6px 0 0;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  background: var(--mc-fill-quaternary);
+  border-radius: 4px;
+}
+
+.diff-half-spans {
+  margin-top: 6px;
+}
+
+.diff-half-hits {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.rank-hit-mini {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 11px;
+}
+
+.rank-hit-mini-id {
+  overflow: hidden;
   color: var(--mc-text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.rank-hit-mini-score,
+.rank-hit-mini-grade {
+  flex-shrink: 0;
+  color: var(--mc-text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 /* 变化发生在对比侧：转好整半成功底、转坏整半错误底 */
@@ -1677,7 +1766,9 @@ body {
 .cx-head,
 .cx-row {
   display: grid;
-  grid-template-columns: minmax(200px, 1.1fr) minmax(220px, 1.2fr) 72px 64px 76px;
+  grid-template-columns:
+    minmax(200px, 1.1fr) minmax(220px, 1.2fr)
+    72px 64px 76px;
   gap: 8px;
   align-items: center;
 }
@@ -2025,64 +2116,164 @@ body {
   color: var(--mc-text-tertiary);
 }
 
-/* 对比抽屉顶部：左右两栏指标对照（标签 | 基线 | Δ | 对比），列宽固定保证数值纵向对齐 */
+/* 对比抽屉顶部：镜像对比（基线向左、对比向右，Δ 居中）。
+   比例指标走镜像条（butterfly），非比例指标值贴中轴；六分类分布条收尾。 */
 .compare-summary {
-  padding: 2px 14px;
+  padding: 10px 14px 12px;
   margin-bottom: 12px;
   background: var(--mc-bg-container);
   border: 1px solid var(--mc-border);
   border-radius: 4px;
 }
 
-.cs-row {
+/* 身份行：基线靠左、对比靠右，中间放 Δ 口径说明（方向不可交换） */
+.vs-head {
   display: grid;
-  grid-template-columns: 92px 120px 104px 120px;
-  gap: 8px;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
   align-items: center;
-  justify-content: center;
-  padding: 6px 0;
-}
-
-.cs-row.cs-head-row {
-  padding-bottom: 8px;
-  margin-bottom: 2px;
+  padding-bottom: 6px;
+  margin-bottom: 4px;
   border-bottom: 1px solid var(--mc-border-weak);
 }
 
-.cs-label {
+.vs-side {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.vs-side.base {
+  justify-content: flex-start;
+}
+
+.vs-side.target {
+  justify-content: flex-end;
+}
+
+.vs-side-title {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vs-head-mid {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+  white-space: nowrap;
+}
+
+.vs-row {
+  align-items: center;
+  padding: 5px 0;
+  gap: 10px;
+}
+
+/* 镜像条行：标签 | 基线值 | 基线条 | Δ 轴 | 对比条 | 对比值 */
+.vs-row.vs-butterfly {
+  display: grid;
+  grid-template-columns: 92px 64px minmax(0, 1fr) 84px minmax(0, 1fr) 64px;
+}
+
+/* 文本对称行：标签 | 基线值（贴轴） | Δ | 对比值（贴轴） */
+.vs-row.vs-text {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 84px minmax(0, 1fr);
+}
+
+.vs-label {
+  overflow: hidden;
   font-size: 12px;
   color: var(--mc-text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.cs-col-title {
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.cs-value {
+.vs-value {
   overflow: hidden;
   font-size: 13px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.cs-delta {
-  min-width: 0;
+.vs-value.base {
+  text-align: right;
+}
+
+.vs-value.target {
+  text-align: left;
+}
+
+.vs-track {
+  height: 12px;
   overflow: hidden;
+  background: var(--mc-fill-quaternary);
+  border-radius: 2px;
+}
+
+/* 基线从中央轴向左生长，对比向右生长 —— 左右对峙的观感来自这一对 */
+.vs-track.base {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.vs-fill {
+  height: 100%;
+  border-radius: 2px;
+}
+
+/* 基线侧用实色蓝，不置灰 —— 两侧是平等的两轮实验，只是色相区分 */
+.vs-fill.base {
+  background: var(--mc-blue);
+}
+
+.vs-fill.target {
+  background: var(--mc-primary);
+}
+
+.vs-axis {
+  text-align: center;
+}
+
+.vs-delta {
   font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.cs-head-delta {
-  font-weight: 400;
-  color: var(--mc-text-tertiary);
+/* 六分类分布条：整场 diff 的形状一眼可见（计数明细在下方 chips 上） */
+.vs-dist {
+  margin-top: 8px;
+}
+
+.vs-dist-bar {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  background: var(--mc-fill-quaternary);
+  border-radius: 2px;
+}
+
+.vs-dist-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+}
+
+.vs-dist-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
 }
 
 /* 筛选 chips：计数印在 chip 上，计数即筛选（取代下拉 + 静态计数条） */

@@ -8,7 +8,7 @@ import type {
 } from '@/service/eval';
 import { formatMicroUSD } from '@/utils/format';
 import { RESULT_STATUS, fmtDuration, isScoringPending } from './shared';
-import { rankToneOf } from './metrics';
+import { GRADE_META, rankToneOf } from './metrics';
 
 interface Props {
   /** 数据集类型：对话评测看回答，检索评测看名次 */
@@ -19,15 +19,6 @@ interface Props {
   sideLabel?: string;
   onClose: () => void;
 }
-
-const GRADE_META: Record<
-  number,
-  { label: string; tone: 'success' | 'info' | 'neutral' }
-> = {
-  2: { label: '高度相关', tone: 'success' },
-  1: { label: '相关', tone: 'info' },
-  0: { label: '无关', tone: 'neutral' },
-};
 
 /** 命中列表里的一行：名次 + 切片 id + 分数 + 标注相关度 */
 function HitRow({ hit, rank }: { hit: EvalRetrievalHit; rank: number }) {
@@ -66,12 +57,7 @@ function HitRow({ hit, rank }: { hit: EvalRetrievalHit; rank: number }) {
  *   对话评测：输入 / 输出 / 判分理由 / 执行片段
  *   检索评测：输入 / 名次与 nDCG / 逐条命中（含标注相关度）
  */
-export function CaseDetailDrawer({
-  mode,
-  result,
-  sideLabel,
-  onClose,
-}: Props) {
+export function CaseDetailDrawer({ mode, result, sideLabel, onClose }: Props) {
   const rank = result?.hit_rank;
   const rankTone = rankToneOf(rank);
 

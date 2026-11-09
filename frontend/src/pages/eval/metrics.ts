@@ -140,6 +140,16 @@ export const RANK_TEXT: Record<RankTone, string> = {
   'rank-none': '未标注',
 };
 
+/** chunk 标注相关度 → 文案（详情抽屉与对比矩阵的行内命中对照共用） */
+export const GRADE_META: Record<
+  number,
+  { label: string; tone: 'success' | 'info' | 'neutral' }
+> = {
+  2: { label: '高度相关', tone: 'success' },
+  1: { label: '相关', tone: 'info' },
+  0: { label: '无关', tone: 'neutral' },
+};
+
 /** 单条结果的展示文本：检索看名次，对话看状态 + 分数 */
 export function resultHeadline(
   result: EvalResult | undefined,
