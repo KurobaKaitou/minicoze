@@ -21,6 +21,19 @@ type ResultDAO struct {
 	query *query.Query
 }
 
+func (dao *ResultDAO) ListByRunIDs(ctx context.Context, runIDs []int64) (map[int64][]*entity.Result, error) {
+	resultPOs, err := dao.query.EvalResult.WithContext(ctx).
+		Where(dao.query.EvalResult.RunID.In(runIDs...)).
+		Order(dao.query.EvalResult.ID.Asc()).
+		Find()
+	if err != nil {
+		return nil, fmt.Errorf("list results by run ids: %w", err)
+	}
+	return slices.GroupBy(resultPOs, func(resultPO *model.EvalResult) (int64, *entity.Result) {
+		return resultPO.RunID, resultPo2Do(resultPO)
+	}), nil
+}
+
 func (dao *ResultDAO) Create(ctx context.Context, resultDO *entity.Result) error {
 	resultPO := resultDo2Po(resultDO)
 	if err := dao.query.EvalResult.WithContext(ctx).Create(resultPO); err != nil {

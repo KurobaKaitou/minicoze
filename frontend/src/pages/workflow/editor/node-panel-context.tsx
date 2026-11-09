@@ -13,6 +13,10 @@ export interface DetailField {
   placeholder?: string;
   /** 数字字段的 step */
   step?: number;
+  /** 数字字段的下限（缺省 0） */
+  min?: number;
+  /** 数字字段的上限（缺省不设限） */
+  max?: number;
 }
 
 const FIELD = (
@@ -52,7 +56,8 @@ const DETAIL_SCHEMA: Record<string, DetailField[]> = {
   ],
   knowledge: [
     FIELD('knowledge_id', '知识库 ID'),
-    FIELD('top_k', '召回数量 Top K', 'number'),
+    // min/max 与画布内联表单（nodes.tsx）保持一致，别把 Top K 卡死在小值上
+    FIELD('top_k', '召回数量 Top K', 'number', { min: 1, max: 20 }),
   ],
   database: [
     FIELD('database_id', '数据表 ID'),
@@ -177,8 +182,8 @@ export function NodePanelProvider({ children }: { children: ReactNode }) {
               )}
               {f.widget === 'number' && (
                 <InputNumber
-                  min={0}
-                  max={2}
+                  min={f.min ?? 0}
+                  max={f.max}
                   step={f.step ?? 1}
                   style={{ width: '100%' }}
                 />

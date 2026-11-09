@@ -8,21 +8,25 @@
 | --- | --- | --- |
 | 1 | `PROJECT_OVERVIEW.md` | 项目是什么 · 四层架构 · IDL→代码生成流程 · DDL 全局约定 · 接口总表 |
 | 2 | `ROADMAP.md` | 14 个阶段（0~13）的划分、依赖与进度（**阶段状态的唯一事实来源**，2026-10-30 升级 v2） |
-| 3 | **`docs/knowledge/PLAN.md`** | 阶段 6（知识库）的完整交接文档：设计 + 事件契约 + 里程碑拆解 |
+| 3 | **`PROJECT_OVERVIEW.md` §5 / §6 · `ROADMAP.md` §5（阶段 8）** | 表清单与进度；原阶段 6 交接文档 `docs/knowledge/PLAN.md` 已从工作区删除，要点已并入 §5 |
 
 ## 当前状态（2026-11-09）
 
-- 阶段 0~7 **全部完成**；**阶段 8（评测体系）M1~M3 已完成并验收**（M3 评分器 2026-11-09，
-  `probe/e8e2e` = 20 OK / 0 FAIL / 0 SKIP），下一步 M4 报告与对比
+- 阶段 0~8 **全部完成**；**阶段 8（评测体系）M1~M4 已验收**（M3 评分器 `probe/e8e2e` = 20 OK / 0 FAIL /
+  0 SKIP；M4 对比接口用库内真实数据逐项对账通过），下一步 **阶段 9 · 统一图引擎**（M5 RAG 专项为可选，未做）
 - **路线图 v2**：定位「**可版本化、可观测、可评测的 Agent 架构平台**」；v1 的 7~11 重排为 7~13，
   新增可观测性（7）/ 评测（8）/ 架构即快照（10），NL2SQL 降级为 13 内按需项（映射见 ROADMAP §1）
 - 知识库核心链路：解析（builtin / **MinerU**）→ 切片 → BGE-M3 dense+sparse 写 Milvus ∥ BM25 写 ES →
   三路 RRF → **rerank 精排（阈值 0.3）** → 注入对话（**0 条命中就不注入、不落卡片、不推事件**）
-- 评测链路（M3 已通）：数据集（绑定 agent）→ 用例（输入 + 期望 + 判分器 jsonb）→
+- 评测链路（M1~M4 已通）：数据集（绑定 agent）→ 用例（输入 + 期望 + 判分器 jsonb）→
   **run 绑定不可变 version**（判分器 + 期望双快照进 `RunConfig`）→ 串行跑 case（chat 走 `version_id`
   分支、强制非草稿）→ **评分**（keyword / regex / json_schema / llm_judge；均分聚合、一票否决）→
   `eval_result` 落分数 / 依据 / 回答 / `chat_run_id` / 成本 → 报告轮询与取消；
   评分引擎在 `domain/eval/service/scoring.go`，judge 客户端经 `Components.Judge` 注入
+- 评测对比（M4，2026-11-09 已验收）：`GET /api/eval/run/compare` —— 两 run 按 `case_id` join，
+  六分类（双过 / 转好 / 转坏 / 双未过 / 仅基线 / 仅对比，error 计入未过）+ Δ 成本 / 耗时，
+  Δ 一律 `target − base`；前端 `RunPanel` 勾选两个 run（**仅终态可勾**）→ `CompareDrawer`
+  （指标带 + diff 表 + 筛选 + 两侧 trace span 下钻）
 - 评测纪律：`Finish` / `Fail` / `StepProgress` 均带 `status IN (pending,running)` 守卫
   （否则会把 `cancelled` 覆盖成 `completed`，M2 实测踩到）；启动时 `MarkInterruptedRuns`
   把遗留 `pending/running` 标 failed；M2 不评分（`score=0` + 明确的 pending 说明，不写满分的假象）
@@ -34,9 +38,9 @@
   `{input, output, cache_read}`（同步自 `models.json` 的 `cost`）；验收脚本 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
 - 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
   （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、最多 3 条并排对比
-- 下一步：**阶段 8 · M4 报告与对比**（`CompareRuns` + 两 version diff + case 下钻 span）；
-  M3 前清账已全部完成（errno 收口 / `ListByRun` 排序 / tokens 回填 / `judge_model_id` 校验 / `probe/e8e2e`）；
-  评分器单测 `scoring_test.go` 在 M4 验收前补上
+- 下一步：**阶段 9 · 统一图引擎**（M0 先把 `runReActLoop` 抽成 `Orchestrator` 接口、**行为不变**，
+  用阶段 8 的评测套件做回归验收）；阶段 8 余账：`scoring_test.go` 未补、m8e2e 脚本待写
+  （跨数据集 / 单边缺失 / 非成员空间三条路径尚未运行时覆盖）
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +
   给补丁；`docker/`、`frontend/`、`docs/`、`ROADMAP.md`、`AGENTS.md` 由 assistant 维护
 

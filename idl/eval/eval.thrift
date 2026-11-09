@@ -284,6 +284,79 @@ service EvalRunService {
     GetEvalRunResponse GetEvalRun(1: GetEvalRunRequest request) (api.get = "/api/eval/run/detail")
 
     CancelEvalRunResponse CancelEvalRun(1: CancelEvalRunRequest request) (api.post = "/api/eval/run/cancel")
+
+    CompareEvalRunsResponse CompareEvalRuns(1: CompareEvalRunsRequest request) (api.get = "/api/eval/run/compare")
+}
+
+// ============================================================
+// M4：报告与对比 —— 两个 run（通常是同一 agent 的两个 version）的逐 case diff
+//
+//   * base = 较早的那次 run（created_at 小，通常是旧 version）；target = 较晚的那次
+//   * 可比前提：同一 space + 同一 dataset_id，否则 100000001 拦下
+//   * change 按「是否 passed」判定，分数差另列 score_delta：
+//       1 双过 / 2 转好 / 3 转坏 / 4 双未过 / 5 仅基线有 / 6 仅对比方有
+//     error(3) 计入「未过」参与转好转坏（新版本跑挂本身就是回归），但状态如实展示
+//   * 指标含 cost / latency：可观测与可评测是同一根数据
+//   * cases 按 case_id 升序返回，排序与筛选交给前端
+// ============================================================
+
+// 对比的一侧：run 概览 + 由 eval_result 聚合的指标
+struct EvalRunCompareSide {
+    1: required i64 run_id (agw.js_conv = "str", api.js_conv = "true")
+    2: required string version
+    3: optional i16 status
+    4: optional i32 case_total
+    5: optional i32 case_passed
+    6: optional double pass_rate
+    7: optional double avg_score
+    8: optional i64 total_cost            // 微美元，各 case cost 之和
+    9: optional i64 total_latency_ms     // 各 case 耗时之和
+}
+
+// 差值一律 target - base：pass_rate / avg_score 正数更优，cost / latency 正数更贵更慢
+struct EvalRunCompareDelta {
+    1: optional double pass_rate_delta
+    2: optional double avg_score_delta
+    3: optional i64 cost_delta
+    4: optional i64 latency_delta_ms
+}
+
+struct EvalRunCompareCounts {
+    1: required i32 improved
+    2: required i32 regressed
+    3: required i32 both_passed
+    4: required i32 both_failed
+    5: required i32 base_only
+    6: required i32 target_only
+}
+
+// 单个用例的对比：base / target 各自一条 EvalResult（单边缺失时缺省那个为 null）
+struct EvalRunCompareCase {
+    1: required i64 case_id (agw.js_conv = "str", api.js_conv = "true")
+    2: optional string case_input
+    3: required i16 change               // 见上方六分类
+    4: optional i16 score_delta          // target.score - base.score；单边缺失时缺省
+    5: optional EvalResult base
+    6: optional EvalResult target
+}
+
+struct EvalRunCompare {
+    1: required EvalRunCompareSide base
+    2: required EvalRunCompareSide target
+    3: required EvalRunCompareDelta delta
+    4: required EvalRunCompareCounts counts
+    5: required list<EvalRunCompareCase> cases
+}
+
+struct CompareEvalRunsRequest {
+    1: required i64 base_run_id (agw.js_conv = "str", api.js_conv = "true")
+    2: required i64 target_run_id (agw.js_conv = "str", api.js_conv = "true")
+}
+
+struct CompareEvalRunsResponse {
+    1: required i32 code
+    2: required string msg
+    3: required EvalRunCompare data
 }
 
 // ---------------- 选版本（评测目标必须是一个已发布的不可变版本） ----------------

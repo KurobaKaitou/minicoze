@@ -284,7 +284,9 @@ function CreatePluginModal({
           >
             <Input.TextArea
               rows={6}
-              className="mc-code-input"
+              // 用本页 plugin.css 里的等宽样式；mc-code-input 定义在 editor.css，
+              // 只随工作流页加载，直达插件页时不生效
+              className="plugin-code-input"
               placeholder={
                 source === 'openapi'
                   ? '{"openapi":"3.0.0","paths":{"/stock":{"get":{...}}}}'

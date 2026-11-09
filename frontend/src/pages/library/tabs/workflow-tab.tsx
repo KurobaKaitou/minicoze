@@ -26,8 +26,9 @@ export function WorkflowList() {
   const space = useSpaceStore((s) => s.currentSpace);
 
   const [createVisible, setCreateVisible] = useState(false);
-  // 空间还没加载出来时不要兜底成 1 号：那会把工作流建/查到别人的空间里
-  const spaceId = space?.space_id ?? 0;
+  // 空间还没加载出来时不要兜底成 1 号：那会把工作流建/查到别人的空间里。
+  // space_id 是雪花 ID（i64 的字符串形态），必须 String() 归一，严禁 Number()
+  const spaceId = space ? String(space.space_id) : '';
 
   const { data: workflows = [], isLoading } = useQuery({
     queryKey: ['workflows', spaceId],

@@ -32,7 +32,7 @@ export function LoginPage() {
     setUser(user);
     const redirect = searchParams.get('redirect') ?? '';
     // 只接受站内绝对路径。//evil.com 和 /\evil.com 都以 '/' 开头，
-    // 但浏览器会当成协议相对 URL 直接跳到外站（开方重定向）。
+    // 但浏览器会当成协议相对 URL 直接跳到外站（开放重定向）。
     const safe =
       redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.startsWith('/\\')
         ? redirect

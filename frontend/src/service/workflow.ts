@@ -6,11 +6,12 @@ import type {
 } from './types';
 
 export const workflowApi = {
-  list: (spaceId: number) =>
+  // space_id 是雪花 ID（i64 的字符串形态），全链路按 string 传递，严禁 Number() 转换
+  list: (spaceId: string) =>
     get<Workflow[]>(`/workflow/list?space_id=${spaceId}`),
   detail: (workflowId: number) =>
     get<Workflow>(`/workflow/detail?workflow_id=${workflowId}`),
-  create: (payload: { space_id: number; name: string; description: string }) =>
+  create: (payload: { space_id: string; name: string; description: string }) =>
     post<Workflow>('/workflow/create', payload),
   update: (payload: {
     workflow_id: number;

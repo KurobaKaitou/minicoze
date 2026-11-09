@@ -10538,6 +10538,2648 @@ func (p *CancelEvalRunResponse) String() string {
 
 }
 
+// ============================================================
+// M4：报告与对比 —— 两个 run（通常是同一 agent 的两个 version）的逐 case diff
+//
+//   - base = 较早的那次 run（created_at 小，通常是旧 version）；target = 较晚的那次
+//   - 可比前提：同一 space + 同一 dataset_id，否则 100000001 拦下
+//   - change 按「是否 passed」判定，分数差另列 score_delta：
+//     1 双过 / 2 转好 / 3 转坏 / 4 双未过 / 5 仅基线有 / 6 仅对比方有
+//     error(3) 计入「未过」参与转好转坏（新版本跑挂本身就是回归），但状态如实展示
+//   - 指标含 cost / latency：可观测与可评测是同一根数据
+//   - cases 按 case_id 升序返回，排序与筛选交给前端
+//
+// ============================================================
+// 对比的一侧：run 概览 + 由 eval_result 聚合的指标
+type EvalRunCompareSide struct {
+	RunID      int64    `thrift:"run_id,1,required" form:"run_id,required" json:"run_id,string,required" query:"run_id,required"`
+	Version    string   `thrift:"version,2,required" form:"version,required" json:"version,required" query:"version,required"`
+	Status     *int16   `thrift:"status,3,optional" form:"status" json:"status,omitempty" query:"status"`
+	CaseTotal  *int32   `thrift:"case_total,4,optional" form:"case_total" json:"case_total,omitempty" query:"case_total"`
+	CasePassed *int32   `thrift:"case_passed,5,optional" form:"case_passed" json:"case_passed,omitempty" query:"case_passed"`
+	PassRate   *float64 `thrift:"pass_rate,6,optional" form:"pass_rate" json:"pass_rate,omitempty" query:"pass_rate"`
+	AvgScore   *float64 `thrift:"avg_score,7,optional" form:"avg_score" json:"avg_score,omitempty" query:"avg_score"`
+	// 微美元，各 case cost 之和
+	TotalCost *int64 `thrift:"total_cost,8,optional" form:"total_cost" json:"total_cost,omitempty" query:"total_cost"`
+	// 各 case 耗时之和
+	TotalLatencyMs *int64 `thrift:"total_latency_ms,9,optional" form:"total_latency_ms" json:"total_latency_ms,omitempty" query:"total_latency_ms"`
+}
+
+func NewEvalRunCompareSide() *EvalRunCompareSide {
+	return &EvalRunCompareSide{}
+}
+
+func (p *EvalRunCompareSide) InitDefault() {
+}
+
+func (p *EvalRunCompareSide) GetRunID() (v int64) {
+	return p.RunID
+}
+
+func (p *EvalRunCompareSide) GetVersion() (v string) {
+	return p.Version
+}
+
+var EvalRunCompareSide_Status_DEFAULT int16
+
+func (p *EvalRunCompareSide) GetStatus() (v int16) {
+	if !p.IsSetStatus() {
+		return EvalRunCompareSide_Status_DEFAULT
+	}
+	return *p.Status
+}
+
+var EvalRunCompareSide_CaseTotal_DEFAULT int32
+
+func (p *EvalRunCompareSide) GetCaseTotal() (v int32) {
+	if !p.IsSetCaseTotal() {
+		return EvalRunCompareSide_CaseTotal_DEFAULT
+	}
+	return *p.CaseTotal
+}
+
+var EvalRunCompareSide_CasePassed_DEFAULT int32
+
+func (p *EvalRunCompareSide) GetCasePassed() (v int32) {
+	if !p.IsSetCasePassed() {
+		return EvalRunCompareSide_CasePassed_DEFAULT
+	}
+	return *p.CasePassed
+}
+
+var EvalRunCompareSide_PassRate_DEFAULT float64
+
+func (p *EvalRunCompareSide) GetPassRate() (v float64) {
+	if !p.IsSetPassRate() {
+		return EvalRunCompareSide_PassRate_DEFAULT
+	}
+	return *p.PassRate
+}
+
+var EvalRunCompareSide_AvgScore_DEFAULT float64
+
+func (p *EvalRunCompareSide) GetAvgScore() (v float64) {
+	if !p.IsSetAvgScore() {
+		return EvalRunCompareSide_AvgScore_DEFAULT
+	}
+	return *p.AvgScore
+}
+
+var EvalRunCompareSide_TotalCost_DEFAULT int64
+
+func (p *EvalRunCompareSide) GetTotalCost() (v int64) {
+	if !p.IsSetTotalCost() {
+		return EvalRunCompareSide_TotalCost_DEFAULT
+	}
+	return *p.TotalCost
+}
+
+var EvalRunCompareSide_TotalLatencyMs_DEFAULT int64
+
+func (p *EvalRunCompareSide) GetTotalLatencyMs() (v int64) {
+	if !p.IsSetTotalLatencyMs() {
+		return EvalRunCompareSide_TotalLatencyMs_DEFAULT
+	}
+	return *p.TotalLatencyMs
+}
+
+var fieldIDToName_EvalRunCompareSide = map[int16]string{
+	1: "run_id",
+	2: "version",
+	3: "status",
+	4: "case_total",
+	5: "case_passed",
+	6: "pass_rate",
+	7: "avg_score",
+	8: "total_cost",
+	9: "total_latency_ms",
+}
+
+func (p *EvalRunCompareSide) IsSetStatus() bool {
+	return p.Status != nil
+}
+
+func (p *EvalRunCompareSide) IsSetCaseTotal() bool {
+	return p.CaseTotal != nil
+}
+
+func (p *EvalRunCompareSide) IsSetCasePassed() bool {
+	return p.CasePassed != nil
+}
+
+func (p *EvalRunCompareSide) IsSetPassRate() bool {
+	return p.PassRate != nil
+}
+
+func (p *EvalRunCompareSide) IsSetAvgScore() bool {
+	return p.AvgScore != nil
+}
+
+func (p *EvalRunCompareSide) IsSetTotalCost() bool {
+	return p.TotalCost != nil
+}
+
+func (p *EvalRunCompareSide) IsSetTotalLatencyMs() bool {
+	return p.TotalLatencyMs != nil
+}
+
+func (p *EvalRunCompareSide) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+	var issetRunID bool = false
+	var issetVersion bool = false
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetRunID = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetVersion = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.I16 {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 4:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField4(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 5:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField5(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 6:
+			if fieldTypeId == thrift.DOUBLE {
+				if err = p.ReadField6(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 7:
+			if fieldTypeId == thrift.DOUBLE {
+				if err = p.ReadField7(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 8:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField8(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 9:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField9(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	if !issetRunID {
+		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetVersion {
+		fieldId = 2
+		goto RequiredFieldNotSetError
+	}
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_EvalRunCompareSide[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+RequiredFieldNotSetError:
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_EvalRunCompareSide[fieldId]))
+}
+
+func (p *EvalRunCompareSide) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.RunID = _field
+	return nil
+}
+func (p *EvalRunCompareSide) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Version = _field
+	return nil
+}
+func (p *EvalRunCompareSide) ReadField3(iprot thrift.TProtocol) error {
+
+	var _field *int16
+	if v, err := iprot.ReadI16(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.Status = _field
+	return nil
+}
+func (p *EvalRunCompareSide) ReadField4(iprot thrift.TProtocol) error {
+
+	var _field *int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.CaseTotal = _field
+	return nil
+}
+func (p *EvalRunCompareSide) ReadField5(iprot thrift.TProtocol) error {
+
+	var _field *int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.CasePassed = _field
+	return nil
+}
+func (p *EvalRunCompareSide) ReadField6(iprot thrift.TProtocol) error {
+
+	var _field *float64
+	if v, err := iprot.ReadDouble(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.PassRate = _field
+	return nil
+}
+func (p *EvalRunCompareSide) ReadField7(iprot thrift.TProtocol) error {
+
+	var _field *float64
+	if v, err := iprot.ReadDouble(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.AvgScore = _field
+	return nil
+}
+func (p *EvalRunCompareSide) ReadField8(iprot thrift.TProtocol) error {
+
+	var _field *int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.TotalCost = _field
+	return nil
+}
+func (p *EvalRunCompareSide) ReadField9(iprot thrift.TProtocol) error {
+
+	var _field *int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.TotalLatencyMs = _field
+	return nil
+}
+
+func (p *EvalRunCompareSide) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("EvalRunCompareSide"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
+			goto WriteFieldError
+		}
+		if err = p.writeField4(oprot); err != nil {
+			fieldId = 4
+			goto WriteFieldError
+		}
+		if err = p.writeField5(oprot); err != nil {
+			fieldId = 5
+			goto WriteFieldError
+		}
+		if err = p.writeField6(oprot); err != nil {
+			fieldId = 6
+			goto WriteFieldError
+		}
+		if err = p.writeField7(oprot); err != nil {
+			fieldId = 7
+			goto WriteFieldError
+		}
+		if err = p.writeField8(oprot); err != nil {
+			fieldId = 8
+			goto WriteFieldError
+		}
+		if err = p.writeField9(oprot); err != nil {
+			fieldId = 9
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *EvalRunCompareSide) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("run_id", thrift.I64, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.RunID); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *EvalRunCompareSide) writeField2(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("version", thrift.STRING, 2); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.Version); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *EvalRunCompareSide) writeField3(oprot thrift.TProtocol) (err error) {
+	if p.IsSetStatus() {
+		if err = oprot.WriteFieldBegin("status", thrift.I16, 3); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI16(*p.Status); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
+}
+
+func (p *EvalRunCompareSide) writeField4(oprot thrift.TProtocol) (err error) {
+	if p.IsSetCaseTotal() {
+		if err = oprot.WriteFieldBegin("case_total", thrift.I32, 4); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI32(*p.CaseTotal); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 end error: ", p), err)
+}
+
+func (p *EvalRunCompareSide) writeField5(oprot thrift.TProtocol) (err error) {
+	if p.IsSetCasePassed() {
+		if err = oprot.WriteFieldBegin("case_passed", thrift.I32, 5); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI32(*p.CasePassed); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 5 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 5 end error: ", p), err)
+}
+
+func (p *EvalRunCompareSide) writeField6(oprot thrift.TProtocol) (err error) {
+	if p.IsSetPassRate() {
+		if err = oprot.WriteFieldBegin("pass_rate", thrift.DOUBLE, 6); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteDouble(*p.PassRate); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 6 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 6 end error: ", p), err)
+}
+
+func (p *EvalRunCompareSide) writeField7(oprot thrift.TProtocol) (err error) {
+	if p.IsSetAvgScore() {
+		if err = oprot.WriteFieldBegin("avg_score", thrift.DOUBLE, 7); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteDouble(*p.AvgScore); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 7 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 7 end error: ", p), err)
+}
+
+func (p *EvalRunCompareSide) writeField8(oprot thrift.TProtocol) (err error) {
+	if p.IsSetTotalCost() {
+		if err = oprot.WriteFieldBegin("total_cost", thrift.I64, 8); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI64(*p.TotalCost); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 8 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 8 end error: ", p), err)
+}
+
+func (p *EvalRunCompareSide) writeField9(oprot thrift.TProtocol) (err error) {
+	if p.IsSetTotalLatencyMs() {
+		if err = oprot.WriteFieldBegin("total_latency_ms", thrift.I64, 9); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI64(*p.TotalLatencyMs); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 9 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 9 end error: ", p), err)
+}
+
+func (p *EvalRunCompareSide) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("EvalRunCompareSide(%+v)", *p)
+
+}
+
+// 差值一律 target - base：pass_rate / avg_score 正数更优，cost / latency 正数更贵更慢
+type EvalRunCompareDelta struct {
+	PassRateDelta  *float64 `thrift:"pass_rate_delta,1,optional" form:"pass_rate_delta" json:"pass_rate_delta,omitempty" query:"pass_rate_delta"`
+	AvgScoreDelta  *float64 `thrift:"avg_score_delta,2,optional" form:"avg_score_delta" json:"avg_score_delta,omitempty" query:"avg_score_delta"`
+	CostDelta      *int64   `thrift:"cost_delta,3,optional" form:"cost_delta" json:"cost_delta,omitempty" query:"cost_delta"`
+	LatencyDeltaMs *int64   `thrift:"latency_delta_ms,4,optional" form:"latency_delta_ms" json:"latency_delta_ms,omitempty" query:"latency_delta_ms"`
+}
+
+func NewEvalRunCompareDelta() *EvalRunCompareDelta {
+	return &EvalRunCompareDelta{}
+}
+
+func (p *EvalRunCompareDelta) InitDefault() {
+}
+
+var EvalRunCompareDelta_PassRateDelta_DEFAULT float64
+
+func (p *EvalRunCompareDelta) GetPassRateDelta() (v float64) {
+	if !p.IsSetPassRateDelta() {
+		return EvalRunCompareDelta_PassRateDelta_DEFAULT
+	}
+	return *p.PassRateDelta
+}
+
+var EvalRunCompareDelta_AvgScoreDelta_DEFAULT float64
+
+func (p *EvalRunCompareDelta) GetAvgScoreDelta() (v float64) {
+	if !p.IsSetAvgScoreDelta() {
+		return EvalRunCompareDelta_AvgScoreDelta_DEFAULT
+	}
+	return *p.AvgScoreDelta
+}
+
+var EvalRunCompareDelta_CostDelta_DEFAULT int64
+
+func (p *EvalRunCompareDelta) GetCostDelta() (v int64) {
+	if !p.IsSetCostDelta() {
+		return EvalRunCompareDelta_CostDelta_DEFAULT
+	}
+	return *p.CostDelta
+}
+
+var EvalRunCompareDelta_LatencyDeltaMs_DEFAULT int64
+
+func (p *EvalRunCompareDelta) GetLatencyDeltaMs() (v int64) {
+	if !p.IsSetLatencyDeltaMs() {
+		return EvalRunCompareDelta_LatencyDeltaMs_DEFAULT
+	}
+	return *p.LatencyDeltaMs
+}
+
+var fieldIDToName_EvalRunCompareDelta = map[int16]string{
+	1: "pass_rate_delta",
+	2: "avg_score_delta",
+	3: "cost_delta",
+	4: "latency_delta_ms",
+}
+
+func (p *EvalRunCompareDelta) IsSetPassRateDelta() bool {
+	return p.PassRateDelta != nil
+}
+
+func (p *EvalRunCompareDelta) IsSetAvgScoreDelta() bool {
+	return p.AvgScoreDelta != nil
+}
+
+func (p *EvalRunCompareDelta) IsSetCostDelta() bool {
+	return p.CostDelta != nil
+}
+
+func (p *EvalRunCompareDelta) IsSetLatencyDeltaMs() bool {
+	return p.LatencyDeltaMs != nil
+}
+
+func (p *EvalRunCompareDelta) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.DOUBLE {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.DOUBLE {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 4:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField4(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_EvalRunCompareDelta[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+}
+
+func (p *EvalRunCompareDelta) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field *float64
+	if v, err := iprot.ReadDouble(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.PassRateDelta = _field
+	return nil
+}
+func (p *EvalRunCompareDelta) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field *float64
+	if v, err := iprot.ReadDouble(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.AvgScoreDelta = _field
+	return nil
+}
+func (p *EvalRunCompareDelta) ReadField3(iprot thrift.TProtocol) error {
+
+	var _field *int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.CostDelta = _field
+	return nil
+}
+func (p *EvalRunCompareDelta) ReadField4(iprot thrift.TProtocol) error {
+
+	var _field *int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.LatencyDeltaMs = _field
+	return nil
+}
+
+func (p *EvalRunCompareDelta) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("EvalRunCompareDelta"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
+			goto WriteFieldError
+		}
+		if err = p.writeField4(oprot); err != nil {
+			fieldId = 4
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *EvalRunCompareDelta) writeField1(oprot thrift.TProtocol) (err error) {
+	if p.IsSetPassRateDelta() {
+		if err = oprot.WriteFieldBegin("pass_rate_delta", thrift.DOUBLE, 1); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteDouble(*p.PassRateDelta); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *EvalRunCompareDelta) writeField2(oprot thrift.TProtocol) (err error) {
+	if p.IsSetAvgScoreDelta() {
+		if err = oprot.WriteFieldBegin("avg_score_delta", thrift.DOUBLE, 2); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteDouble(*p.AvgScoreDelta); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *EvalRunCompareDelta) writeField3(oprot thrift.TProtocol) (err error) {
+	if p.IsSetCostDelta() {
+		if err = oprot.WriteFieldBegin("cost_delta", thrift.I64, 3); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI64(*p.CostDelta); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
+}
+
+func (p *EvalRunCompareDelta) writeField4(oprot thrift.TProtocol) (err error) {
+	if p.IsSetLatencyDeltaMs() {
+		if err = oprot.WriteFieldBegin("latency_delta_ms", thrift.I64, 4); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI64(*p.LatencyDeltaMs); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 end error: ", p), err)
+}
+
+func (p *EvalRunCompareDelta) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("EvalRunCompareDelta(%+v)", *p)
+
+}
+
+type EvalRunCompareCounts struct {
+	Improved   int32 `thrift:"improved,1,required" form:"improved,required" json:"improved,required" query:"improved,required"`
+	Regressed  int32 `thrift:"regressed,2,required" form:"regressed,required" json:"regressed,required" query:"regressed,required"`
+	BothPassed int32 `thrift:"both_passed,3,required" form:"both_passed,required" json:"both_passed,required" query:"both_passed,required"`
+	BothFailed int32 `thrift:"both_failed,4,required" form:"both_failed,required" json:"both_failed,required" query:"both_failed,required"`
+	BaseOnly   int32 `thrift:"base_only,5,required" form:"base_only,required" json:"base_only,required" query:"base_only,required"`
+	TargetOnly int32 `thrift:"target_only,6,required" form:"target_only,required" json:"target_only,required" query:"target_only,required"`
+}
+
+func NewEvalRunCompareCounts() *EvalRunCompareCounts {
+	return &EvalRunCompareCounts{}
+}
+
+func (p *EvalRunCompareCounts) InitDefault() {
+}
+
+func (p *EvalRunCompareCounts) GetImproved() (v int32) {
+	return p.Improved
+}
+
+func (p *EvalRunCompareCounts) GetRegressed() (v int32) {
+	return p.Regressed
+}
+
+func (p *EvalRunCompareCounts) GetBothPassed() (v int32) {
+	return p.BothPassed
+}
+
+func (p *EvalRunCompareCounts) GetBothFailed() (v int32) {
+	return p.BothFailed
+}
+
+func (p *EvalRunCompareCounts) GetBaseOnly() (v int32) {
+	return p.BaseOnly
+}
+
+func (p *EvalRunCompareCounts) GetTargetOnly() (v int32) {
+	return p.TargetOnly
+}
+
+var fieldIDToName_EvalRunCompareCounts = map[int16]string{
+	1: "improved",
+	2: "regressed",
+	3: "both_passed",
+	4: "both_failed",
+	5: "base_only",
+	6: "target_only",
+}
+
+func (p *EvalRunCompareCounts) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+	var issetImproved bool = false
+	var issetRegressed bool = false
+	var issetBothPassed bool = false
+	var issetBothFailed bool = false
+	var issetBaseOnly bool = false
+	var issetTargetOnly bool = false
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetImproved = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetRegressed = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetBothPassed = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 4:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField4(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetBothFailed = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 5:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField5(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetBaseOnly = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 6:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField6(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetTargetOnly = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	if !issetImproved {
+		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetRegressed {
+		fieldId = 2
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetBothPassed {
+		fieldId = 3
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetBothFailed {
+		fieldId = 4
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetBaseOnly {
+		fieldId = 5
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetTargetOnly {
+		fieldId = 6
+		goto RequiredFieldNotSetError
+	}
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_EvalRunCompareCounts[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+RequiredFieldNotSetError:
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_EvalRunCompareCounts[fieldId]))
+}
+
+func (p *EvalRunCompareCounts) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Improved = _field
+	return nil
+}
+func (p *EvalRunCompareCounts) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Regressed = _field
+	return nil
+}
+func (p *EvalRunCompareCounts) ReadField3(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.BothPassed = _field
+	return nil
+}
+func (p *EvalRunCompareCounts) ReadField4(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.BothFailed = _field
+	return nil
+}
+func (p *EvalRunCompareCounts) ReadField5(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.BaseOnly = _field
+	return nil
+}
+func (p *EvalRunCompareCounts) ReadField6(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.TargetOnly = _field
+	return nil
+}
+
+func (p *EvalRunCompareCounts) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("EvalRunCompareCounts"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
+			goto WriteFieldError
+		}
+		if err = p.writeField4(oprot); err != nil {
+			fieldId = 4
+			goto WriteFieldError
+		}
+		if err = p.writeField5(oprot); err != nil {
+			fieldId = 5
+			goto WriteFieldError
+		}
+		if err = p.writeField6(oprot); err != nil {
+			fieldId = 6
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *EvalRunCompareCounts) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("improved", thrift.I32, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI32(p.Improved); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *EvalRunCompareCounts) writeField2(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("regressed", thrift.I32, 2); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI32(p.Regressed); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *EvalRunCompareCounts) writeField3(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("both_passed", thrift.I32, 3); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI32(p.BothPassed); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
+}
+
+func (p *EvalRunCompareCounts) writeField4(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("both_failed", thrift.I32, 4); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI32(p.BothFailed); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 end error: ", p), err)
+}
+
+func (p *EvalRunCompareCounts) writeField5(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("base_only", thrift.I32, 5); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI32(p.BaseOnly); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 5 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 5 end error: ", p), err)
+}
+
+func (p *EvalRunCompareCounts) writeField6(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("target_only", thrift.I32, 6); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI32(p.TargetOnly); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 6 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 6 end error: ", p), err)
+}
+
+func (p *EvalRunCompareCounts) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("EvalRunCompareCounts(%+v)", *p)
+
+}
+
+// 单个用例的对比：base / target 各自一条 EvalResult（单边缺失时缺省那个为 null）
+type EvalRunCompareCase struct {
+	CaseID    int64   `thrift:"case_id,1,required" form:"case_id,required" json:"case_id,string,required" query:"case_id,required"`
+	CaseInput *string `thrift:"case_input,2,optional" form:"case_input" json:"case_input,omitempty" query:"case_input"`
+	// 见上方六分类
+	Change int16 `thrift:"change,3,required" form:"change,required" json:"change,required" query:"change,required"`
+	// target.score - base.score；单边缺失时缺省
+	ScoreDelta *int16      `thrift:"score_delta,4,optional" form:"score_delta" json:"score_delta,omitempty" query:"score_delta"`
+	Base       *EvalResult `thrift:"base,5,optional" form:"base" json:"base,omitempty" query:"base"`
+	Target     *EvalResult `thrift:"target,6,optional" form:"target" json:"target,omitempty" query:"target"`
+}
+
+func NewEvalRunCompareCase() *EvalRunCompareCase {
+	return &EvalRunCompareCase{}
+}
+
+func (p *EvalRunCompareCase) InitDefault() {
+}
+
+func (p *EvalRunCompareCase) GetCaseID() (v int64) {
+	return p.CaseID
+}
+
+var EvalRunCompareCase_CaseInput_DEFAULT string
+
+func (p *EvalRunCompareCase) GetCaseInput() (v string) {
+	if !p.IsSetCaseInput() {
+		return EvalRunCompareCase_CaseInput_DEFAULT
+	}
+	return *p.CaseInput
+}
+
+func (p *EvalRunCompareCase) GetChange() (v int16) {
+	return p.Change
+}
+
+var EvalRunCompareCase_ScoreDelta_DEFAULT int16
+
+func (p *EvalRunCompareCase) GetScoreDelta() (v int16) {
+	if !p.IsSetScoreDelta() {
+		return EvalRunCompareCase_ScoreDelta_DEFAULT
+	}
+	return *p.ScoreDelta
+}
+
+var EvalRunCompareCase_Base_DEFAULT *EvalResult
+
+func (p *EvalRunCompareCase) GetBase() (v *EvalResult) {
+	if !p.IsSetBase() {
+		return EvalRunCompareCase_Base_DEFAULT
+	}
+	return p.Base
+}
+
+var EvalRunCompareCase_Target_DEFAULT *EvalResult
+
+func (p *EvalRunCompareCase) GetTarget() (v *EvalResult) {
+	if !p.IsSetTarget() {
+		return EvalRunCompareCase_Target_DEFAULT
+	}
+	return p.Target
+}
+
+var fieldIDToName_EvalRunCompareCase = map[int16]string{
+	1: "case_id",
+	2: "case_input",
+	3: "change",
+	4: "score_delta",
+	5: "base",
+	6: "target",
+}
+
+func (p *EvalRunCompareCase) IsSetCaseInput() bool {
+	return p.CaseInput != nil
+}
+
+func (p *EvalRunCompareCase) IsSetScoreDelta() bool {
+	return p.ScoreDelta != nil
+}
+
+func (p *EvalRunCompareCase) IsSetBase() bool {
+	return p.Base != nil
+}
+
+func (p *EvalRunCompareCase) IsSetTarget() bool {
+	return p.Target != nil
+}
+
+func (p *EvalRunCompareCase) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+	var issetCaseID bool = false
+	var issetChange bool = false
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetCaseID = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.I16 {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetChange = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 4:
+			if fieldTypeId == thrift.I16 {
+				if err = p.ReadField4(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 5:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField5(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 6:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField6(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	if !issetCaseID {
+		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetChange {
+		fieldId = 3
+		goto RequiredFieldNotSetError
+	}
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_EvalRunCompareCase[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+RequiredFieldNotSetError:
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_EvalRunCompareCase[fieldId]))
+}
+
+func (p *EvalRunCompareCase) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.CaseID = _field
+	return nil
+}
+func (p *EvalRunCompareCase) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field *string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.CaseInput = _field
+	return nil
+}
+func (p *EvalRunCompareCase) ReadField3(iprot thrift.TProtocol) error {
+
+	var _field int16
+	if v, err := iprot.ReadI16(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Change = _field
+	return nil
+}
+func (p *EvalRunCompareCase) ReadField4(iprot thrift.TProtocol) error {
+
+	var _field *int16
+	if v, err := iprot.ReadI16(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.ScoreDelta = _field
+	return nil
+}
+func (p *EvalRunCompareCase) ReadField5(iprot thrift.TProtocol) error {
+	_field := NewEvalResult()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Base = _field
+	return nil
+}
+func (p *EvalRunCompareCase) ReadField6(iprot thrift.TProtocol) error {
+	_field := NewEvalResult()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Target = _field
+	return nil
+}
+
+func (p *EvalRunCompareCase) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("EvalRunCompareCase"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
+			goto WriteFieldError
+		}
+		if err = p.writeField4(oprot); err != nil {
+			fieldId = 4
+			goto WriteFieldError
+		}
+		if err = p.writeField5(oprot); err != nil {
+			fieldId = 5
+			goto WriteFieldError
+		}
+		if err = p.writeField6(oprot); err != nil {
+			fieldId = 6
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *EvalRunCompareCase) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("case_id", thrift.I64, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.CaseID); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *EvalRunCompareCase) writeField2(oprot thrift.TProtocol) (err error) {
+	if p.IsSetCaseInput() {
+		if err = oprot.WriteFieldBegin("case_input", thrift.STRING, 2); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteString(*p.CaseInput); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *EvalRunCompareCase) writeField3(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("change", thrift.I16, 3); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI16(p.Change); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
+}
+
+func (p *EvalRunCompareCase) writeField4(oprot thrift.TProtocol) (err error) {
+	if p.IsSetScoreDelta() {
+		if err = oprot.WriteFieldBegin("score_delta", thrift.I16, 4); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI16(*p.ScoreDelta); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 end error: ", p), err)
+}
+
+func (p *EvalRunCompareCase) writeField5(oprot thrift.TProtocol) (err error) {
+	if p.IsSetBase() {
+		if err = oprot.WriteFieldBegin("base", thrift.STRUCT, 5); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := p.Base.Write(oprot); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 5 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 5 end error: ", p), err)
+}
+
+func (p *EvalRunCompareCase) writeField6(oprot thrift.TProtocol) (err error) {
+	if p.IsSetTarget() {
+		if err = oprot.WriteFieldBegin("target", thrift.STRUCT, 6); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := p.Target.Write(oprot); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 6 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 6 end error: ", p), err)
+}
+
+func (p *EvalRunCompareCase) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("EvalRunCompareCase(%+v)", *p)
+
+}
+
+type EvalRunCompare struct {
+	Base   *EvalRunCompareSide   `thrift:"base,1,required" form:"base,required" json:"base,required" query:"base,required"`
+	Target *EvalRunCompareSide   `thrift:"target,2,required" form:"target,required" json:"target,required" query:"target,required"`
+	Delta  *EvalRunCompareDelta  `thrift:"delta,3,required" form:"delta,required" json:"delta,required" query:"delta,required"`
+	Counts *EvalRunCompareCounts `thrift:"counts,4,required" form:"counts,required" json:"counts,required" query:"counts,required"`
+	Cases  []*EvalRunCompareCase `thrift:"cases,5,required,list<EvalRunCompareCase>" form:"cases,required" json:"cases,required" query:"cases,required"`
+}
+
+func NewEvalRunCompare() *EvalRunCompare {
+	return &EvalRunCompare{}
+}
+
+func (p *EvalRunCompare) InitDefault() {
+}
+
+var EvalRunCompare_Base_DEFAULT *EvalRunCompareSide
+
+func (p *EvalRunCompare) GetBase() (v *EvalRunCompareSide) {
+	if !p.IsSetBase() {
+		return EvalRunCompare_Base_DEFAULT
+	}
+	return p.Base
+}
+
+var EvalRunCompare_Target_DEFAULT *EvalRunCompareSide
+
+func (p *EvalRunCompare) GetTarget() (v *EvalRunCompareSide) {
+	if !p.IsSetTarget() {
+		return EvalRunCompare_Target_DEFAULT
+	}
+	return p.Target
+}
+
+var EvalRunCompare_Delta_DEFAULT *EvalRunCompareDelta
+
+func (p *EvalRunCompare) GetDelta() (v *EvalRunCompareDelta) {
+	if !p.IsSetDelta() {
+		return EvalRunCompare_Delta_DEFAULT
+	}
+	return p.Delta
+}
+
+var EvalRunCompare_Counts_DEFAULT *EvalRunCompareCounts
+
+func (p *EvalRunCompare) GetCounts() (v *EvalRunCompareCounts) {
+	if !p.IsSetCounts() {
+		return EvalRunCompare_Counts_DEFAULT
+	}
+	return p.Counts
+}
+
+func (p *EvalRunCompare) GetCases() (v []*EvalRunCompareCase) {
+	return p.Cases
+}
+
+var fieldIDToName_EvalRunCompare = map[int16]string{
+	1: "base",
+	2: "target",
+	3: "delta",
+	4: "counts",
+	5: "cases",
+}
+
+func (p *EvalRunCompare) IsSetBase() bool {
+	return p.Base != nil
+}
+
+func (p *EvalRunCompare) IsSetTarget() bool {
+	return p.Target != nil
+}
+
+func (p *EvalRunCompare) IsSetDelta() bool {
+	return p.Delta != nil
+}
+
+func (p *EvalRunCompare) IsSetCounts() bool {
+	return p.Counts != nil
+}
+
+func (p *EvalRunCompare) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+	var issetBase bool = false
+	var issetTarget bool = false
+	var issetDelta bool = false
+	var issetCounts bool = false
+	var issetCases bool = false
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetBase = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetTarget = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetDelta = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 4:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField4(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetCounts = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 5:
+			if fieldTypeId == thrift.LIST {
+				if err = p.ReadField5(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetCases = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	if !issetBase {
+		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetTarget {
+		fieldId = 2
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetDelta {
+		fieldId = 3
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetCounts {
+		fieldId = 4
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetCases {
+		fieldId = 5
+		goto RequiredFieldNotSetError
+	}
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_EvalRunCompare[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+RequiredFieldNotSetError:
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_EvalRunCompare[fieldId]))
+}
+
+func (p *EvalRunCompare) ReadField1(iprot thrift.TProtocol) error {
+	_field := NewEvalRunCompareSide()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Base = _field
+	return nil
+}
+func (p *EvalRunCompare) ReadField2(iprot thrift.TProtocol) error {
+	_field := NewEvalRunCompareSide()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Target = _field
+	return nil
+}
+func (p *EvalRunCompare) ReadField3(iprot thrift.TProtocol) error {
+	_field := NewEvalRunCompareDelta()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Delta = _field
+	return nil
+}
+func (p *EvalRunCompare) ReadField4(iprot thrift.TProtocol) error {
+	_field := NewEvalRunCompareCounts()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Counts = _field
+	return nil
+}
+func (p *EvalRunCompare) ReadField5(iprot thrift.TProtocol) error {
+	_, size, err := iprot.ReadListBegin()
+	if err != nil {
+		return err
+	}
+	_field := make([]*EvalRunCompareCase, 0, size)
+	values := make([]EvalRunCompareCase, size)
+	for i := 0; i < size; i++ {
+		_elem := &values[i]
+		_elem.InitDefault()
+
+		if err := _elem.Read(iprot); err != nil {
+			return err
+		}
+
+		_field = append(_field, _elem)
+	}
+	if err := iprot.ReadListEnd(); err != nil {
+		return err
+	}
+	p.Cases = _field
+	return nil
+}
+
+func (p *EvalRunCompare) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("EvalRunCompare"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
+			goto WriteFieldError
+		}
+		if err = p.writeField4(oprot); err != nil {
+			fieldId = 4
+			goto WriteFieldError
+		}
+		if err = p.writeField5(oprot); err != nil {
+			fieldId = 5
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *EvalRunCompare) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("base", thrift.STRUCT, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := p.Base.Write(oprot); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *EvalRunCompare) writeField2(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("target", thrift.STRUCT, 2); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := p.Target.Write(oprot); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *EvalRunCompare) writeField3(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("delta", thrift.STRUCT, 3); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := p.Delta.Write(oprot); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
+}
+
+func (p *EvalRunCompare) writeField4(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("counts", thrift.STRUCT, 4); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := p.Counts.Write(oprot); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 4 end error: ", p), err)
+}
+
+func (p *EvalRunCompare) writeField5(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("cases", thrift.LIST, 5); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteListBegin(thrift.STRUCT, len(p.Cases)); err != nil {
+		return err
+	}
+	for _, v := range p.Cases {
+		if err := v.Write(oprot); err != nil {
+			return err
+		}
+	}
+	if err := oprot.WriteListEnd(); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 5 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 5 end error: ", p), err)
+}
+
+func (p *EvalRunCompare) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("EvalRunCompare(%+v)", *p)
+
+}
+
+type CompareEvalRunsRequest struct {
+	BaseRunID   int64 `thrift:"base_run_id,1,required" form:"base_run_id,required" json:"base_run_id,string,required" query:"base_run_id,required"`
+	TargetRunID int64 `thrift:"target_run_id,2,required" form:"target_run_id,required" json:"target_run_id,string,required" query:"target_run_id,required"`
+}
+
+func NewCompareEvalRunsRequest() *CompareEvalRunsRequest {
+	return &CompareEvalRunsRequest{}
+}
+
+func (p *CompareEvalRunsRequest) InitDefault() {
+}
+
+func (p *CompareEvalRunsRequest) GetBaseRunID() (v int64) {
+	return p.BaseRunID
+}
+
+func (p *CompareEvalRunsRequest) GetTargetRunID() (v int64) {
+	return p.TargetRunID
+}
+
+var fieldIDToName_CompareEvalRunsRequest = map[int16]string{
+	1: "base_run_id",
+	2: "target_run_id",
+}
+
+func (p *CompareEvalRunsRequest) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+	var issetBaseRunID bool = false
+	var issetTargetRunID bool = false
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetBaseRunID = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetTargetRunID = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	if !issetBaseRunID {
+		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetTargetRunID {
+		fieldId = 2
+		goto RequiredFieldNotSetError
+	}
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_CompareEvalRunsRequest[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+RequiredFieldNotSetError:
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_CompareEvalRunsRequest[fieldId]))
+}
+
+func (p *CompareEvalRunsRequest) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.BaseRunID = _field
+	return nil
+}
+func (p *CompareEvalRunsRequest) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.TargetRunID = _field
+	return nil
+}
+
+func (p *CompareEvalRunsRequest) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("CompareEvalRunsRequest"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *CompareEvalRunsRequest) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("base_run_id", thrift.I64, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.BaseRunID); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *CompareEvalRunsRequest) writeField2(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("target_run_id", thrift.I64, 2); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.TargetRunID); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *CompareEvalRunsRequest) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("CompareEvalRunsRequest(%+v)", *p)
+
+}
+
+type CompareEvalRunsResponse struct {
+	Code int32           `thrift:"code,1,required" form:"code,required" json:"code,required" query:"code,required"`
+	Msg  string          `thrift:"msg,2,required" form:"msg,required" json:"msg,required" query:"msg,required"`
+	Data *EvalRunCompare `thrift:"data,3,required" form:"data,required" json:"data,required" query:"data,required"`
+}
+
+func NewCompareEvalRunsResponse() *CompareEvalRunsResponse {
+	return &CompareEvalRunsResponse{}
+}
+
+func (p *CompareEvalRunsResponse) InitDefault() {
+}
+
+func (p *CompareEvalRunsResponse) GetCode() (v int32) {
+	return p.Code
+}
+
+func (p *CompareEvalRunsResponse) GetMsg() (v string) {
+	return p.Msg
+}
+
+var CompareEvalRunsResponse_Data_DEFAULT *EvalRunCompare
+
+func (p *CompareEvalRunsResponse) GetData() (v *EvalRunCompare) {
+	if !p.IsSetData() {
+		return CompareEvalRunsResponse_Data_DEFAULT
+	}
+	return p.Data
+}
+
+var fieldIDToName_CompareEvalRunsResponse = map[int16]string{
+	1: "code",
+	2: "msg",
+	3: "data",
+}
+
+func (p *CompareEvalRunsResponse) IsSetData() bool {
+	return p.Data != nil
+}
+
+func (p *CompareEvalRunsResponse) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+	var issetCode bool = false
+	var issetMsg bool = false
+	var issetData bool = false
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetCode = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetMsg = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetData = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	if !issetCode {
+		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetMsg {
+		fieldId = 2
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetData {
+		fieldId = 3
+		goto RequiredFieldNotSetError
+	}
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_CompareEvalRunsResponse[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+RequiredFieldNotSetError:
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_CompareEvalRunsResponse[fieldId]))
+}
+
+func (p *CompareEvalRunsResponse) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Code = _field
+	return nil
+}
+func (p *CompareEvalRunsResponse) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Msg = _field
+	return nil
+}
+func (p *CompareEvalRunsResponse) ReadField3(iprot thrift.TProtocol) error {
+	_field := NewEvalRunCompare()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Data = _field
+	return nil
+}
+
+func (p *CompareEvalRunsResponse) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("CompareEvalRunsResponse"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *CompareEvalRunsResponse) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("code", thrift.I32, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI32(p.Code); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *CompareEvalRunsResponse) writeField2(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("msg", thrift.STRING, 2); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.Msg); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *CompareEvalRunsResponse) writeField3(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("data", thrift.STRUCT, 3); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := p.Data.Write(oprot); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
+}
+
+func (p *CompareEvalRunsResponse) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("CompareEvalRunsResponse(%+v)", *p)
+
+}
+
 // ---------------- 选版本（评测目标必须是一个已发布的不可变版本） ----------------
 type EvalVersionInfo struct {
 	VersionID int64 `thrift:"version_id,1,required" form:"version_id,required" json:"version_id,string,required" query:"version_id,required"`
@@ -11578,6 +14220,8 @@ type EvalRunService interface {
 	GetEvalRun(ctx context.Context, request *GetEvalRunRequest) (r *GetEvalRunResponse, err error)
 
 	CancelEvalRun(ctx context.Context, request *CancelEvalRunRequest) (r *CancelEvalRunResponse, err error)
+
+	CompareEvalRuns(ctx context.Context, request *CompareEvalRunsRequest) (r *CompareEvalRunsResponse, err error)
 }
 
 type EvalRunServiceClient struct {
@@ -11638,6 +14282,15 @@ func (p *EvalRunServiceClient) CancelEvalRun(ctx context.Context, request *Cance
 	_args.Request = request
 	var _result EvalRunServiceCancelEvalRunResult
 	if err = p.Client_().Call(ctx, "CancelEvalRun", &_args, &_result); err != nil {
+		return
+	}
+	return _result.GetSuccess(), nil
+}
+func (p *EvalRunServiceClient) CompareEvalRuns(ctx context.Context, request *CompareEvalRunsRequest) (r *CompareEvalRunsResponse, err error) {
+	var _args EvalRunServiceCompareEvalRunsArgs
+	_args.Request = request
+	var _result EvalRunServiceCompareEvalRunsResult
+	if err = p.Client_().Call(ctx, "CompareEvalRuns", &_args, &_result); err != nil {
 		return
 	}
 	return _result.GetSuccess(), nil
@@ -14834,6 +17487,7 @@ func NewEvalRunServiceProcessor(handler EvalRunService) *EvalRunServiceProcessor
 	self.AddToProcessorMap("ListEvalRuns", &evalRunServiceProcessorListEvalRuns{handler: handler})
 	self.AddToProcessorMap("GetEvalRun", &evalRunServiceProcessorGetEvalRun{handler: handler})
 	self.AddToProcessorMap("CancelEvalRun", &evalRunServiceProcessorCancelEvalRun{handler: handler})
+	self.AddToProcessorMap("CompareEvalRuns", &evalRunServiceProcessorCompareEvalRuns{handler: handler})
 	return self
 }
 func (p *EvalRunServiceProcessor) Process(ctx context.Context, iprot, oprot thrift.TProtocol) (success bool, err thrift.TException) {
@@ -15029,6 +17683,54 @@ func (p *evalRunServiceProcessorCancelEvalRun) Process(ctx context.Context, seqI
 		result.Success = retval
 	}
 	if err2 = oprot.WriteMessageBegin("CancelEvalRun", thrift.REPLY, seqId); err2 != nil {
+		err = err2
+	}
+	if err2 = result.Write(oprot); err == nil && err2 != nil {
+		err = err2
+	}
+	if err2 = oprot.WriteMessageEnd(); err == nil && err2 != nil {
+		err = err2
+	}
+	if err2 = oprot.Flush(ctx); err == nil && err2 != nil {
+		err = err2
+	}
+	if err != nil {
+		return
+	}
+	return true, err
+}
+
+type evalRunServiceProcessorCompareEvalRuns struct {
+	handler EvalRunService
+}
+
+func (p *evalRunServiceProcessorCompareEvalRuns) Process(ctx context.Context, seqId int32, iprot, oprot thrift.TProtocol) (success bool, err thrift.TException) {
+	args := EvalRunServiceCompareEvalRunsArgs{}
+	if err = args.Read(iprot); err != nil {
+		iprot.ReadMessageEnd()
+		x := thrift.NewTApplicationException(thrift.PROTOCOL_ERROR, err.Error())
+		oprot.WriteMessageBegin("CompareEvalRuns", thrift.EXCEPTION, seqId)
+		x.Write(oprot)
+		oprot.WriteMessageEnd()
+		oprot.Flush(ctx)
+		return false, err
+	}
+
+	iprot.ReadMessageEnd()
+	var err2 error
+	result := EvalRunServiceCompareEvalRunsResult{}
+	var retval *CompareEvalRunsResponse
+	if retval, err2 = p.handler.CompareEvalRuns(ctx, args.Request); err2 != nil {
+		x := thrift.NewTApplicationException(thrift.INTERNAL_ERROR, "Internal error processing CompareEvalRuns: "+err2.Error())
+		oprot.WriteMessageBegin("CompareEvalRuns", thrift.EXCEPTION, seqId)
+		x.Write(oprot)
+		oprot.WriteMessageEnd()
+		oprot.Flush(ctx)
+		return true, err2
+	} else {
+		result.Success = retval
+	}
+	if err2 = oprot.WriteMessageBegin("CompareEvalRuns", thrift.REPLY, seqId); err2 != nil {
 		err = err2
 	}
 	if err2 = result.Write(oprot); err == nil && err2 != nil {
@@ -16219,6 +18921,300 @@ func (p *EvalRunServiceCancelEvalRunResult) String() string {
 		return "<nil>"
 	}
 	return fmt.Sprintf("EvalRunServiceCancelEvalRunResult(%+v)", *p)
+
+}
+
+type EvalRunServiceCompareEvalRunsArgs struct {
+	Request *CompareEvalRunsRequest `thrift:"request,1"`
+}
+
+func NewEvalRunServiceCompareEvalRunsArgs() *EvalRunServiceCompareEvalRunsArgs {
+	return &EvalRunServiceCompareEvalRunsArgs{}
+}
+
+func (p *EvalRunServiceCompareEvalRunsArgs) InitDefault() {
+}
+
+var EvalRunServiceCompareEvalRunsArgs_Request_DEFAULT *CompareEvalRunsRequest
+
+func (p *EvalRunServiceCompareEvalRunsArgs) GetRequest() (v *CompareEvalRunsRequest) {
+	if !p.IsSetRequest() {
+		return EvalRunServiceCompareEvalRunsArgs_Request_DEFAULT
+	}
+	return p.Request
+}
+
+var fieldIDToName_EvalRunServiceCompareEvalRunsArgs = map[int16]string{
+	1: "request",
+}
+
+func (p *EvalRunServiceCompareEvalRunsArgs) IsSetRequest() bool {
+	return p.Request != nil
+}
+
+func (p *EvalRunServiceCompareEvalRunsArgs) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_EvalRunServiceCompareEvalRunsArgs[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+}
+
+func (p *EvalRunServiceCompareEvalRunsArgs) ReadField1(iprot thrift.TProtocol) error {
+	_field := NewCompareEvalRunsRequest()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Request = _field
+	return nil
+}
+
+func (p *EvalRunServiceCompareEvalRunsArgs) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("CompareEvalRuns_args"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *EvalRunServiceCompareEvalRunsArgs) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("request", thrift.STRUCT, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := p.Request.Write(oprot); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *EvalRunServiceCompareEvalRunsArgs) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("EvalRunServiceCompareEvalRunsArgs(%+v)", *p)
+
+}
+
+type EvalRunServiceCompareEvalRunsResult struct {
+	Success *CompareEvalRunsResponse `thrift:"success,0,optional"`
+}
+
+func NewEvalRunServiceCompareEvalRunsResult() *EvalRunServiceCompareEvalRunsResult {
+	return &EvalRunServiceCompareEvalRunsResult{}
+}
+
+func (p *EvalRunServiceCompareEvalRunsResult) InitDefault() {
+}
+
+var EvalRunServiceCompareEvalRunsResult_Success_DEFAULT *CompareEvalRunsResponse
+
+func (p *EvalRunServiceCompareEvalRunsResult) GetSuccess() (v *CompareEvalRunsResponse) {
+	if !p.IsSetSuccess() {
+		return EvalRunServiceCompareEvalRunsResult_Success_DEFAULT
+	}
+	return p.Success
+}
+
+var fieldIDToName_EvalRunServiceCompareEvalRunsResult = map[int16]string{
+	0: "success",
+}
+
+func (p *EvalRunServiceCompareEvalRunsResult) IsSetSuccess() bool {
+	return p.Success != nil
+}
+
+func (p *EvalRunServiceCompareEvalRunsResult) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 0:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField0(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_EvalRunServiceCompareEvalRunsResult[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+}
+
+func (p *EvalRunServiceCompareEvalRunsResult) ReadField0(iprot thrift.TProtocol) error {
+	_field := NewCompareEvalRunsResponse()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Success = _field
+	return nil
+}
+
+func (p *EvalRunServiceCompareEvalRunsResult) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("CompareEvalRuns_result"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField0(oprot); err != nil {
+			fieldId = 0
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *EvalRunServiceCompareEvalRunsResult) writeField0(oprot thrift.TProtocol) (err error) {
+	if p.IsSetSuccess() {
+		if err = oprot.WriteFieldBegin("success", thrift.STRUCT, 0); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := p.Success.Write(oprot); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 0 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 0 end error: ", p), err)
+}
+
+func (p *EvalRunServiceCompareEvalRunsResult) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("EvalRunServiceCompareEvalRunsResult(%+v)", *p)
 
 }
 

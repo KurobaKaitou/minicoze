@@ -3,7 +3,6 @@
 package eval
 
 import (
-	"github.com/KurobaKaitou/minicoze/backend/api/handler/minicoze"
 	eval "github.com/KurobaKaitou/minicoze/backend/api/handler/minicoze"
 	"github.com/cloudwego/hertz/pkg/app/server"
 )
@@ -39,14 +38,15 @@ func Register(r *server.Hertz) {
 			}
 			{
 				_run := _eval.Group("/run", _runMw()...)
-				_run.POST("/cancel", append(_cancelevalrunMw(), minicoze.CancelEvalRun)...)
-				_run.POST("/create", append(_createevalrunMw(), minicoze.CreateEvalRun)...)
-				_run.GET("/detail", append(_getevalrunMw(), minicoze.GetEvalRun)...)
-				_run.GET("/list", append(_listevalrunsMw(), minicoze.ListEvalRuns)...)
+				_run.POST("/cancel", append(_cancelevalrunMw(), eval.CancelEvalRun)...)
+				_run.GET("/compare", append(_compareevalrunsMw(), eval.CompareEvalRuns)...)
+				_run.POST("/create", append(_createevalrunMw(), eval.CreateEvalRun)...)
+				_run.GET("/detail", append(_getevalrunMw(), eval.GetEvalRun)...)
+				_run.GET("/list", append(_listevalrunsMw(), eval.ListEvalRuns)...)
 			}
 			{
 				_version := _eval.Group("/version", _versionMw()...)
-				_version.GET("/list", append(_listevalversionsMw(), minicoze.ListEvalVersions)...)
+				_version.GET("/list", append(_listevalversionsMw(), eval.ListEvalVersions)...)
 			}
 		}
 	}

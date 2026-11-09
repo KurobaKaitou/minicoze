@@ -260,20 +260,8 @@
   padding: 12px 18px 16px;
 }
 
-.kb-chunks-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 10px 18px;
-  border-bottom: 1px solid var(--mc-border-weak);
-}
-
-.kb-chunks-hint {
-  margin-right: auto;
-  font-size: 12px;
-  color: var(--mc-text-tertiary);
-}
+/* 工具栏与行内操作的实际样式在文件末尾「切片管理」段（旧版右上悬浮样式已删，
+   旧的 absolute 定位会和新版 inline-flex 布局打架，样式取决于源码顺序） */
 
 .kb-chunk {
   position: relative;
@@ -349,21 +337,7 @@
   white-space: nowrap;
 }
 
-/* 分段操作：默认隐藏，悬停卡片时右上角浮现 */
-.kb-chunk-actions {
-  position: absolute;
-  right: 10px;
-  top: 8px;
-  display: flex;
-  gap: 2px;
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-
-.kb-chunk:hover .kb-chunk-actions,
-.kb-chunk:focus-within .kb-chunk-actions {
-  opacity: 1;
-}
+/* 行内操作的实际样式在文件末尾「切片管理」段：inline-flex + hover/激活行出现 */
 
 .kb-chunks-pager {
   display: flex;

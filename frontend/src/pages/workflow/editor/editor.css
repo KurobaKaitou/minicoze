@@ -173,16 +173,6 @@
   white-space: nowrap;
   flex: 1;
   min-width: 0;
-}
-
-.mc-form-title-text {
-  font-size: 13px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-  min-width: 0;
   user-select: none;
 }
 
@@ -198,24 +188,12 @@
   border-color: var(--mc-primary) !important;
 }
 
-.mc-form-title-input.editing {
-  background: var(--mc-bg-container);
-  border-color: var(--mc-primary) !important;
-}
-
 .mc-form-content {
   padding: 10px 12px 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   font-size: 12px;
-}
-
-.mc-form-content .ant-select,
-.mc-form-content .ant-input-number,
-.mc-form-content .ant-input,
-.mc-form-content .ant-input-affix-wrapper {
-  width: 100%;
 }
 
 .mc-form-content .ant-select,

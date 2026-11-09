@@ -1,3 +1,4 @@
-allowBuilds:
-  esbuild: set this to true or false
-  msw: set this to true or false
+# pnpm 10 需要显式声明允许执行构建脚本的依赖（此前是安装提示文案被原样贴成了 YAML，从未生效）。
+# esbuild 的 postinstall 负责平台二进制链接，必须放行；msw 无构建脚本，无需声明。
+onlyBuiltDependencies:
+  - esbuild

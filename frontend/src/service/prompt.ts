@@ -2,9 +2,10 @@ import { get, post } from './http';
 import type { Prompt } from './types';
 
 export const promptApi = {
-  list: (spaceId: number) => get<Prompt[]>(`/prompt/list?space_id=${spaceId}`),
+  // space_id 是雪花 ID（i64 的字符串形态），全链路按 string 传递，严禁 Number() 转换
+  list: (spaceId: string) => get<Prompt[]>(`/prompt/list?space_id=${spaceId}`),
   create: (payload: {
-    space_id: number;
+    space_id: string;
     name: string;
     description: string;
     content: string;

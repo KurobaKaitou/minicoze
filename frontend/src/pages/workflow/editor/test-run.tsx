@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Empty, Input, App } from 'antd';
 import {
   CaretRightOutlined,
@@ -77,6 +77,10 @@ function TestRunContent() {
 
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
+  // 在途试运行的取消句柄：面板关闭（组件卸载）时 abort，
+  // 否则后端会把整条工作流跑完，事件还在往已卸载的组件上打
+  const abortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => abortRef.current?.abort(), []);
   const [nodeStates, setNodeStates] = useState<WorkflowRunNodeState[]>([]);
   const [finalOutputs, setFinalOutputs] = useState<RunResult['outputs'] | null>(
     null,
@@ -105,6 +109,8 @@ function TestRunContent() {
     setNodeStates([]);
     setFinalOutputs(null);
     setFinishedAt(null);
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       await streamSSE(
         '/api/workflow/test-run',
@@ -153,9 +159,13 @@ function TestRunContent() {
             message.error('试运行失败，请检查节点配置后重试');
           }
         },
+        controller.signal,
       );
     } catch (e) {
-      message.error(e instanceof Error ? e.message : '试运行请求失败');
+      // 主动取消（关面板）不算错误，不弹提示
+      if (!controller.signal.aborted) {
+        message.error(e instanceof Error ? e.message : '试运行请求失败');
+      }
     } finally {
       setRunning(false);
     }

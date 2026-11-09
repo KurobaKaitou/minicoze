@@ -368,11 +368,14 @@ export function DebugChat({
    * 否则切走后旧流还会往列表里塞消息、把新一轮的轨迹覆盖掉。
    */
   const streamSeqRef = useRef(0);
+  /** 在途流的取消句柄：作废代次时顺带 abort，旧连接不再在后台白跑 */
+  const streamAbortRef = useRef<AbortController | null>(null);
 
   useEffect(
     () => () => {
-      // 卸载即作废所有在途流
+      // 卸载即作废所有在途流（含 abort 连接本身）
       streamSeqRef.current += 1;
+      streamAbortRef.current?.abort();
     },
     [],
   );
@@ -385,6 +388,7 @@ export function DebugChat({
     // 用户一发送就会带着上一个 agent 的 conversation_id 继续聊
     convIdRef.current = null;
     streamSeqRef.current += 1; // 旧 agent 的在途流也一并作废
+    streamAbortRef.current?.abort();
     // setState 放进微任务,避免在 effect 内同步 setState(级联渲染反模式)
     Promise.resolve().then(() => {
       if (cancelled) return;
@@ -447,6 +451,9 @@ export function DebugChat({
     setStreaming(true);
     // 本次流的代次：切 agent / 卸载后再回来的回调直接丢弃
     const mySeq = (streamSeqRef.current += 1);
+    // 本轮的取消句柄：被新一轮/切 agent/卸载取代时中断连接
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
 
     // ── 轨迹打点：开启本轮 ──
     // 智能体对话的模型与上下文由 agent 配置决定，这里不传 model/usage，
@@ -737,37 +744,53 @@ export function DebugChat({
             ],
           });
         }
-      });
-      // 兜底：流正常结束但没有收到 completed 事件
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === asstId && m.status === 'streaming'
-            ? { ...m, status: 'completed' }
-            : m,
-        ),
-      );
+      }, controller.signal);
+      // 兜底：流正常结束但没有收到 completed 事件（仅当本轮仍是最新代次）
+      if (mySeq === streamSeqRef.current) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === asstId && m.status === 'streaming'
+              ? { ...m, status: 'completed' }
+              : m,
+          ),
+        );
+      }
     } catch {
-      setMessages((prev) =>
-        prev.map((m) => (m.id === asstId ? { ...m, status: 'failed' } : m)),
-      );
+      // abort（主动取消）不标记失败：气泡保持现状即可
+      if (!controller.signal.aborted && mySeq === streamSeqRef.current) {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === asstId ? { ...m, status: 'failed' } : m)),
+        );
+      }
       failed = true;
     } finally {
-      setStreaming(false);
+      if (mySeq !== streamSeqRef.current) {
+        // 本轮已被作废（新一轮发送 / 切 agent / 卸载）：
+        // 绝不能碰 setStreaming/消息列表——否则旧流收尾会解锁新一轮输入、造成双流并发；
+        // 只把自己这轮的轨迹记录收口成中断，避免留下永远开着的记录
+        if (reasoningId !== null) traj.closeRecord(turnNumber, reasoningId);
+        if (assistantId !== null) {
+          traj.closeRecord(turnNumber, assistantId, { status: 'error' });
+        }
+        traj.endTurn(turnNumber, { status: 'error', runId: liveRunId });
+      } else {
+        setStreaming(false);
 
-      // ── 轨迹收口：关掉仍打开的记录，再结算整轮请求 ──
-      // 思考先于正文结束，但若流中断未收到 reasoning_completed 也要收口
-      if (reasoningId !== null) traj.closeRecord(turnNumber, reasoningId);
-      if (assistantId !== null) {
-        traj.closeRecord(turnNumber, assistantId, {
+        // ── 轨迹收口：关掉仍打开的记录，再结算整轮请求 ──
+        // 思考先于正文结束，但若流中断未收到 reasoning_completed 也要收口
+        if (reasoningId !== null) traj.closeRecord(turnNumber, reasoningId);
+        if (assistantId !== null) {
+          traj.closeRecord(turnNumber, assistantId, {
+            status: failed ? 'error' : 'complete',
+          });
+        }
+        traj.endTurn(turnNumber, {
           status: failed ? 'error' : 'complete',
+          runId: liveRunId,
         });
+        // 流已结束：后端在此之前已把本轮 run 落库，重拉一次让服务端数据接管这一轮
+        void traj.refresh();
       }
-      traj.endTurn(turnNumber, {
-        status: failed ? 'error' : 'complete',
-        runId: liveRunId,
-      });
-      // 流已结束：后端在此之前已把本轮 run 落库，重拉一次让服务端数据接管这一轮
-      void traj.refresh();
     }
   };
 

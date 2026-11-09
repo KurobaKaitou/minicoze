@@ -110,3 +110,8 @@ func _listevalversionsMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _compareevalrunsMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}

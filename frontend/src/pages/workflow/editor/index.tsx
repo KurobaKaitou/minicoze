@@ -97,11 +97,13 @@ export function WorkflowEditorPage() {
       try {
         await workflowApi.update({ workflow_id: Number(workflowId), graph });
         setSaveState('saved');
-      } catch {
+      } catch (e) {
         setSaveState('idle');
+        // 自动保存失败必须让用户知道，静默吞掉会导致改动在无感知中丢失
+        message.error(e instanceof Error ? e.message : '自动保存失败');
       }
     },
-    [workflowId],
+    [workflowId, message],
   );
 
   const historyMutation = useMutation({

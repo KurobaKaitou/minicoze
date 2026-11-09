@@ -65,8 +65,9 @@ export type ChatStreamParams = { content: string; draft_mode?: boolean } & (
 export async function streamChat(
   params: ChatStreamParams,
   onEvent: (event: string, data: unknown) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
-  return streamSSE('/api/chat/stream', params, onEvent);
+  return streamSSE('/api/chat/stream', params, onEvent, signal);
 }
 
 /** 供聊天组件使用的增量拼接辅助 */

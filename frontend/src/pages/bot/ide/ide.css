@@ -47,10 +47,6 @@
   white-space: nowrap;
 }
 
-.ide-topbar-save {
-  margin-left: 4px;
-}
-
 .ide-topbar-actions {
   margin-left: auto;
   display: flex;
@@ -413,7 +409,6 @@
 }
 
 /* ========== 观测区：对话（antd X） ========== */
-/* ========== 观测区：对话（antd X） ========== */
 .debug-chat {
   height: 100%;
   display: flex;
@@ -473,23 +468,6 @@
   max-width: 100%;
 }
 
-/* 工作流执行过程卡片 */
-.verbose-card {
-  border: 1px solid var(--mc-border);
-  border-radius: 8px;
-  padding: 8px 12px;
-  background: var(--mc-bg-container);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.verbose-card-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--mc-text-secondary);
-}
-
 .verbose-step {
   display: flex;
   align-items: center;
@@ -512,32 +490,6 @@
   to {
     transform: rotate(360deg);
   }
-}
-
-/* 开场白建议问题 chips */
-.suggest-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.suggest-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 12px;
-  border: 1px solid var(--mc-border);
-  border-radius: 999px;
-  background: var(--mc-bg-container);
-  color: var(--mc-text-secondary);
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.suggest-chip:hover {
-  border-color: var(--mc-primary);
-  color: var(--mc-primary);
 }
 
 /* ---------- 输入区 ---------- */

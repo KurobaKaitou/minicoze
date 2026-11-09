@@ -298,6 +298,13 @@ func (s *serviceImpl) ScoreOutput(ctx context.Context, params ScoreOutputParams)
 	return ScoreOutcome{Score: cv.score, Pass: cv.pass, Reason: cv.reason}, nil
 }
 
+func (s *serviceImpl) ListResultsByRuns(ctx context.Context, runIDs []int64) (map[int64][]*entity.Result, error) {
+	if len(runIDs) == 0 {
+		return map[int64][]*entity.Result{}, nil
+	}
+	return s.ResultRepo.ListByRunIDs(ctx, runIDs)
+}
+
 func invalidParam(msg string) error {
 	return errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", msg))
 }

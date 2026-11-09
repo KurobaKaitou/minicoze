@@ -21,12 +21,14 @@ export function PromptTab() {
   const queryClient = useQueryClient();
   const { message } = App.useApp();
   const space = useSpaceStore((s) => s.currentSpace);
-  const spaceId = space?.space_id ?? 1;
+  // 空间没加载出来时不要兜底成 1 号：那会把提示词建/查到别人的空间里
+  const spaceId = space ? String(space.space_id) : '';
 
   const [editing, setEditing] = useState<Prompt | 'new' | null>(null);
   const { data: prompts = [], isLoading } = useQuery({
     queryKey: ['prompts', spaceId],
     queryFn: () => promptApi.list(spaceId),
+    enabled: !!spaceId,
   });
 
   const createMutation = useMutation({

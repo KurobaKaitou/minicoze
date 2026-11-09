@@ -3,6 +3,7 @@ package eval
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strconv"
 	"time"
 
@@ -36,6 +37,15 @@ type ApplicationService struct {
 	AgentSVC        agentService.SingleAgentService
 	ChatSVC         *chatApp.ApplicationService
 }
+
+const (
+	changeBothPassed int16 = 1
+	changeImproved   int16 = 2
+	changeRegressed  int16 = 3
+	changeBothFailed int16 = 4
+	changeBaseOnly   int16 = 5
+	changeTargetOnly int16 = 6
+)
 
 func (s *ApplicationService) ListEvalDatasets(ctx context.Context, req *eval.ListEvalDatasetsRequest) (resp *eval.ListEvalDatasetsResponse, err error) {
 	uid := ctxutil.MustGetUIDFromCtx(ctx)
@@ -566,6 +576,171 @@ func (s *ApplicationService) ListEvalVersions(ctx context.Context, req *eval.Lis
 		Code: 0,
 		Data: slices.Transform(versionsInfo, versionInfo2To),
 	}, nil
+}
+
+func (s *ApplicationService) CompareEvalRuns(ctx context.Context, req *eval.CompareEvalRunsRequest) (resp *eval.CompareEvalRunsResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	baseRunDO, err := s.DomainSVC.GetRun(ctx, req.GetBaseRunID())
+	if err != nil {
+		return nil, err
+	}
+	targetRunDO, err := s.DomainSVC.GetRun(ctx, req.GetTargetRunID())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, baseRunDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, targetRunDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	if baseRunDO.DatasetID != targetRunDO.DatasetID {
+		return nil, errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", "runs belong to different dataset"))
+	}
+	resultMap, err := s.DomainSVC.ListResultsByRuns(ctx, []int64{baseRunDO.ID, targetRunDO.ID})
+	if err != nil {
+		return nil, err
+	}
+	baseResults := indexResultByCase(resultMap[baseRunDO.ID])
+	targetResults := indexResultByCase(resultMap[targetRunDO.ID])
+
+	caseDOs, err := s.DomainSVC.ListCases(ctx, baseRunDO.DatasetID, false)
+	if err != nil {
+		return nil, err
+	}
+
+	caseInputMap := slices.ToMap(caseDOs, func(caseDO *entity.Case) (int64, string) {
+		return caseDO.ID, caseDO.Input
+	})
+
+	counts := &eval.EvalRunCompareCounts{}
+	cases := make([]*eval.EvalRunCompareCase, 0, len(baseResults)+len(targetResults))
+
+	for _, caseID := range unionCaseIDs(baseResults, targetResults) {
+		baseResultDO, targetResultDO := baseResults[caseID], targetResults[caseID]
+		change, scoreDelta := classifyChange(baseResultDO, targetResultDO)
+		countChange(counts, change)
+		compareCase := &eval.EvalRunCompareCase{
+			CaseID: caseID,
+			Change: change,
+		}
+		if input, ok := caseInputMap[caseID]; ok && input != "" {
+			compareCase.CaseInput = &input
+		}
+		if scoreDelta != nil {
+			compareCase.ScoreDelta = scoreDelta
+		}
+		if baseResultDO != nil {
+			compareCase.Base = resultDo2To(baseResultDO)
+		}
+		if targetResultDO != nil {
+			compareCase.Target = resultDo2To(targetResultDO)
+		}
+		cases = append(cases, compareCase)
+	}
+
+	baseSide := compareSide2To(baseRunDO, resultMap[baseRunDO.ID])
+	targetSide := compareSide2To(targetRunDO, resultMap[targetRunDO.ID])
+	return &eval.CompareEvalRunsResponse{
+		Code: 0,
+		Data: &eval.EvalRunCompare{
+			Base:   baseSide,
+			Target: targetSide,
+			Delta: &eval.EvalRunCompareDelta{
+				PassRateDelta:  ptr.Of(targetSide.GetPassRate() - baseSide.GetPassRate()),
+				AvgScoreDelta:  ptr.Of(targetSide.GetAvgScore() - baseSide.GetAvgScore()),
+				CostDelta:      ptr.Of(targetSide.GetTotalCost() - baseSide.GetTotalCost()),
+				LatencyDeltaMs: ptr.Of(targetSide.GetTotalLatencyMs() - baseSide.GetTotalLatencyMs()),
+			},
+			Counts: counts,
+			Cases:  cases,
+		},
+	}, nil
+}
+
+// indexResultByCase 使用 caseID 作为 KEY 映射结果集
+func indexResultByCase(list []*entity.Result) map[int64]*entity.Result {
+	return slices.ToMap(list, func(resultDO *entity.Result) (int64, *entity.Result) {
+		return resultDO.CaseID, resultDO
+	})
+}
+
+func unionCaseIDs(base, target map[int64]*entity.Result) []int64 {
+	seen := make(map[int64]struct{}, len(base)+len(target))
+	for caseID := range base {
+		seen[caseID] = struct{}{}
+	}
+	for caseID := range target {
+		seen[caseID] = struct{}{}
+	}
+	ids := make([]int64, 0, len(seen))
+	for caseID := range seen {
+		ids = append(ids, caseID)
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		return ids[i] < ids[j]
+	})
+	return ids
+}
+
+func classifyChange(base, target *entity.Result) (int16, *int16) {
+	switch {
+	case base == nil:
+		return changeTargetOnly, nil
+	case target == nil:
+		return changeBaseOnly, nil
+	}
+	basePassed := base.Status == int16(entity.ResultStatusPassed)
+	targetPassed := target.Status == int16(entity.ResultStatusPassed)
+	delta := target.Score - base.Score
+	switch {
+	case basePassed && targetPassed:
+		return changeBothPassed, &delta
+	case !basePassed && targetPassed:
+		return changeImproved, &delta
+	case basePassed && !targetPassed:
+		return changeRegressed, &delta
+	default:
+		return changeBothFailed, &delta
+	}
+}
+
+func countChange(counts *eval.EvalRunCompareCounts, change int16) {
+	switch change {
+	case changeBothPassed:
+		counts.BothPassed++
+	case changeImproved:
+		counts.Improved++
+	case changeRegressed:
+		counts.Regressed++
+	case changeBothFailed:
+		counts.BothFailed++
+	case changeBaseOnly:
+		counts.BaseOnly++
+	case changeTargetOnly:
+		counts.TargetOnly++
+	}
+}
+
+func compareSide2To(runDO *entity.Run, results []*entity.Result) *eval.EvalRunCompareSide {
+	var cost, latency int64
+	for _, item := range results {
+		cost += item.Cost
+		latency += item.LatencyMs
+	}
+	status := int16(runDO.Status)
+	passRate, avgScore := runDO.PassRate(), runDO.AvgScore()
+	return &eval.EvalRunCompareSide{
+		RunID:          runDO.ID,
+		Version:        runDO.Version,
+		Status:         &status,
+		CaseTotal:      ptr.Of(runDO.CaseTotal),
+		CasePassed:     ptr.Of(runDO.CasePassed),
+		PassRate:       &passRate,
+		AvgScore:       &avgScore,
+		TotalCost:      &cost,
+		TotalLatencyMs: &latency,
+	}
 }
 
 func buildRunConfig(cases []*entity.Case) *entity.RunConfig {

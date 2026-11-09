@@ -103,4 +103,5 @@ type EvalService interface {
 	ListResults(ctx context.Context, runID int64) ([]*entity.Result, error)
 
 	ScoreOutput(ctx context.Context, params ScoreOutputParams) (ScoreOutcome, error)
+	ListResultsByRuns(ctx context.Context, runIDs []int64) (map[int64][]*entity.Result, error)
 }

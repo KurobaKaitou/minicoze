@@ -25,12 +25,14 @@ export function DatabaseTab() {
   const queryClient = useQueryClient();
   const { message } = App.useApp();
   const space = useSpaceStore((s) => s.currentSpace);
-  const spaceId = space?.space_id ?? 1;
+  // 空间没加载出来时不要兜底成 1 号：那会把数据表建/查到别人的空间里
+  const spaceId = space ? String(space.space_id) : '';
 
   const [createVisible, setCreateVisible] = useState(false);
   const { data: tables = [], isLoading } = useQuery({
     queryKey: ['databases', spaceId],
     queryFn: () => databaseApi.list(spaceId),
+    enabled: !!spaceId,
   });
 
   const createMutation = useMutation({

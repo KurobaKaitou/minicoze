@@ -192,12 +192,8 @@ export function ReportDrawer({ runId, onClose }: Props) {
       dataIndex: 'reason',
       key: 'reason',
       width: 260,
-      render: (reason: string | undefined, record: EvalResult) =>
-        isScoringPending(record) ? (
-          <span style={{ fontSize: 12, color: 'var(--mc-text-tertiary)' }}>
-            评分器 M3 接入后回填
-          </span>
-        ) : reason ? (
+      render: (reason?: string) =>
+        reason ? (
           <span style={{ fontSize: 12, color: 'var(--mc-text-secondary)' }}>
             {reason}
           </span>
@@ -210,7 +206,7 @@ export function ReportDrawer({ runId, onClose }: Props) {
   const run = detail?.run;
   const results = detail?.results ?? [];
   const running = run?.status === 1 || run?.status === 2;
-  /** 全部 case 都在等 M3 评分时，均分显示「待评分」而不是 0.0 */
+  /** 全部 case 都是历史「待评分」行时，均分显示「待评分」而不是 0.0 */
   const allPending =
     results.length > 0 && results.every((r) => isScoringPending(r));
   const totalLatency = results.reduce((sum, r) => sum + (r.latency_ms ?? 0), 0);
@@ -284,7 +280,8 @@ export function ReportDrawer({ runId, onClose }: Props) {
                 <div className="stat-value">
                   {allPending ? (
                     <StatusTag tone="neutral">待评分</StatusTag>
-                  ) : run.avg_score !== undefined ? (
+                  ) : // != null 同时挡住 undefined 与后端可能下发的 JSON null
+                  run.avg_score != null ? (
                     run.avg_score.toFixed(1)
                   ) : (
                     '—'

@@ -1338,6 +1338,68 @@ body {
   border-radius: 2px;
 }
 
+/* ---------- 评测对比：指标带（标签 | 基线 | Δ | 对比） ---------- */
+.cmp-metrics {
+  margin-bottom: 16px;
+  overflow: hidden;
+  background: var(--mc-bg-container);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+.cmp-metrics-head,
+.cmp-metrics-row {
+  display: grid;
+  grid-template-columns: 120px 1fr 104px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 14px;
+}
+
+.cmp-metrics-head {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+  background: var(--mc-bg-head);
+  border-bottom: 1px solid var(--mc-border);
+}
+
+/* Δ 列表头与数值都靠右，纵向对齐才读得出「谁变好谁变差」 */
+.cmp-metrics-head > span:nth-child(3),
+.cmp-metrics-delta {
+  text-align: right;
+}
+
+.cmp-metrics-row + .cmp-metrics-row {
+  border-top: 1px solid var(--mc-border-weak);
+}
+
+.cmp-metrics-label {
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+}
+
+.cmp-metrics-value {
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 语义色由行内 style 给：0 与空值不染色（不制造「变了 0」的噪音） */
+.cmp-metrics-delta {
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--mc-text-tertiary);
+}
+
+/* 展开行内两侧的小标题：基线 / 对比 */
+.cmp-side-title {
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mc-text-secondary);
+}
+
 /* ---------- 资源库式主从布局：数据集卡片列 ---------- */
 .dataset-card {
   padding: 10px 12px;

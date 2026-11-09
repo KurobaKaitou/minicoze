@@ -218,6 +218,9 @@ export function RetrievePanel({knowledgeId}: Props) {
   });
 
   const submit = (text?: string) => {
+    // pending 期间拦掉一切再触发（Ctrl+Enter / 最近查询 / 按钮），
+    // 否则两次请求乱序返回时旧结果会覆盖新结果
+    if (run.isPending) return;
     const q = (text ?? query).trim();
     if (!q) {
       message.warning('先输入要检索的内容');

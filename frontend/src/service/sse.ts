@@ -1,16 +1,19 @@
 /**
  * 通用 SSE 客户端：POST + ReadableStream 解析（对话/试运行共用）。
  * 每收到一个事件回调 onEvent(event, data)；data 为 JSON（解析失败时是原始字符串）。
+ * 传入 signal 可中途取消（组件卸载/切换目标时 abort，连接与解析随之终止）。
  */
 export async function streamSSE(
   url: string,
   body: unknown,
   onEvent: (event: string, data: unknown) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   });
 
   if (!res.ok || !res.body) {

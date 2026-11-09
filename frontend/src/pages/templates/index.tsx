@@ -14,7 +14,8 @@ export function TemplatesPage() {
   const navigate = useNavigate();
   const { message } = App.useApp();
   const space = useSpaceStore((s) => s.currentSpace);
-  const spaceId = space?.space_id ?? 1;
+  // 空间没加载出来时不要兜底成 1 号：那会把智能体建到别人的空间里
+  const spaceId = space ? String(space.space_id) : '';
   const [category, setCategory] = useState<string>('全部');
 
   const { data: templates = [], isLoading } = useQuery({
@@ -71,12 +72,17 @@ export function TemplatesPage() {
                 useMutationTpl.isPending &&
                 useMutationTpl.variables?.template_id === tpl.template_id
               }
-              onUse={() =>
+              onUse={() => {
+                // 空间未就绪时 space_id 是空串，落库会失败——先拦下提示
+                if (!spaceId) {
+                  message.warning('空间加载中，请稍后再试');
+                  return;
+                }
                 useMutationTpl.mutate({
                   template_id: tpl.template_id,
                   space_id: spaceId,
-                })
-              }
+                });
+              }}
             />
           ))}
         </div>

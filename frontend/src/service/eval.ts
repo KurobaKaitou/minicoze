@@ -71,8 +71,11 @@ export const evalApi = {
   },
   createDataset: (payload: EvalDatasetDraft) =>
     post<EvalDataset>('/eval/dataset/create', payload),
-  updateDataset: (payload: { dataset_id: string; name?: string; description?: string }) =>
-    post<EvalDataset>('/eval/dataset/update', payload),
+  updateDataset: (payload: {
+    dataset_id: string;
+    name?: string;
+    description?: string;
+  }) => post<EvalDataset>('/eval/dataset/update', payload),
   deleteDataset: (datasetId: string) =>
     post<null>('/eval/dataset/delete', { dataset_id: datasetId }),
 
@@ -81,7 +84,8 @@ export const evalApi = {
     if (enabledOnly) query.set('enabled_only', 'true');
     return get<EvalCase[]>(`/eval/case/list?${query.toString()}`);
   },
-  createCase: (payload: EvalCaseDraft) => post<EvalCase>('/eval/case/create', payload),
+  createCase: (payload: EvalCaseDraft) =>
+    post<EvalCase>('/eval/case/create', payload),
   updateCase: (payload: {
     case_id: string;
     input?: string;
@@ -90,7 +94,8 @@ export const evalApi = {
     weight?: number;
     enabled?: boolean;
   }) => post<EvalCase>('/eval/case/update', payload),
-  deleteCase: (caseId: string) => post<null>('/eval/case/delete', { case_id: caseId }),
+  deleteCase: (caseId: string) =>
+    post<null>('/eval/case/delete', { case_id: caseId }),
   /** 点踩消息一键转用例 */
   caseFromMessage: (messageId: string, datasetId: string) =>
     post<EvalCase>('/eval/case/from_message', {
@@ -156,18 +161,85 @@ export interface EvalVersionInfo {
   created_at: number;
 }
 
+// ---------------- M4：报告与对比 ----------------
+
+/** 对比的一侧：run 概览 + 由 eval_result 聚合的指标 */
+export interface EvalRunCompareSide {
+  run_id: string;
+  version: string;
+  status?: EvalRunStatus;
+  case_total?: number;
+  case_passed?: number;
+  pass_rate?: number;
+  avg_score?: number;
+  /** 微美元：各 case cost 之和 */
+  total_cost?: number;
+  /** 各 case 耗时之和 */
+  total_latency_ms?: number;
+}
+
+/** 差值一律 target - base：pass_rate / avg_score 正数更优；cost / latency 正数更贵更慢 */
+export interface EvalRunCompareDelta {
+  pass_rate_delta?: number;
+  avg_score_delta?: number;
+  cost_delta?: number;
+  latency_delta_ms?: number;
+}
+
+/** 1 双过 / 2 转好 / 3 转坏 / 4 双未过 / 5 仅基线有 / 6 仅对比方有 */
+export type EvalChangeKind = 1 | 2 | 3 | 4 | 5 | 6;
+
+export interface EvalRunCompareCounts {
+  improved: number;
+  regressed: number;
+  both_passed: number;
+  both_failed: number;
+  base_only: number;
+  target_only: number;
+}
+
+export interface EvalRunCompareCase {
+  case_id: string;
+  case_input?: string;
+  change: EvalChangeKind;
+  /** target.score - base.score；单边缺失时缺省 */
+  score_delta?: number;
+  base?: EvalResult;
+  target?: EvalResult;
+}
+
+export interface EvalRunCompare {
+  base: EvalRunCompareSide;
+  target: EvalRunCompareSide;
+  delta: EvalRunCompareDelta;
+  counts: EvalRunCompareCounts;
+  cases: EvalRunCompareCase[];
+}
+
 export const evalRunApi = {
   listVersions: (agentId: string) =>
     get<EvalVersionInfo[]>(
       `/eval/version/list?agent_id=${encodeURIComponent(agentId)}`,
     ),
-  createRun: (payload: { dataset_id: string; version_id: string; judge_model_id?: string }) =>
-    post<EvalRun>('/eval/run/create', payload),
+  createRun: (payload: {
+    dataset_id: string;
+    version_id: string;
+    judge_model_id?: string;
+  }) => post<EvalRun>('/eval/run/create', payload),
   listRuns: (datasetId: string, limit = 20) =>
     get<EvalRun[]>(
       `/eval/run/list?dataset_id=${encodeURIComponent(datasetId)}&limit=${limit}`,
     ),
   getRun: (runId: string) =>
     get<EvalRunDetail>(`/eval/run/detail?run_id=${encodeURIComponent(runId)}`),
-  cancelRun: (runId: string) => post<EvalRun>('/eval/run/cancel', { run_id: runId }),
+  cancelRun: (runId: string) =>
+    post<EvalRun>('/eval/run/cancel', { run_id: runId }),
+  /** 两个 run 的逐 case diff：base = 较早的一次，target = 较晚的一次 */
+  compareRuns: (baseRunId: string, targetRunId: string) => {
+    const query = new URLSearchParams({
+      base_run_id: baseRunId,
+      target_run_id: targetRunId,
+    });
+    return get<EvalRunCompare>(`/eval/run/compare?${query.toString()}`);
+  },
 };

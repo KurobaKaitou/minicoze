@@ -2,9 +2,10 @@ import { get, post } from './http';
 import type { App, BotTemplate, PatToken } from './types';
 
 export const appApi = {
-  list: (spaceId: number) => get<App[]>(`/app/list?space_id=${spaceId}`),
+  // space_id 是雪花 ID（i64 的字符串形态），全链路按 string 传递，严禁 Number() 转换
+  list: (spaceId: string) => get<App[]>(`/app/list?space_id=${spaceId}`),
   create: (payload: {
-    space_id: number;
+    space_id: string;
     name: string;
     description: string;
     workflow_ids: number[];
@@ -24,7 +25,7 @@ export const developApi = {
 export const templateApi = {
   list: () => get<BotTemplate[]>('/template/list'),
   /** 使用模板：创建一个带预设配置的智能体 */
-  use: (payload: { template_id: number; space_id: number }) =>
+  use: (payload: { template_id: number; space_id: string }) =>
     post<{ bot_id: number }>('/template/use', payload),
 };
 

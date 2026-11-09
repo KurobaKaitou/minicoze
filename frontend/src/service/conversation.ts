@@ -21,7 +21,7 @@ export const conversationApi = {
     currentSectionOnly?: boolean;
   }) =>
     get<TrajectoryRun[]>(
-      `/conversation/trajectory?conversation_id=${params.conversationId}` +
+      `/conversation/trajectory?conversation_id=${encodeURIComponent(params.conversationId)}` +
         (params.limit ? `&limit=${params.limit}` : '') +
         (params.currentSectionOnly ? '&current_section_only=true' : ''),
     ),

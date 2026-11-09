@@ -1,52 +1,8 @@
 /*
  * 调用轨迹视图样式（原在 pages/chat/chat.css，随组件一起迁入 IDE）。
- * 结构：视图切换 → 工具栏 → 时间概览 → 事件台账 → 检查器。
+ * 结构：工具栏 → 时间概览 → 事件台账 → 检查器。
  * 配色沿用 --mc-* token；类型标签用低饱和底色 + 同色文字区分。
  */
-
-
-/* ---------- 视图切换（对话 / 轨迹） ---------- */
-.chat-view-tabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 6px;
-  background: var(--mc-fill-quaternary);
-}
-
-.chat-view-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 10px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--mc-text-secondary);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.chat-view-tab:hover {
-  color: var(--mc-text);
-}
-
-.chat-view-tab.active {
-  background: var(--mc-bg-container);
-  color: var(--mc-text);
-  font-weight: 500;
-}
-
-.chat-view-tab-count {
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--mc-fill-tertiary);
-  color: var(--mc-text-tertiary);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
 
 /* ---------- 轨迹视图容器 ---------- */
 .traj-panel {

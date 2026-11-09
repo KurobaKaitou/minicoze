@@ -93,3 +93,24 @@ func CancelEvalRun(ctx context.Context, c *app.RequestContext) {
 
 	c.JSON(http.StatusOK, resp)
 }
+
+// CompareEvalRuns .
+// @router /api/eval/run/compare [GET]
+func CompareEvalRuns(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req eval.CompareEvalRunsRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := application.ApplicationSVC.CompareEvalRuns(ctx, &req)
+
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}

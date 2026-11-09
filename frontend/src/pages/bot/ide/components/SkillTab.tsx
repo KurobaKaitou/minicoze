@@ -66,7 +66,7 @@ export function SkillTab({ config, onChange }: Props) {
       },
       {
         queryKey: ['workflows', spaceId],
-        queryFn: () => workflowApi.list(Number(spaceId)),
+        queryFn: () => workflowApi.list(spaceId),
         enabled: !!spaceId,
       },
       {
@@ -76,7 +76,7 @@ export function SkillTab({ config, onChange }: Props) {
       },
       {
         queryKey: ['databases', spaceId],
-        queryFn: () => databaseApi.list(Number(spaceId)),
+        queryFn: () => databaseApi.list(spaceId),
         enabled: !!spaceId,
       },
     ],
@@ -104,7 +104,9 @@ export function SkillTab({ config, onChange }: Props) {
       </div>
     );
   }
-  if (!resources) {
+  // mapResources 对 undefined 一律兜底成空数组，所以空 resources 不可能是「加载失败」；
+  // 失败要看 useQueries 的 isError，否则查询报错会被静默吞成空列表
+  if (results.some((r) => r.isError)) {
     return <Empty description="资源加载失败" />;
   }
 

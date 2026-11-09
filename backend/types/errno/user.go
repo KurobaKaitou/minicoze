@@ -27,12 +27,10 @@ const (
 	ErrUserEmailAlreadyExistCode      = 700000001
 	ErrUserUniqueNameAlreadyExistCode = 700000002
 	ErrUserInfoInvalidateCode         = 700000003
-	ErrUserSessionInvalidateCode      = 700000004
-	ErrUserResourceNotFound           = 700000005
-	ErrUserInvalidParamCode           = 700000006
-	ErrUserPermissionCode             = 700000007
-	ErrNotAllowedRegisterCode         = 700000008
-	ErrUserNotFoundCode               = 700000009
+	ErrUserInvalidParamCode           = 700000004
+	ErrUserPermissionCode             = 700000005
+	ErrNotAllowedRegisterCode         = 700000006
+	ErrUserNotFoundCode               = 700000007
 )
 
 func init() {
@@ -54,12 +52,6 @@ func init() {
 		"invalid parameter : {msg}",
 		code.WithAffectStability(false),
 	)
-	code.Register(
-		ErrUserResourceNotFound,
-		"{type} not found: {id}",
-		code.WithAffectStability(false),
-	)
-
 	code.Register(
 		ErrUserInfoInvalidateCode,
 		"invalid email or password, please try again.",

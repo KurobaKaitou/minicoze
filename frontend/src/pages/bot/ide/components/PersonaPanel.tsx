@@ -42,9 +42,10 @@ export function PersonaPanel({ config, onChange }: Props) {
   });
   const enabledModels = models.filter((m) => m.status === 1);
 
-  // 提示词库按当前空间查：写死 1 的话换空间后看到的是别人的提示词
+  // 提示词库按当前空间查：写死 1 的话换空间后看到的是别人的提示词；
+  // space_id 是雪花 ID，必须保持字符串形态
   const space = useSpaceStore((s) => s.currentSpace);
-  const spaceId = space ? Number(space.space_id) : 0;
+  const spaceId = space ? String(space.space_id) : '';
   const { data: prompts = [] } = useQuery({
     queryKey: ['prompts', spaceId],
     queryFn: () => promptApi.list(spaceId),

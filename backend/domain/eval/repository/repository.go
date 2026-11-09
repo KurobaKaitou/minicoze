@@ -57,4 +57,5 @@ type RunRepository interface {
 type ResultRepository interface {
 	Create(ctx context.Context, resultDO *entity.Result) error
 	ListByRun(ctx context.Context, runID int64) ([]*entity.Result, error)
+	ListByRunIDs(ctx context.Context, runIDs []int64) (map[int64][]*entity.Result, error)
 }

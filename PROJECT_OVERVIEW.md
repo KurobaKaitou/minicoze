@@ -141,13 +141,15 @@ IDL 中的关键约定（写在 thrift 注释里）：
 
 **Conversation（`idl/conversation/conversation.thrift`）**
 
-裸模型对话页下线后只保留 Agent 调试链路所需的三个接口：
+裸模型对话页下线后只保留 Agent 调试链路所需的接口（后两条是阶段 7 / 阶段 8 补的）：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | POST | `/api/conversation/clear_history` | 滚新 section，旧消息归档不删除 |
 | GET | `/api/conversation/trajectory` | 执行轨迹（run_record 台账），默认 50 条 |
 | GET | `/api/conversation/debug_session` | Agent IDE 打开时恢复调试上下文 |
+| GET | `/api/conversation/trajectory/spans` | 阶段 7：单 run 的 `trace_span` 片段（llm / tool / retrieve / run），报告与对比的 case 级下钻都走它 |
+| POST | `/api/conversation/message/feedback` | 阶段 8：消息赞/踩（`feedback` 1 赞 / 2 踩），点踩后 `eval/case/from_message` 一键转用例 |
 
 **Agent（`idl/agent/agent.thrift`，阶段 4）**
 
@@ -183,6 +185,22 @@ IDL 中的关键约定（写在 thrift 注释里）：
 | --- | --- |
 | GET | `/api/prompt/list` |
 | POST | `/api/prompt/create` · `/update` · `/delete` |
+
+**Eval（`idl/eval/eval.thrift`，阶段 8）**
+
+| 方法 | 路径 |
+| --- | --- |
+| GET | `/api/eval/dataset/list`；POST `/api/eval/dataset/create` · `/update` · `/delete` |
+| GET | `/api/eval/case/list`；POST `/api/eval/case/create` · `/update` · `/delete` · `/from_message`（消息点踩一键转用例） |
+| GET | `/api/eval/version/list`（只选已发布的不可变 version） |
+| POST | `/api/eval/run/create` · `/cancel`；GET `/api/eval/run/list` · `/detail` |
+| GET | `/api/eval/run/compare?base_run_id=&target_run_id=`（M4：两 run 逐 case diff，Δ 一律 target − base） |
+
+**Observability（`idl/observability/observability.thrift`，阶段 7）**
+
+| 方法 | 路径 |
+| --- | --- |
+| GET | `/api/observability/cost/summary`（成本 / tokens 按 day · agent · model 分组） |
 
 **Chat**：`POST /api/chat/stream` —— SSE，不走 JSON 壳。
 
@@ -247,6 +265,13 @@ PG 唯一正本，其余派生可重建。详见 `docs/knowledge/PLAN.md`。
 **prompt 域**（阶段 6.5）：`prompt_resource` 空间级提示词库；快捷指令存
 `single_agent_draft.shortcut_command` jsonb 随草稿保存。
 
+**eval 域**（阶段 8）：四表 `eval_dataset` / `eval_case` / `eval_run` / `eval_result`（零新中间件）。
+`eval_run` 绑定**不可变 version**，`config` jsonb 冻结本次的判分器与期望快照；执行器单飞 goroutine **串行**
+跑 case（每 case 一个专用会话，chat 走 `version_id` 分支且强制非草稿）；评分引擎在
+`domain/eval/service/scoring.go`（keyword / regex / json_schema / llm_judge，均分聚合 + 一票否决，
+judge 模型经 `Components.Judge` 由 application 层注入）；M4 的 `CompareEvalRuns` 按 `case_id` join 两次
+run 的结果给出六分类 diff。
+
 ### 3.6 应用层装配
 
 `application.Init(ctx)` 的启动顺序：
@@ -254,7 +279,7 @@ PG 唯一正本，其余派生可重建。详见 `docs/knowledge/PLAN.md`。
 ```
 ctxcache.Init(ctx)
   → appinfra.Init(ctx)        // 建依赖：GORM(PG) → Redis → IDGen → Encryptor
-  → initBasicServices(...)    // 装配八个应用服务：user → modelmgr → agent → conversation → plugin → knowledge → chat → prompt
+  → initBasicServices(...)    // 装配十个应用服务：user → modelmgr → agent → conversation → plugin → knowledge → chat → prompt → observability → eval
 ```
 
 `appinfra.AppDependencies` 是全局基础设施容器：
@@ -276,8 +301,9 @@ type AppDependencies struct {
 }
 ```
 
-八个应用服务，初始化顺序即依赖顺序：`user` → `modelmgr` → `agent` → `conversation` →
-`plugin` → `knowledge` → `chat` → `prompt`（前者的领域服务作为后者的构造参数注入）。
+十个应用服务，初始化顺序即依赖顺序：`user` → `modelmgr` → `agent` → `conversation` →
+`plugin` → `knowledge` → `chat` → `prompt` → `observability` → `eval`（前者的领域服务作为后者的构造参数注入；
+`observability` 与 `eval` 排在 `chat` 之后 —— eval 的执行器要直接调 `chat.StreamChat` 跑用例）。
 `chat` 是最重的**跨领域组合** —— 同时持有 conversation / modelmgr / agent / plugin / knowledge
 五个领域服务 + oparser.Executor，把「解析目标（agent_id 建会话 / conversation_id 复用）→
 组装历史 → 建 run → RAG 召回 → ReAct 工具循环 → 落库 message / run_record」串起来
@@ -355,6 +381,8 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
   /settings                 → 个人设置
   /apps                     → 应用
   /templates                → 模板商店
+  /observability            → 观测（成本 / tokens 面板，阶段 7）
+  /eval                     → 评测（数据集 / 用例 / 运行记录 / 报告与对比，阶段 8）
 *                           → Navigate to /bot
 ```
 
@@ -381,6 +409,8 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 | 资源库 | 知识库（文档上传/分段/检索测试）、插件（OpenAPI/cURL 导入）、数据库（建表/字段/记录 CRUD）、提示词库 |
 | 应用 / 模板商店 | 以工作流为业务逻辑的应用；按分类浏览模板一键创建 |
 | 模型服务 | OpenAI/Ollama/自定义模型接入管理（**已对接真后端**） |
+| **观测**（阶段 7） | 成本 / Run 数 / 输入·输出·缓存 tokens 概览 + 按天折线 + 按智能体·模型横向条形 + 明细表 |
+| **评测**（阶段 8） | 左列数据集、右侧「用例 / 运行记录」双 Tab；选已发布版本 + judge 模型发起评测，报告抽屉含 pass rate 环、状态分布、逐 case 下钻轨迹；**勾选两个 run 打开对比抽屉**（指标 Δ + 六分类 diff + 两侧 span） |
 | 开发 | PAT 个人访问令牌 + API 接入示例 |
 | 全局 | 全局搜索、明暗双主题、路由级代码分割 |
 
@@ -443,10 +473,10 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 
 ## 6. 当前进度与未完事项
 
-> **状态时标**（2026-11-09）：阶段 0~7 全部完成；**阶段 8（评测体系）M1~M3 已完成并验收**，
-> 下一步 M4 报告与对比。路线图为 **v2**（定位：可版本化、可观测、可评测的 Agent 架构平台）。
-> 分阶段进度以 **`ROADMAP.md`（v2）** 为准；阶段 6 详情见
-> **[`docs/knowledge/PLAN.md`](docs/knowledge/PLAN.md)**。
+> **状态时标**（2026-11-09）：阶段 0~8 全部完成（阶段 8 的 M1~M4 已验收；M5 RAG 专项为可选，未做）。
+> 路线图为 **v2**（定位：可版本化、可观测、可评测的 Agent 架构平台）；下一步是 **阶段 9 · 统一图引擎**。
+> 分阶段进度以 **`ROADMAP.md`（v2）** 为准。原阶段 6 交接文档 `docs/knowledge/PLAN.md` 已从工作区删除，
+> 其要点已并入本文 §5。
 
 ### 已完成（按 git 历史）
 
@@ -463,16 +493,18 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
    验收通过：Agent 绑定 HTTP 工具后轨迹里有真实 `getStockQuote` 调用
 8. **knowledge 域**（阶段 6）：MinIO → NSQ 异步切片 → Milvus dense+sparse ∥ ES BM25 →
    三路 RRF → rerank 精排（阈值 0.3）→ RAG 注入对话（召回卡片 + `[n]` 引用）→
-   切片管理 → 预切片审阅 → MinerU 解析（详见 `docs/knowledge/PLAN.md`）
+  切片管理 → 预切片审阅 → MinerU 解析（原交接文档 `docs/knowledge/PLAN.md` 已从工作区删除，要点见本文 §5）
 9. **prompt 域**（阶段 6.5，2026-10-30）：`prompt_resource` 提示词库四接口 +
    资源库「提示词」Tab 接真实后端；快捷指令迁入 `single_agent_draft.shortcut_command`
 10. **observability 域**（阶段 7，2026-11-04）：`model_instance.pricing` + `run_record.cost` / `model_pricing`
     快照 + `usage.cache_read_tokens` 全链路 → `trace_span`（llm / tool / retrieve / run）+ chat 9 处埋点 →
     成本面板（按天 / 按智能体 / 按模型）+ 轨迹 span 瀑布图；验收 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
-11. **eval 域**（阶段 8 · M1~M3，2026-11-09）：4 表 + 数据集 / 用例 CRUD + 判分器配置 + 点踩转用例 +
+11. **eval 域**（阶段 8 · M1~M4，2026-11-09）：4 表 + 数据集 / 用例 CRUD + 判分器配置 + 点踩转用例 +
     执行器（`version_id` 进 chat、串行跑 case、进度轮询、取消、崩溃恢复、成本回填）+
     **M3 评分器**（keyword / regex / json_schema / llm_judge，均分聚合 + 一票否决，期望随 run 冻结）+
-    前端评测页（数据集 / 用例表 / 运行记录 / 报告抽屉含轨迹 / judge 模型选择）
+    **M4 报告与对比**（`GET /api/eval/run/compare`：两 run 逐 case diff，六分类 change + Δ 成本/耗时，
+    `cases` 按 `case_id` 升序，Δ 一律 target − base）+
+    前端评测页（数据集 / 用例表 / 运行记录 / 报告抽屉含轨迹 / judge 模型选择 / 勾选两个 run 打开对比抽屉）
 
 ### 未完事项
 
@@ -482,7 +514,7 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 | SSE `workflow.node.*` | 节点级中间步骤事件，阶段 9 M4 落地 |
 | `AssembleHistory` | 无 token 预算裁剪，长会话可能超上下文（`chat.go:113`） |
 | `user_impl.go:77,99` | 两处 `// TODO fetch Icon url`，头像/空间图标 URL 未接 |
-| `domain/eval`（阶段 8 收尾） | M4 报告对比 / M5 RAG 专项未做；评分器单测 `scoring_test.go` 待补（M4 验收前） |
+| `domain/eval`（阶段 8 收尾） | M4 已完成（`CompareEvalRuns` + 对比抽屉）；**M5 RAG 专项（hit rate / MRR）为可选未做**；评分器单测 `scoring_test.go` 仍未补；m8e2e 脚本待写（跨数据集 `100000001`、`base_only`/`target_only`、非成员空间鉴权未运行时覆盖） |
 
 ### 已修复（旧版文档记录过的问题，2026-10-30 实测确认）
 
@@ -496,7 +528,7 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 
 | 类型 | 位置 | 问题 |
 | --- | --- | --- |
-| 安全 · 测试 · errno 占位符 | 见 `ROADMAP.md` §7 | 与路线图待办重复，**以 ROADMAP §7 为唯一出处**（CORS 收紧 / 补 RRF·session·切片器测试 / `ErrUserResourceNotFound` 清理） |
+| 安全 · 测试 | 见 `ROADMAP.md` §7 | 与路线图待办重复，**以 ROADMAP §7 为唯一出处**（CORS 收紧 / 补 RRF·session·切片器测试；`ErrUserResourceNotFound` 占位符已于 2026-11-09 清理） |
 | 健壮性 | `application/chat/chat.go` | `AssembleHistory` 无 token 预算裁剪 |
 | 一致性 | `ctxutil.MustGetUIDFromCtx` | 直接 panic，非白名单路由若无 session 会 500 |
 | 工程 | `docs/docs.go` | Swagger 为生成物，改动 IDL/handler 后需重跑 `swag init` |
@@ -562,9 +594,10 @@ pnpm dev                      # http://localhost:5173
 | RAG 召回与融合 | `backend/domain/knowledge/service/retrieve.go`、`debug_retrieve.go` |
 | 知识异步索引流水线 | `backend/domain/knowledge/service/event_handle.go`、`internal/splitter/` |
 | 成本聚合与 span 查询（阶段 7） | `backend/application/observability/observability.go`、`application/chat/spans.go` |
-| 评测执行器与报告（阶段 8） | `backend/application/eval/eval.go`（`executeRun` / `runOneCase`）、`backend/domain/eval/` |
+| 评测执行器与评分（阶段 8） | `backend/application/eval/eval.go`（`executeRun` / `runOneCase`）、`domain/eval/service/scoring.go` |
+| 评测对比（阶段 8 · M4） | `backend/application/eval/eval.go`（`CompareEvalRuns` / `classifyChange` / `compareSide2To`）、`frontend/src/pages/eval/CompareDrawer.tsx` |
 | LLM 接入 | `backend/infra/llm/llm.go`、`infra/modelfetch/` |
-| 表结构事实来源 | `docker/init/01..05-*.sql` |
+| 表结构事实来源 | `docker/init/01..11-*.sql`（含 `10-observability` / `11-eval`） |
 | 前端路由 | `frontend/src/app/App.tsx`、`app/AuthGuard.tsx` |
 | 前端网络层 | `frontend/src/service/http.ts`、`service/sse.ts` |
 | 设计 token | `frontend/src/styles/brand.ts`、`frontend/src/styles/global.css` |
