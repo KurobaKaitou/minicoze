@@ -1,13 +1,18 @@
 import { useState } from 'react';
-import { Button, Form, Input, Modal } from 'antd';
+import { Button, Form, Input, Modal, Segmented, Select, Tooltip } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
-import type { EvalDataset } from '@/service/eval';
+import type { EvalDataset, EvalDatasetMode } from '@/service/eval';
 import { formatTime } from '@/utils/format';
+import { MODE_META, modeOf } from './metrics';
 
 export interface DatasetFormValues {
   name: string;
   description?: string;
+  /** 1 对话评测 / 2 检索评测 */
+  mode: EvalDatasetMode;
+  /** mode=2：检索哪几个知识库 */
+  knowledge_ids?: string[];
 }
 
 interface Props {
@@ -17,6 +22,8 @@ interface Props {
   hasAgent: boolean;
   loading: boolean;
   saving: boolean;
+  /** 检索评测建库时要选知识库 */
+  knowledgeOptions: { value: string; label: string }[];
   onSelect: (id: string) => void;
   onCreate: (values: DatasetFormValues) => void;
   onUpdate: (dataset: EvalDataset, values: DatasetFormValues) => void;
@@ -24,8 +31,11 @@ interface Props {
 }
 
 /**
- * 左列数据集卡片：选中态 + 行内编辑/删除 + 底部新建入口。
- * 弹窗与删除确认收在这里，index 只传读写回调。
+ * 左列数据集：按类型分组（对话 / 检索），组头带计数与快捷新建。
+ *
+ * 类型是数据集的属性而不是页面的模式 —— 这样同一页只有一套骨架，
+ * 指标列、运行参数、用例表单按类型切换，不会长出两套并行的 UI。
+ * 卡片操作按钮悬停显现，平时保持列表安静。
  */
 export function DatasetList({
   datasets,
@@ -33,6 +43,7 @@ export function DatasetList({
   hasAgent,
   loading,
   saving,
+  knowledgeOptions,
   onSelect,
   onCreate,
   onUpdate,
@@ -46,10 +57,17 @@ export function DatasetList({
     editing: null,
   });
   const [form] = Form.useForm<DatasetFormValues>();
+  const watchedMode = Form.useWatch('mode', form) ?? 1;
 
-  const openCreate = () => {
+  /** 新建时可预选类型（组头 + 按钮传入）；缺省对话评测 */
+  const openCreate = (mode: EvalDatasetMode = 1) => {
     setModal({ open: true, editing: null });
-    form.setFieldsValue({ name: '', description: '' });
+    form.setFieldsValue({
+      name: '',
+      description: '',
+      mode,
+      knowledge_ids: [],
+    });
   };
 
   const openEdit = (dataset: EvalDataset) => {
@@ -57,87 +75,121 @@ export function DatasetList({
     form.setFieldsValue({
       name: dataset.name,
       description: dataset.description,
+      mode: modeOf(dataset.mode),
+      knowledge_ids: dataset.knowledge_ids ?? [],
     });
   };
 
+  const groups: { mode: EvalDatasetMode; items: EvalDataset[] }[] = [
+    { mode: 1, items: datasets.filter((item) => modeOf(item.mode) === 1) },
+    { mode: 2, items: datasets.filter((item) => modeOf(item.mode) === 2) },
+  ];
+
+  const renderCard = (dataset: EvalDataset) => {
+    const active = dataset.id === activeId;
+    return (
+      <div
+        key={dataset.id}
+        className={`dataset-card${active ? ' active' : ''}`}
+        onClick={() => onSelect(dataset.id)}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span className="dataset-card-name" title={dataset.name}>
+            {dataset.name}
+          </span>
+          <div className="dataset-card-actions">
+            <Button
+              type="text"
+              size="small"
+              aria-label="编辑数据集"
+              icon={<EditOutlined style={{ fontSize: 12 }} />}
+              onClick={(e) => {
+                e.stopPropagation();
+                openEdit(dataset);
+              }}
+            />
+            <Button
+              type="text"
+              size="small"
+              danger
+              aria-label="删除数据集"
+              icon={<DeleteOutlined style={{ fontSize: 12 }} />}
+              onClick={(e) => {
+                e.stopPropagation();
+                Modal.confirm({
+                  title: `删除数据集「${dataset.name}」？`,
+                  content: '会连同其下用例一起软删。',
+                  okText: '删除',
+                  okButtonProps: { danger: true },
+                  cancelText: '取消',
+                  onOk: () => onDelete(dataset),
+                });
+              }}
+            />
+          </div>
+        </div>
+        <div className="dataset-card-meta">
+          {(dataset.case_count ?? 0) > 0
+            ? `${dataset.case_count} 个用例`
+            : '还没有用例'}
+          {' · '}
+          {formatTime(dataset.updated_at)}
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {!hasAgent ? (
         <EmptyState description="先选择空间与智能体" padding={40} />
       ) : loading ? (
         <EmptyState description="加载中…" padding={40} />
-      ) : datasets.length === 0 ? (
-        <EmptyState description="还没有数据集" padding={40}>
-          <Button
-            size="small"
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={openCreate}
-          >
-            新建数据集
-          </Button>
-        </EmptyState>
       ) : (
-        <>
-          {datasets.map((dataset) => {
-            const active = dataset.id === activeId;
-            return (
-              <div
-                key={dataset.id}
-                className={`dataset-card${active ? ' active' : ''}`}
-                onClick={() => onSelect(dataset.id)}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className="dataset-card-name" title={dataset.name}>
-                    {dataset.name}
-                  </span>
-                  <Button
-                    type="text"
-                    size="small"
-                    icon={<EditOutlined style={{ fontSize: 12 }} />}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openEdit(dataset);
-                    }}
-                  />
-                  <Button
-                    type="text"
-                    size="small"
-                    danger
-                    icon={<DeleteOutlined style={{ fontSize: 12 }} />}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      Modal.confirm({
-                        title: `删除数据集「${dataset.name}」？`,
-                        content: '会连同其下用例一起软删。',
-                        okText: '删除',
-                        okButtonProps: { danger: true },
-                        cancelText: '取消',
-                        onOk: () => onDelete(dataset),
-                      });
-                    }}
-                  />
-                </div>
-                <div className="dataset-card-meta">
-                  {(dataset.case_count ?? 0) > 0
-                    ? `${dataset.case_count} 个用例`
-                    : '还没有用例'}
-                  {' · '}
-                  {formatTime(dataset.updated_at)}
-                </div>
-              </div>
-            );
-          })}
-          <Button
-            size="small"
-            type="dashed"
-            icon={<PlusOutlined />}
-            onClick={openCreate}
-            style={{ marginTop: 4 }}
+        groups.map((group) => (
+          <div
+            key={group.mode}
+            style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
           >
-            新建数据集
-          </Button>
-        </>
+            <div className="dataset-group-head">
+              <span className="dataset-group-title">
+                {MODE_META[group.mode].label}评测
+              </span>
+              <span className="dataset-group-count">{group.items.length}</span>
+              <Tooltip
+                title={`新建${MODE_META[group.mode].label}评测数据集`}
+              >
+                <Button
+                  type="text"
+                  size="small"
+                  className="dataset-group-add"
+                  aria-label={`新建${MODE_META[group.mode].label}评测数据集`}
+                  icon={<PlusOutlined style={{ fontSize: 12 }} />}
+                  onClick={() => openCreate(group.mode)}
+                />
+              </Tooltip>
+            </div>
+            {group.items.length === 0 ? (
+              <div className="dataset-empty-hint">
+                {group.mode === 1 ? '端到端跑版本' : '只跑召回，不耗 token'}
+                ；还没有数据集
+              </div>
+            ) : (
+              group.items.map(renderCard)
+            )}
+          </div>
+        ))
+      )}
+
+      {hasAgent && !loading && (
+        <Button
+          size="small"
+          type="dashed"
+          icon={<PlusOutlined />}
+          onClick={() => openCreate(1)}
+        >
+          新建数据集
+        </Button>
       )}
 
       <Modal
@@ -145,16 +197,28 @@ export function DatasetList({
         open={modal.open}
         onCancel={() => setModal({ open: false, editing: null })}
         footer={null}
-        width={480}
+        width={520}
         destroyOnHidden
       >
         <Form
           form={form}
           layout="vertical"
-          initialValues={{ name: '', description: '' }}
+          initialValues={{
+            name: '',
+            description: '',
+            mode: 1,
+            knowledge_ids: [],
+          }}
           onFinish={(values) => {
-            if (modal.editing) onUpdate(modal.editing, values);
-            else onCreate(values);
+            const payload: DatasetFormValues = {
+              name: values.name,
+              description: values.description,
+              mode: values.mode ?? 1,
+              knowledge_ids:
+                (values.mode ?? 1) === 2 ? (values.knowledge_ids ?? []) : [],
+            };
+            if (modal.editing) onUpdate(modal.editing, payload);
+            else onCreate(payload);
           }}
         >
           <Form.Item
@@ -164,6 +228,34 @@ export function DatasetList({
           >
             <Input placeholder="如 退货问答回归集" maxLength={64} />
           </Form.Item>
+          <Form.Item
+            name="mode"
+            label="评测类型"
+            extra="对话评测跑智能体版本；检索评测只跑召回，算 hit@k / MRR@k / recall@k / nDCG@k"
+          >
+            <Segmented
+              options={[
+                { value: 1, label: '对话评测' },
+                { value: 2, label: '检索评测' },
+              ]}
+            />
+          </Form.Item>
+          {watchedMode === 2 && (
+            <Form.Item
+              name="knowledge_ids"
+              label="检索哪些知识库"
+              rules={[{ required: true, message: '至少选一个知识库' }]}
+            >
+              <Select
+                mode="multiple"
+                placeholder="选择知识库"
+                options={knowledgeOptions}
+                notFoundContent={
+                  <span style={{ fontSize: 12 }}>该空间还没有知识库</span>
+                }
+              />
+            </Form.Item>
+          )}
           <Form.Item name="description" label="描述">
             <Input.TextArea rows={3} placeholder="这组用例覆盖什么场景" />
           </Form.Item>

@@ -11,11 +11,9 @@ import {
   Segmented,
   Select,
   Switch,
-  Table,
   Tag,
   message,
 } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
 import {
   DeleteOutlined,
   EditOutlined,
@@ -25,7 +23,13 @@ import {
 import { EmptyState } from '@/components/EmptyState';
 import { StatusTag } from '@/components/StatusTag';
 import { evalApi } from '@/service/eval';
-import type { EvalCase, EvalScorer, EvalScorerType } from '@/service/eval';
+import type {
+  EvalCase,
+  EvalChunkLabel,
+  EvalDatasetMode,
+  EvalScorer,
+  EvalScorerType,
+} from '@/service/eval';
 
 const BORDER = '1px solid var(--mc-border)';
 
@@ -55,16 +59,31 @@ interface ScorerFormValue {
   rubric?: string;
 }
 
+interface LabelFormValue {
+  slice_id: string;
+  document_id?: string;
+  grade?: number;
+}
+
 interface CaseFormValues {
   input: string;
   keywords?: string[];
   must_not?: string[];
   points?: string[];
   scorers?: ScorerFormValue[];
+  /** 检索评测的 chunk 级标注 */
+  labels?: LabelFormValue[];
 }
 
 function emptyCaseValues(): CaseFormValues {
-  return { input: '', keywords: [], must_not: [], points: [], scorers: [] };
+  return {
+    input: '',
+    keywords: [],
+    must_not: [],
+    points: [],
+    scorers: [],
+    labels: [],
+  };
 }
 
 /** 表单值 -> 接口 payload（空数组不传，避免落库空壳） */
@@ -93,6 +112,34 @@ function toScorers(list?: ScorerFormValue[]): EvalScorer[] {
     });
 }
 
+/** 表单值 -> 接口 payload：空行丢弃、id 去空格（标注是检索评测的唯一输入） */
+function toLabels(list?: LabelFormValue[]): EvalChunkLabel[] {
+  return (list ?? [])
+    .filter((item) => item && String(item.slice_id ?? '').trim() !== '')
+    .map((item) => {
+      const label: EvalChunkLabel = {
+        slice_id: String(item.slice_id).trim(),
+        grade: item.grade ?? 1,
+      };
+      const documentID = String(item.document_id ?? '').trim();
+      if (documentID !== '') label.document_id = documentID;
+      return label;
+    });
+}
+
+/** 标注摘要：按相关度分级聚合成一行（表格列用） */
+function gradeSummary(labels: EvalChunkLabel[]): string {
+  const counts: Record<number, number> = { 2: 0, 1: 0, 0: 0 };
+  for (const label of labels) {
+    counts[label.grade ?? 1] = (counts[label.grade ?? 1] ?? 0) + 1;
+  }
+  const parts: string[] = [];
+  if (counts[2]) parts.push(`高度 ${counts[2]}`);
+  if (counts[1]) parts.push(`相关 ${counts[1]}`);
+  if (counts[0]) parts.push(`无关 ${counts[0]}`);
+  return parts.join(' / ') || '—';
+}
+
 function scorerSummary(scorer: EvalScorer): string {
   switch (scorer.type) {
     case 'keyword':
@@ -114,13 +161,16 @@ type SourceFilter = 'all' | 'manual' | 'feedback';
 
 interface Props {
   datasetId: string;
+  /** 1 对话评测（判分器）/ 2 检索评测（chunk 标注） */
+  mode?: EvalDatasetMode;
 }
 
 /**
- * 用例 Tab：筛选 + 用例表 + 新建/编辑 Drawer（含判分器 Form.List）+ 点踩转用例。
+ * 用例 Tab：筛选 + 用例表 + 新建/编辑 Drawer + 点踩转用例。
  * 数据自洽：只依赖 datasetId；保存后同时失效数据集列表（case_count 会变）。
+ * 两种评测类型的「期望」形态不同：对话评测配判分器，检索评测标相关切片。
  */
-export function CasePanel({ datasetId }: Props) {
+export function CasePanel({ datasetId, mode = 1 }: Props) {
   const queryClient = useQueryClient();
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
   const [enabledOnly, setEnabledOnly] = useState(false);
@@ -162,6 +212,22 @@ export function CasePanel({ datasetId }: Props) {
 
   const saveCaseMutation = useMutation({
     mutationFn: (values: CaseFormValues) => {
+      // 检索评测只存标注；对话评测存「期望 + 判分器」
+      if (mode === 2) {
+        const labels = toLabels(values.labels);
+        if (caseDrawer.editing) {
+          return evalApi.updateCase({
+            case_id: caseDrawer.editing.id,
+            input: values.input,
+            labels,
+          });
+        }
+        return evalApi.createCase({
+          dataset_id: datasetId,
+          input: values.input,
+          labels,
+        });
+      }
       const expected = {
         keywords: values.keywords ?? [],
         must_not: values.must_not ?? [],
@@ -235,105 +301,13 @@ export function CasePanel({ datasetId }: Props) {
       must_not: item.expected?.must_not ?? [],
       points: item.expected?.points ?? [],
       scorers: (item.scorers ?? []).map((scorer) => ({ ...scorer })),
+      labels: (item.labels ?? []).map((label) => ({
+        slice_id: String(label.slice_id),
+        document_id: label.document_id ? String(label.document_id) : undefined,
+        grade: label.grade ?? 1,
+      })),
     });
   };
-
-  const caseColumns: ColumnsType<EvalCase> = [
-    {
-      title: '输入',
-      dataIndex: 'input',
-      key: 'input',
-      render: (value: string) => (
-        <span style={{ fontSize: 13 }} title={value}>
-          {value}
-        </span>
-      ),
-    },
-    {
-      title: '判分器',
-      dataIndex: 'scorers',
-      key: 'scorers',
-      width: 300,
-      render: (scorers?: EvalScorer[]) =>
-        !scorers || scorers.length === 0 ? (
-          <span style={{ color: 'var(--mc-text-tertiary)' }}>未配置</span>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {scorers.map((scorer, index) => (
-              <span key={`${scorer.type}-${index}`} style={{ fontSize: 12 }}>
-                <Tag
-                  color={SCORER_META[scorer.type]?.tone}
-                  style={{ marginInlineEnd: 6 }}
-                >
-                  {SCORER_META[scorer.type]?.label ?? scorer.type}
-                </Tag>
-                <span style={{ color: 'var(--mc-text-secondary)' }}>
-                  {scorerSummary(scorer)}
-                </span>
-              </span>
-            ))}
-          </div>
-        ),
-    },
-    {
-      title: '来源',
-      dataIndex: 'source',
-      key: 'source',
-      width: 90,
-      render: (source?: number) =>
-        source === 2 ? (
-          <StatusTag tone="purple">点踩</StatusTag>
-        ) : (
-          <span style={{ color: 'var(--mc-text-tertiary)' }}>手写</span>
-        ),
-    },
-    {
-      title: '启用',
-      dataIndex: 'enabled',
-      key: 'enabled',
-      width: 80,
-      render: (enabled: boolean | undefined, record) => (
-        <Switch
-          size="small"
-          checked={enabled !== false}
-          onChange={(checked) =>
-            toggleCaseMutation.mutate({ id: record.id, enabled: checked })
-          }
-        />
-      ),
-    },
-    {
-      title: '操作',
-      key: 'action',
-      width: 120,
-      render: (_, record) => (
-        <div style={{ display: 'flex', gap: 4 }}>
-          <Button
-            type="text"
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => openEditCase(record)}
-          />
-          <Button
-            type="text"
-            size="small"
-            danger
-            icon={<DeleteOutlined />}
-            onClick={() =>
-              Modal.confirm({
-                title: '删除这个用例？',
-                content: '软删，可重新创建；不会影响已跑过的评测结果。',
-                okText: '删除',
-                okButtonProps: { danger: true },
-                cancelText: '取消',
-                onOk: () => deleteCaseMutation.mutate(record.id),
-              })
-            }
-          />
-        </div>
-      ),
-    },
-  ];
 
   return (
     <div>
@@ -383,29 +357,115 @@ export function CasePanel({ datasetId }: Props) {
       {casesQuery.isLoading ? (
         <EmptyState description="加载中…" />
       ) : filteredCases.length === 0 ? (
-        <EmptyState
-          description={
-            cases.length === 0 ? (
-              <>还没有用例；先手写一条，或在对话里点踩一条消息后到这里转换</>
-            ) : (
-              '当前筛选条件下没有用例'
-            )
-          }
-        >
-          {cases.length === 0 && (
-            <Button size="small" type="primary" onClick={openCreateCase}>
-              新建用例
-            </Button>
-          )}
-        </EmptyState>
+        <div className="case-list">
+          <EmptyState
+            padding={36}
+            description={
+              cases.length === 0 ? (
+                <>还没有用例；先手写一条，或在对话里点踩一条消息后到这里转换</>
+              ) : (
+                '当前筛选条件下没有用例'
+              )
+            }
+          >
+            {cases.length === 0 && (
+              <Button size="small" type="primary" onClick={openCreateCase}>
+                新建用例
+              </Button>
+            )}
+          </EmptyState>
+        </div>
       ) : (
-        <Table
-          size="small"
-          rowKey="id"
-          columns={caseColumns}
-          dataSource={filteredCases}
-          pagination={false}
-        />
+        <div className="case-list">
+          <div className="cx-head">
+            <span className="cx-cell">用例输入</span>
+            <span className="cx-cell">{mode === 2 ? '相关标注' : '判分器'}</span>
+            <span className="cx-cell">来源</span>
+            <span className="cx-cell">启用</span>
+            <span className="cx-cell cx-cell-right">操作</span>
+          </div>
+          {filteredCases.map((item) => {
+            const off = item.enabled === false;
+            const scorers = item.scorers ?? [];
+            const labels = item.labels ?? [];
+            return (
+              <div key={item.id} className={`cx-row${off ? ' off' : ''}`}>
+                <span className="cx-cell cx-input" title={item.input}>
+                  {item.input}
+                </span>
+                <div className="cx-cell cx-main cx-judges">
+                  {mode === 2 ? (
+                    labels.length === 0 ? (
+                      <span className="cell-muted">未标注</span>
+                    ) : (
+                      <span className="cx-scorer-sum">
+                        {labels.length} 条 · {gradeSummary(labels)}
+                      </span>
+                    )
+                  ) : scorers.length === 0 ? (
+                    <span className="cell-muted">未配置</span>
+                  ) : (
+                    scorers.map((scorer, index) => (
+                      <span key={`${scorer.type}-${index}`} className="cx-scorer">
+                        <Tag
+                          color={SCORER_META[scorer.type]?.tone}
+                          style={{ marginInlineEnd: 6 }}
+                        >
+                          {SCORER_META[scorer.type]?.label ?? scorer.type}
+                        </Tag>
+                        <span className="cx-scorer-sum">
+                          {scorerSummary(scorer)}
+                        </span>
+                      </span>
+                    ))
+                  )}
+                </div>
+                <span className="cx-cell">
+                  {item.source === 2 ? (
+                    <StatusTag tone="purple">点踩</StatusTag>
+                  ) : (
+                    <span className="cell-muted">手写</span>
+                  )}
+                </span>
+                <span className="cx-cell">
+                  <Switch
+                    size="small"
+                    checked={!off}
+                    onChange={(checked) =>
+                      toggleCaseMutation.mutate({ id: item.id, enabled: checked })
+                    }
+                  />
+                </span>
+                <div className="cx-cell cx-actions">
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label="编辑用例"
+                    icon={<EditOutlined style={{ fontSize: 12 }} />}
+                    onClick={() => openEditCase(item)}
+                  />
+                  <Button
+                    type="text"
+                    size="small"
+                    danger
+                    aria-label="删除用例"
+                    icon={<DeleteOutlined style={{ fontSize: 12 }} />}
+                    onClick={() =>
+                      Modal.confirm({
+                        title: '删除这个用例？',
+                        content: '软删，可重新创建；不会影响已跑过的评测结果。',
+                        okText: '删除',
+                        okButtonProps: { danger: true },
+                        cancelText: '取消',
+                        onOk: () => deleteCaseMutation.mutate(item.id),
+                      })
+                    }
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
 
       {/* 用例 新建/编辑 */}
@@ -439,169 +499,251 @@ export function CasePanel({ datasetId }: Props) {
             <Input.TextArea rows={3} placeholder="发给智能体的问题" />
           </Form.Item>
 
-          <div style={{ fontSize: 13, fontWeight: 500, margin: '4px 0 8px' }}>
-            期望（给人看）
-          </div>
-          <Form.Item name="keywords" label="必须出现的关键词">
-            <Select
-              mode="tags"
-              placeholder="回车添加，如 7 天"
-              open={false}
-              suffixIcon={null}
-            />
-          </Form.Item>
-          <Form.Item name="must_not" label="禁止出现">
-            <Select
-              mode="tags"
-              placeholder="回车添加"
-              open={false}
-              suffixIcon={null}
-            />
-          </Form.Item>
-          <Form.Item name="points" label="要点清单">
-            <Select
-              mode="tags"
-              placeholder="回车添加，如 说明运费由谁承担"
-              open={false}
-              suffixIcon={null}
-            />
-          </Form.Item>
-
-          <div style={{ fontSize: 13, fontWeight: 500, margin: '12px 0 8px' }}>
-            判分器（给机器用）
-          </div>
-          <Form.List name="scorers">
-            {(fields, { add, remove }) => (
+          {mode === 1 && (
+            <>
               <div
-                style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+                style={{ fontSize: 13, fontWeight: 500, margin: '4px 0 8px' }}
               >
-                {fields.map((field) => {
-                  const type = watchedScorers?.[field.name]?.type;
-                  return (
-                    <div
-                      key={field.key}
-                      style={{ border: BORDER, borderRadius: 4, padding: 12 }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          gap: 8,
-                          alignItems: 'flex-start',
-                        }}
-                      >
-                        <Form.Item
-                          name={[field.name, 'type']}
-                          rules={[
-                            { required: true, message: '选择判分器类型' },
-                          ]}
-                          style={{ width: 160, marginBottom: 8 }}
+                期望（给人看）
+              </div>
+              <Form.Item name="keywords" label="必须出现的关键词">
+                <Select
+                  mode="tags"
+                  placeholder="回车添加，如 7 天"
+                  open={false}
+                  suffixIcon={null}
+                />
+              </Form.Item>
+              <Form.Item name="must_not" label="禁止出现">
+                <Select
+                  mode="tags"
+                  placeholder="回车添加"
+                  open={false}
+                  suffixIcon={null}
+                />
+              </Form.Item>
+              <Form.Item name="points" label="要点清单">
+                <Select
+                  mode="tags"
+                  placeholder="回车添加，如 说明运费由谁承担"
+                  open={false}
+                  suffixIcon={null}
+                />
+              </Form.Item>
+
+              <div
+                style={{ fontSize: 13, fontWeight: 500, margin: '12px 0 8px' }}
+              >
+                判分器（给机器用）
+              </div>
+              <Form.List name="scorers">
+                {(fields, { add, remove }) => (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    {fields.map((field) => {
+                      const type = watchedScorers?.[field.name]?.type;
+                      return (
+                        <div
+                          key={field.key}
+                          style={{
+                            border: BORDER,
+                            borderRadius: 4,
+                            padding: 12,
+                          }}
                         >
-                          <Select placeholder="类型" options={SCORER_OPTIONS} />
+                          <div
+                            style={{
+                              display: 'flex',
+                              gap: 8,
+                              alignItems: 'flex-start',
+                            }}
+                          >
+                            <Form.Item
+                              name={[field.name, 'type']}
+                              rules={[
+                                { required: true, message: '选择判分器类型' },
+                              ]}
+                              style={{ width: 160, marginBottom: 8 }}
+                            >
+                              <Select
+                                placeholder="类型"
+                                options={SCORER_OPTIONS}
+                              />
+                            </Form.Item>
+                            <div style={{ flex: 1 }} />
+                            <Button
+                              type="text"
+                              size="small"
+                              danger
+                              icon={<DeleteOutlined />}
+                              onClick={() => remove(field.name)}
+                            />
+                          </div>
+
+                          {type === 'keyword' && (
+                            <>
+                              <Form.Item
+                                name={[field.name, 'all']}
+                                label="必须全部命中"
+                                style={{ marginBottom: 8 }}
+                              >
+                                <Select
+                                  mode="tags"
+                                  placeholder="回车添加关键词"
+                                  open={false}
+                                  suffixIcon={null}
+                                />
+                              </Form.Item>
+                              <Form.Item
+                                name={[field.name, 'min_ratio']}
+                                label="或：命中比例下限"
+                                style={{ marginBottom: 0 }}
+                              >
+                                <InputNumber
+                                  min={0.1}
+                                  max={1}
+                                  step={0.1}
+                                  placeholder="0.8"
+                                  style={{ width: 160 }}
+                                />
+                              </Form.Item>
+                            </>
+                          )}
+
+                          {type === 'regex' && (
+                            <Form.Item
+                              name={[field.name, 'pattern']}
+                              label="正则"
+                              style={{ marginBottom: 0 }}
+                            >
+                              <Input placeholder="7\s*天" />
+                            </Form.Item>
+                          )}
+
+                          {type === 'json_schema' && (
+                            <Form.Item
+                              name={[field.name, 'schema']}
+                              label="JSON Schema"
+                              style={{ marginBottom: 0 }}
+                            >
+                              <Input.TextArea
+                                rows={4}
+                                placeholder='{"type":"object","required":["order_id"]}'
+                              />
+                            </Form.Item>
+                          )}
+
+                          {type === 'llm_judge' && (
+                            <>
+                              <Form.Item
+                                name={[field.name, 'rubric']}
+                                label="评分标准"
+                                style={{ marginBottom: 8 }}
+                              >
+                                <Input.TextArea
+                                  rows={3}
+                                  placeholder="回答必须给出退货时限与运费承担方，缺一扣 50 分"
+                                />
+                              </Form.Item>
+                              <div style={{ display: 'flex', gap: 12 }}>
+                                <Form.Item
+                                  name={[field.name, 'threshold']}
+                                  label="通过阈值"
+                                  style={{ marginBottom: 0 }}
+                                >
+                                  <InputNumber
+                                    min={0}
+                                    max={100}
+                                    placeholder="70"
+                                    style={{ width: 120 }}
+                                  />
+                                </Form.Item>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                    <Button
+                      size="small"
+                      icon={<PlusOutlined />}
+                      onClick={() => add({ type: 'keyword' })}
+                    >
+                      添加判分器
+                    </Button>
+                  </div>
+                )}
+              </Form.List>
+            </>
+          )}
+
+          {mode === 2 && (
+            <>
+              <div
+                style={{ fontSize: 13, fontWeight: 500, margin: '4px 0 8px' }}
+              >
+                相关切片标注
+              </div>
+              <div className="detail-muted" style={{ marginBottom: 8 }}>
+                命中这些切片才算召回正确；未标注的用例不进 hit@k / MRR@k
+                的分母。
+              </div>
+              <Form.List name="labels">
+                {(fields, { add, remove }) => (
+                  <>
+                    {fields.map((field) => (
+                      <div
+                        key={field.key}
+                        style={{ display: 'flex', gap: 8, marginBottom: 8 }}
+                      >
+                        <Form.Item name={[field.name, 'slice_id']} noStyle>
+                          <Input size="small" placeholder="切片 ID" />
                         </Form.Item>
-                        <div style={{ flex: 1 }} />
+                        <Form.Item name={[field.name, 'document_id']} noStyle>
+                          <Input
+                            size="small"
+                            placeholder="文档 ID（可选）"
+                            style={{ width: 150 }}
+                          />
+                        </Form.Item>
+                        <Form.Item name={[field.name, 'grade']} noStyle>
+                          <Select
+                            size="small"
+                            style={{ width: 108 }}
+                            options={[
+                              { value: 2, label: '高度相关' },
+                              { value: 1, label: '相关' },
+                              { value: 0, label: '无关' },
+                            ]}
+                          />
+                        </Form.Item>
                         <Button
-                          type="text"
                           size="small"
+                          type="text"
                           danger
                           icon={<DeleteOutlined />}
                           onClick={() => remove(field.name)}
                         />
                       </div>
-
-                      {type === 'keyword' && (
-                        <>
-                          <Form.Item
-                            name={[field.name, 'all']}
-                            label="必须全部命中"
-                            style={{ marginBottom: 8 }}
-                          >
-                            <Select
-                              mode="tags"
-                              placeholder="回车添加关键词"
-                              open={false}
-                              suffixIcon={null}
-                            />
-                          </Form.Item>
-                          <Form.Item
-                            name={[field.name, 'min_ratio']}
-                            label="或：命中比例下限"
-                            style={{ marginBottom: 0 }}
-                          >
-                            <InputNumber
-                              min={0.1}
-                              max={1}
-                              step={0.1}
-                              placeholder="0.8"
-                              style={{ width: 160 }}
-                            />
-                          </Form.Item>
-                        </>
-                      )}
-
-                      {type === 'regex' && (
-                        <Form.Item
-                          name={[field.name, 'pattern']}
-                          label="正则"
-                          style={{ marginBottom: 0 }}
-                        >
-                          <Input placeholder="7\s*天" />
-                        </Form.Item>
-                      )}
-
-                      {type === 'json_schema' && (
-                        <Form.Item
-                          name={[field.name, 'schema']}
-                          label="JSON Schema"
-                          style={{ marginBottom: 0 }}
-                        >
-                          <Input.TextArea
-                            rows={4}
-                            placeholder='{"type":"object","required":["order_id"]}'
-                          />
-                        </Form.Item>
-                      )}
-
-                      {type === 'llm_judge' && (
-                        <>
-                          <Form.Item
-                            name={[field.name, 'rubric']}
-                            label="评分标准"
-                            style={{ marginBottom: 8 }}
-                          >
-                            <Input.TextArea
-                              rows={3}
-                              placeholder="回答必须给出退货时限与运费承担方，缺一扣 50 分"
-                            />
-                          </Form.Item>
-                          <div style={{ display: 'flex', gap: 12 }}>
-                            <Form.Item
-                              name={[field.name, 'threshold']}
-                              label="通过阈值"
-                              style={{ marginBottom: 0 }}
-                            >
-                              <InputNumber
-                                min={0}
-                                max={100}
-                                placeholder="70"
-                                style={{ width: 120 }}
-                              />
-                            </Form.Item>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-                <Button
-                  size="small"
-                  icon={<PlusOutlined />}
-                  onClick={() => add({ type: 'keyword' })}
-                >
-                  添加判分器
-                </Button>
-              </div>
-            )}
-          </Form.List>
+                    ))}
+                    <Button
+                      size="small"
+                      type="dashed"
+                      icon={<PlusOutlined />}
+                      onClick={() => add({ grade: 1 })}
+                    >
+                      添加标注
+                    </Button>
+                  </>
+                )}
+              </Form.List>
+            </>
+          )}
         </Form>
       </Drawer>
 

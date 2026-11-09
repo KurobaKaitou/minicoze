@@ -1,10 +1,14 @@
 import type {
   EvalChangeKind,
+  EvalDatasetMode,
   EvalResult,
   EvalResultStatus,
+  EvalRun,
+  EvalRunCompareCounts,
   EvalRunStatus,
 } from '@/service/eval';
 import type { StatusTone } from '@/service/types';
+import { kOf } from './metrics';
 
 /**
  * 评测页两处共用的状态映射与格式化函数。
@@ -34,15 +38,34 @@ export const RESULT_STATUS: Record<
   4: { label: '跳过', tone: 'neutral' },
 };
 
+/** 终态（3 completed / 4 failed / 5 cancelled）：结果不再增长，可加入对比 */
+export function isTerminalRun(status: number): boolean {
+  return status === 3 || status === 4 || status === 5;
+}
+
+/** 进行中（1 pending / 2 running）：结果还在增长，可取消；轮询只在该状态下开启 */
+export function isActiveRun(status: number): boolean {
+  return status === 1 || status === 2;
+}
+
+/** 实验的短标签：对话用版本号，检索用冻结的 k（表格、反馈条共用） */
+export function runLabel(run: EvalRun, mode: EvalDatasetMode): string {
+  return mode === 2 ? `检索 k=${kOf(run)}` : run.version;
+}
+
 export function fmtPercent(value?: number | null): string {
   if (value === undefined || value === null) return '—';
   return `${(value * 100).toFixed(1)}%`;
 }
 
+/** 时长人性化：820 ms / 18.2 秒 / 4 分 18 秒；空值一律「—」 */
 export function fmtDuration(ms?: number): string {
   if (!ms || ms <= 0) return '—';
   if (ms < 1000) return `${ms} ms`;
-  return `${(ms / 1000).toFixed(2)} s`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} 秒`;
+  const minutes = Math.floor(ms / 60_000);
+  const seconds = Math.round((ms % 60_000) / 1000);
+  return `${minutes} 分 ${String(seconds).padStart(2, '0')} 秒`;
 }
 
 /**
@@ -80,15 +103,48 @@ export const CHANGE_META: Record<
 
 /** 对比表筛选：单边缺失（仅基线 / 仅对比）合并成一组看 */
 export type ChangeFilter =
-  'all' | 'regressed' | 'improved' | 'both_failed' | 'single';
+  | 'all'
+  | 'regressed'
+  | 'improved'
+  | 'both_passed'
+  | 'both_failed'
+  | 'single';
 
-export const CHANGE_FILTER_OPTIONS: { value: ChangeFilter; label: string }[] = [
-  { value: 'all', label: '全部用例' },
-  { value: 'regressed', label: '只看转坏' },
-  { value: 'improved', label: '只看转好' },
-  { value: 'both_failed', label: '只看双未过' },
-  { value: 'single', label: '只看单边缺失' },
+/**
+ * 筛选 chip：六分类收敛为五组，计数直接印在 chip 上（计数即筛选）。
+ * 顺序把「转坏」排在最前——回归是对比里最需要先看到的事。
+ */
+export interface ChangeChipDef {
+  value: ChangeFilter;
+  label: string;
+  /** 该组包含的六分类（用于从 counts 取数） */
+  kinds: EvalChangeKind[];
+}
+
+export const CHANGE_CHIPS: ChangeChipDef[] = [
+  { value: 'all', label: '全部', kinds: [1, 2, 3, 4, 5, 6] },
+  { value: 'regressed', label: '转坏', kinds: [3] },
+  { value: 'improved', label: '转好', kinds: [2] },
+  { value: 'both_passed', label: '双过', kinds: [1] },
+  { value: 'both_failed', label: '双未过', kinds: [4] },
+  { value: 'single', label: '仅单边', kinds: [5, 6] },
 ];
+
+/** 从对比 counts 里数出某组 chip 的用例数 */
+export function countChanges(
+  counts: EvalRunCompareCounts,
+  kinds: EvalChangeKind[],
+): number {
+  const map: Record<EvalChangeKind, number> = {
+    1: counts.both_passed,
+    2: counts.improved,
+    3: counts.regressed,
+    4: counts.both_failed,
+    5: counts.base_only,
+    6: counts.target_only,
+  };
+  return kinds.reduce((sum, kind) => sum + (map[kind] ?? 0), 0);
+}
 
 export function matchesChangeFilter(
   change: EvalChangeKind,
@@ -99,6 +155,8 @@ export function matchesChangeFilter(
       return change === 3;
     case 'improved':
       return change === 2;
+    case 'both_passed':
+      return change === 1;
     case 'both_failed':
       return change === 4;
     case 'single':

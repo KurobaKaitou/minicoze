@@ -37,6 +37,10 @@ struct EvalDataset {
     6: optional i32 case_count // 列表接口回填
     7: required i64 created_at
     8: required i64 updated_at
+    // ---- 阶段 8 · M5 检索层评测（缺省 = 1 对话评测，向后兼容）----
+    9: optional i16 mode                                  // 1 = 对话评测（端到端） / 2 = 检索评测
+    10: optional list<i64> knowledge_ids (agw.js_conv = "str", api.js_conv = "true") // mode=2 时检索哪几个知识库
+    11: optional EvalRetrievalConfig retrieval            // mode=2 的检索参数（随 run 冻结进 RunConfig）
 }
 
 struct EvalCase {
@@ -49,6 +53,8 @@ struct EvalCase {
     7: optional i16 source            // 1 = manual / 2 = feedback
     8: optional i64 source_message_id // 点踩转用例时来源消息
     9: optional bool enabled
+    // 阶段 8 · M5：chunk 级分级相关标注（0 无关 / 1 相关 / 2 高度相关）；未标注 = 该用例不进检索指标分母
+    12: optional list<EvalChunkLabel> labels
     10: required i64 created_at
     11: required i64 updated_at
 }
@@ -209,6 +215,13 @@ struct EvalRun {
     14: optional i64 completed_at
     15: optional string failed_reason
     16: required i64 created_at
+    // ---- 阶段 8 · M5 检索评测：mode=1 时下列字段缺省 ----
+    17: optional i16 mode            // 1 = 对话评测 / 2 = 检索评测
+    18: optional i32 metric_k        // 指标截断 k（本 run 冻结值，默认 5）
+    19: optional double hit_at_k     // 命中率：top-k 内命中至少一个相关 chunk 的用例占比
+    20: optional double mrr_at_k     // mean(1 / 首个相关 chunk 名次)，未命中记 0
+    21: optional double recall_at_k  // Σ命中相关 chunk / Σ标注相关 chunk
+    22: optional double ndcg_at_k    // 分级增益 nDCG@k（0-1）
 }
 
 struct EvalResult {
@@ -224,6 +237,12 @@ struct EvalResult {
     10: optional i64 latency_ms
     11: optional i64 cost         // 微美元（含 judge 成本）
     12: required i64 created_at
+    // ---- 阶段 8 · M5 检索评测：mode=1 时下列字段缺省 ----
+    13: optional i16 hit_rank                              // 首个相关 chunk 的名次；0 = 未命中
+    14: optional double ndcg                               // 该用例的 nDCG@k（0-1）
+    15: optional list<EvalRetrievalHit> retrieved          // top-k 命中（含标注相关度，用于下钻）
+    16: optional i32 recall_hits                           // 本用例命中的相关 chunk 数
+    17: optional i32 recall_total                          // 本用例标注的相关 chunk 数
 }
 
 struct EvalRunDetail {
@@ -286,6 +305,9 @@ service EvalRunService {
     CancelEvalRunResponse CancelEvalRun(1: CancelEvalRunRequest request) (api.post = "/api/eval/run/cancel")
 
     CompareEvalRunsResponse CompareEvalRuns(1: CompareEvalRunsRequest request) (api.get = "/api/eval/run/compare")
+
+    // ---- 阶段 8 · M5：检索层评测（不调 LLM，直接跑召回，算 hit@k / MRR@k / recall@k / nDCG@k）----
+    CreateEvalRunResponse CreateEvalRetrievalRun(1: CreateEvalRetrievalRunRequest request) (api.post = "/api/eval/retrieval/run/create")
 }
 
 // ============================================================
@@ -311,6 +333,12 @@ struct EvalRunCompareSide {
     7: optional double avg_score
     8: optional i64 total_cost            // 微美元，各 case cost 之和
     9: optional i64 total_latency_ms     // 各 case 耗时之和
+    // ---- 阶段 8 · M5：mode=2 时带检索指标（0~1）----
+    10: optional i32 metric_k            // 本 run 冻结的指标截断 k
+    11: optional double hit_at_k
+    12: optional double mrr_at_k
+    13: optional double recall_at_k
+    14: optional double ndcg_at_k
 }
 
 // 差值一律 target - base：pass_rate / avg_score 正数更优，cost / latency 正数更贵更慢
@@ -383,4 +411,47 @@ struct ListEvalVersionsResponse {
 
 service EvalVersionService {
     ListEvalVersionsResponse ListEvalVersions(1: ListEvalVersionsRequest request) (api.get = "/api/eval/version/list")
+}
+
+// ============================================================
+// 阶段 8 · M5：RAG 专项 —— 检索层评测
+//
+//   业界把 RAG 评测分两层，M5 只做第一层，与 M2~M4 的端到端对话评测并列而非替代：
+//     * 检索层（本块）：问一句，该召回的片段排第几 → hit@k / MRR@k / recall@k / nDCG@k
+//     * 生成层（M5.2 可选）：context precision / recall / faithfulness（LLM judge）
+//
+//   标注规范（业界通行做法）：
+//     * chunk 级分级相关（0 无关 / 1 相关 / 2 高度相关），不是文档级
+//     * 也可开文档级宽松模式：命中该文档任一切片即算相关（doc_level = true），标注成本低一个数量级
+//     * 「未标注」的用例不进任何检索指标的分母 —— 不当作 0 分
+//     * k 必须显式固定并写进指标名（hit@5 / MRR@5），随 run 冻结进 RunConfig
+// ============================================================
+
+// chunk 级标注；doc_level 模式下只有 document_id 参与判定
+struct EvalChunkLabel {
+    1: required i64 slice_id (agw.js_conv = "str", api.js_conv = "true")
+    2: optional i64 document_id (agw.js_conv = "str", api.js_conv = "true")
+    3: optional i16 grade      // 0 无关 / 1 相关 / 2 高度相关；缺省 = 1
+}
+
+// 检索参数：随 run 冻结，改配置不改历史报告
+struct EvalRetrievalConfig {
+    1: optional i32 top_k           // 检索深度，默认 10
+    2: optional i32 k               // 指标截断 k，默认 5
+    3: optional list<string> routes // rrf / bm25 / dense / rerank；缺省 = rerank（与对话链路一致）
+    4: optional double min_rerank   // rerank 门槛，阶段 6 对话链路默认 0.3
+    5: optional bool doc_level      // true = 命中该文档任一切片即算相关
+}
+
+// 单条命中（下钻用）：名次由数组顺序表达；grade 是该切片在用例标注里的相关度
+struct EvalRetrievalHit {
+    1: required i64 slice_id (agw.js_conv = "str", api.js_conv = "true")
+    2: optional i64 document_id (agw.js_conv = "str", api.js_conv = "true")
+    3: optional double score
+    4: optional i16 grade      // -1 / 缺省 = 未标注
+}
+
+struct CreateEvalRetrievalRunRequest {
+    1: required i64 dataset_id (agw.js_conv = "str", api.js_conv = "true")
+    2: optional EvalRetrievalConfig retrieval // 缺省取数据集上的配置
 }

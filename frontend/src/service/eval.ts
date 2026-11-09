@@ -29,6 +29,12 @@ export interface EvalDataset {
   description?: string;
   /** 列表接口回填的用例数 */
   case_count?: number;
+  /** 1 对话评测 / 2 检索评测（缺省 1，老数据语义不变） */
+  mode?: EvalDatasetMode;
+  /** mode=2：检索哪几个知识库 */
+  knowledge_ids?: string[];
+  /** mode=2 的检索参数（随 run 冻结） */
+  retrieval?: EvalRetrievalConfig;
   created_at: number;
   updated_at: number;
 }
@@ -44,6 +50,8 @@ export interface EvalCase {
   source?: number;
   source_message_id?: string;
   enabled?: boolean;
+  /** 检索评测的 chunk 级标注；空 = 未标注（不进 hit@k / MRR@k 分母） */
+  labels?: EvalChunkLabel[];
   created_at: number;
   updated_at: number;
 }
@@ -53,6 +61,12 @@ export interface EvalDatasetDraft {
   agent_id: string;
   name: string;
   description?: string;
+  /** 1 对话评测 / 2 检索评测（缺省 1） */
+  mode?: EvalDatasetMode;
+  /** mode=2：检索哪几个知识库 */
+  knowledge_ids?: string[];
+  /** mode=2 的检索参数 */
+  retrieval?: EvalRetrievalConfig;
 }
 
 export interface EvalCaseDraft {
@@ -61,6 +75,8 @@ export interface EvalCaseDraft {
   expected?: EvalExpectation;
   scorers?: EvalScorer[];
   weight?: number;
+  /** 检索评测的 chunk 级标注 */
+  labels?: EvalChunkLabel[];
 }
 
 export const evalApi = {
@@ -75,6 +91,9 @@ export const evalApi = {
     dataset_id: string;
     name?: string;
     description?: string;
+    mode?: EvalDatasetMode;
+    knowledge_ids?: string[];
+    retrieval?: EvalRetrievalConfig;
   }) => post<EvalDataset>('/eval/dataset/update', payload),
   deleteDataset: (datasetId: string) =>
     post<null>('/eval/dataset/delete', { dataset_id: datasetId }),
@@ -93,6 +112,8 @@ export const evalApi = {
     scorers?: EvalScorer[];
     weight?: number;
     enabled?: boolean;
+    /** 检索评测的 chunk 级标注；传 [] 表示清空 */
+    labels?: EvalChunkLabel[];
   }) => post<EvalCase>('/eval/case/update', payload),
   deleteCase: (caseId: string) =>
     post<null>('/eval/case/delete', { case_id: caseId }),
@@ -126,6 +147,15 @@ export interface EvalRun {
   completed_at?: number;
   failed_reason?: string;
   created_at: number;
+  /** 1 对话评测 / 2 检索评测（缺省 1） */
+  mode?: EvalDatasetMode;
+  /** 本 run 冻结的指标截断 k（检索评测） */
+  metric_k?: number;
+  /** 检索指标（mode=2 才有），均为 0~1 */
+  hit_at_k?: number;
+  mrr_at_k?: number;
+  recall_at_k?: number;
+  ndcg_at_k?: number;
 }
 
 /** 1 passed / 2 failed / 3 error / 4 skipped */
@@ -144,6 +174,15 @@ export interface EvalResult {
   latency_ms?: number;
   cost?: number;
   created_at: number;
+  /** 检索评测：首个相关 chunk 的名次；0 = 未命中；缺省 = 未标注 / 不适用 */
+  hit_rank?: number;
+  /** 检索评测：该用例的 nDCG@k（0~1） */
+  ndcg?: number;
+  /** 检索评测：本用例命中的相关 chunk 数 / 标注的相关 chunk 数 */
+  recall_hits?: number;
+  recall_total?: number;
+  /** 检索评测：top-k 命中快照（下钻用），名次由数组顺序表达 */
+  retrieved?: EvalRetrievalHit[];
 }
 
 export interface EvalRunDetail {
@@ -172,6 +211,13 @@ export interface EvalRunCompareSide {
   case_passed?: number;
   pass_rate?: number;
   avg_score?: number;
+  /** 检索评测：本 run 冻结的指标截断 k */
+  metric_k?: number;
+  /** 检索指标（mode=2 才有），均为 0~1 */
+  hit_at_k?: number;
+  mrr_at_k?: number;
+  recall_at_k?: number;
+  ndcg_at_k?: number;
   /** 微美元：各 case cost 之和 */
   total_cost?: number;
   /** 各 case 耗时之和 */
@@ -242,4 +288,46 @@ export const evalRunApi = {
     });
     return get<EvalRunCompare>(`/eval/run/compare?${query.toString()}`);
   },
+};
+
+// ---------------- M5：检索层评测 ----------------
+
+/** 1 对话评测（端到端） / 2 检索评测（RAG 层） */
+export type EvalDatasetMode = 1 | 2;
+
+/** 检索参数：随 run 冻结，改配置不改历史报告 */
+export interface EvalRetrievalConfig {
+  /** 检索深度，默认 10 */
+  top_k?: number;
+  /** 指标截断 k，默认 5 */
+  k?: number;
+  /** rrf / bm25 / dense / rerank；缺省 = rerank（与对话链路一致） */
+  routes?: string[];
+  min_rerank?: number;
+  /** true = 命中该文档任一切片即算相关 */
+  doc_level?: boolean;
+}
+
+/** chunk 级标注：0 无关 / 1 相关 / 2 高度相关 */
+export interface EvalChunkLabel {
+  slice_id: string;
+  document_id?: string;
+  grade?: number;
+}
+
+/** 单条检索命中（下钻用）；名次由数组顺序表达 */
+export interface EvalRetrievalHit {
+  slice_id: string;
+  document_id?: string;
+  score?: number;
+  /** 该切片在用例标注里的相关度；-1 / undefined = 未标注 */
+  grade?: number;
+}
+
+export const evalRetrievalApi = {
+  /** 检索评测：不调 LLM，直接跑召回算 hit@k / MRR@k / recall@k / nDCG@k */
+  createRun: (payload: {
+    dataset_id: string;
+    retrieval?: EvalRetrievalConfig;
+  }) => post<EvalRun>('/eval/retrieval/run/create', payload),
 };

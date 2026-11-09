@@ -1281,123 +1281,874 @@ body {
   color: var(--mc-text-tertiary);
 }
 
-/* ---------- 评测：运行行与 pass rate 迷你进度条 ---------- */
-.run-row {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 12px;
-  cursor: pointer;
-  background: var(--mc-bg-container);
-  border: 1px solid var(--mc-border);
-  border-radius: 4px;
-}
-
-.run-row:hover {
-  background: var(--mc-bg-subtle);
-  border-color: var(--mc-border-strong);
-}
-
-.mini-track {
-  width: 120px;
-  height: 6px;
-  overflow: hidden;
-  background: var(--mc-fill-quaternary);
-  border-radius: 3px;
-}
-
-.mini-fill {
-  height: 100%;
-  background: var(--mc-primary);
-  border-radius: 3px;
-}
-
-/* ---------- 评测报告：状态分布堆叠条 ---------- */
-.dist-bar {
-  display: flex;
-  height: 8px;
-  overflow: hidden;
-  background: var(--mc-fill-quaternary);
-  border-radius: 2px;
-}
-
-.dist-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--mc-text-secondary);
-}
-
-.dist-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 6px;
-  border-radius: 2px;
-}
-
-/* ---------- 评测对比：指标带（标签 | 基线 | Δ | 对比） ---------- */
-.cmp-metrics {
-  margin-bottom: 16px;
+/* ---------- 评测：实验记录（定制行列表，取代 antd Table） ---------- */
+.run-list {
   overflow: hidden;
   background: var(--mc-bg-container);
   border: 1px solid var(--mc-border);
   border-radius: 4px;
 }
 
-.cmp-metrics-head,
-.cmp-metrics-row {
-  display: grid;
-  grid-template-columns: 120px 1fr 104px 1fr;
-  gap: 12px;
-  align-items: center;
-  padding: 8px 14px;
-}
-
-.cmp-metrics-head {
-  font-size: 12px;
-  color: var(--mc-text-tertiary);
-  background: var(--mc-bg-head);
-  border-bottom: 1px solid var(--mc-border);
-}
-
-/* Δ 列表头与数值都靠右，纵向对齐才读得出「谁变好谁变差」 */
-.cmp-metrics-head > span:nth-child(3),
-.cmp-metrics-delta {
-  text-align: right;
-}
-
-.cmp-metrics-row + .cmp-metrics-row {
+.run-item + .run-item {
   border-top: 1px solid var(--mc-border-weak);
 }
 
-.cmp-metrics-label {
+.run-item-main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+
+.run-item-main:hover {
+  background: var(--mc-fill-quaternary);
+}
+
+/* 勾选进对比的行：品牌底色 + 选中态下 hover 保持不变淡 */
+.run-item.selected .run-item-main,
+.run-item.selected .run-item-main:hover {
+  background: var(--mc-primary-bg);
+}
+
+.run-check {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--mc-primary);
+}
+
+.run-check:disabled {
+  cursor: not-allowed;
+}
+
+.run-id {
+  width: 150px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.run-version {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-failreason {
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--mc-error);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-status {
+  width: 88px;
+  flex-shrink: 0;
+}
+
+.run-metrics {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  min-width: 260px;
+}
+
+.run-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 64px;
+}
+
+.run-metric-label {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+}
+
+.run-metric-line {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.run-metric-value {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* pass rate 迷你占比条：行里唯一的图形表达 */
+.run-metric-bar {
+  width: 56px;
+  height: 4px;
+  overflow: hidden;
+  background: var(--mc-fill-quaternary);
+  border-radius: 2px;
+}
+
+.run-metric-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--mc-primary);
+  border-radius: 2px;
+}
+
+.run-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-shrink: 0;
+  align-items: flex-end;
+  margin-left: auto;
+}
+
+.run-duration {
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.run-time {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+}
+
+.run-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  align-items: center;
+}
+
+.run-expand {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  color: var(--mc-text-tertiary);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  transition: transform 0.15s;
+}
+
+.run-expand:hover {
+  color: var(--mc-text);
+  background: var(--mc-fill-quaternary);
+}
+
+.run-expand.open {
+  transform: rotate(90deg);
+}
+
+/* 展开区：逐 case 结果（轻量行列表） */
+.run-cases {
+  padding: 8px 14px 10px 44px;
+  background: var(--mc-bg-subtle);
+  border-top: 1px solid var(--mc-border-weak);
+}
+
+.run-cases-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.run-cases-title {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--mc-text-tertiary);
+}
+
+.run-cases-count {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.run-case-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 6px 8px;
+  margin: 2px -8px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.run-case-row:hover {
+  background: var(--mc-fill-quaternary);
+}
+
+.run-case-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-case-state {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 110px;
+  flex-shrink: 0;
+}
+
+.run-case-score {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-case-ndcg {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.run-case-reason {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-case-dur,
+.run-case-cost {
+  width: 72px;
+  flex-shrink: 0;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 对比抽屉：两版对照的 diff 卡片（变化侧亮语义底色） */
+.diff-list {
+  overflow: hidden;
+  background: var(--mc-bg-container);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+.diff-case + .diff-case {
+  border-top: 1px solid var(--mc-border-weak);
+}
+
+.diff-case-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 14px 6px;
+  cursor: pointer;
+}
+
+.diff-case-head:hover {
+  background: var(--mc-fill-quaternary);
+}
+
+.diff-case-input {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 收起时的两版结果摘要：状态 + 分数，箭头点出基线 → 对比的方向 */
+.diff-brief {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  width: 96px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.diff-brief-score {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-brief-arrow {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--mc-text-tertiary);
+  font-size: 10px;
+}
+
+.diff-halves {
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr;
+  gap: 0;
+  margin: 0 14px 10px;
+}
+
+.diff-divider {
+  background: var(--mc-border-weak);
+}
+
+.diff-half {
+  padding: 8px 12px;
+  cursor: pointer;
+  background: var(--mc-bg-subtle);
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+
+.diff-half:not(.muted):hover {
+  border-color: var(--mc-border-strong);
+}
+
+.diff-half-label {
+  margin-bottom: 4px;
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+}
+
+.diff-half-main {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.diff-score {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-half-num {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-half-reason {
+  margin-top: 4px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 变化发生在对比侧：转好整半成功底、转坏整半错误底 */
+.diff-halves.improved .diff-half.target {
+  background: var(--mc-success-bg);
+}
+
+.diff-halves.regressed .diff-half.target {
+  background: var(--mc-error-bg);
+}
+
+/* 用例列表：同款行列表（输入 / 判分器或标注 / 来源 / 启用 / 操作） */
+.case-list {
+  overflow: hidden;
+  background: var(--mc-bg-container);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+.cx-head,
+.cx-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.1fr) minmax(220px, 1.2fr) 72px 64px 76px;
+  gap: 8px;
+  align-items: center;
+}
+
+.cx-head {
+  padding: 8px 14px;
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+  background: var(--mc-bg-subtle);
+  border-bottom: 1px solid var(--mc-border-weak);
+}
+
+.cx-row {
+  padding: 9px 14px;
+}
+
+.cx-row + .cx-row {
+  border-top: 1px solid var(--mc-border-weak);
+}
+
+.cx-row:hover {
+  background: var(--mc-fill-quaternary);
+}
+
+.cx-cell {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+}
+
+.cx-input {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-judges {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cx-scorer {
+  display: flex;
+  align-items: center;
+}
+
+.cx-scorer-sum {
   font-size: 12px;
   color: var(--mc-text-secondary);
 }
 
-.cmp-metrics-value {
-  font-size: 14px;
-  font-weight: 500;
+/* 停用的用例压暗内容（开关与操作除外） */
+.cx-row.off .cx-main {
+  opacity: 0.45;
+}
+
+.cx-actions {
+  display: flex;
+  gap: 2px;
+  justify-content: flex-end;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.cx-row:hover .cx-actions,
+.cx-row:focus-within .cx-actions {
+  opacity: 1;
+}
+
+.cx-cell-right {
+  text-align: right;
+}
+
+/* ---------- 评测：右栏上下文卡 / KPI 带 / 启动条 / 分节头 / 选中反馈 ---------- */
+.eval-context {
+  margin-bottom: 12px;
+}
+
+.eval-context-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.eval-context-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.eval-context-meta {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+.eval-context-desc {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--mc-text-secondary);
+}
+
+/* KPI 带：最新完成实验的指标，弱分隔线与头部拉开层次 */
+.eval-kpi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 32px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--mc-border-weak);
+}
+
+.eval-kpi-item {
+  min-width: 88px;
+}
+
+.eval-kpi-label {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+}
+
+.eval-kpi-value {
+  margin-top: 2px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
 
-/* 语义色由行内 style 给：0 与空值不染色（不制造「变了 0」的噪音） */
-.cmp-metrics-delta {
+.eval-kpi-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+}
+
+.eval-kpi-note {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+}
+
+.eval-kpi-empty {
+  margin-top: 12px;
+  padding-top: 12px;
   font-size: 12px;
-  font-weight: 500;
+  color: var(--mc-text-tertiary);
+  border-top: 1px solid var(--mc-border-weak);
+}
+
+/* 启动条：参数与主操作聚在一处，bg-subtle 与页面底区分 */
+.eval-launch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  background: var(--mc-bg-subtle);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+.eval-launch-label {
+  margin-right: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mc-text-secondary);
+}
+
+/* 分节头：实验记录 / 用例列表的标题行 */
+.eval-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0 8px;
+}
+
+.eval-section-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.eval-section-sub {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+/* 数据集分组：组头带计数与快捷新建 */
+.dataset-group-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 2px 0 6px;
+}
+
+.dataset-group-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mc-text-secondary);
+}
+
+.dataset-group-count {
+  font-size: 11px;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   color: var(--mc-text-tertiary);
 }
 
-/* 展开行内两侧的小标题：基线 / 对比 */
-.cmp-side-title {
+.dataset-group-add {
+  margin-left: auto;
+}
+
+.dataset-empty-hint {
+  padding: 4px 2px;
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+/* ---------- 评测表格：数字与次要信息 ---------- */
+.cell-number {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cell-sub {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+}
+
+.cell-muted {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+.cell-delta {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 名次热力：评测页唯一允许的彩色表达 ---------- */
+.rank-cell {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.rank-chip {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-chip.rank-1 {
+  color: #fff;
+  background: var(--mc-primary);
+}
+
+.rank-chip.rank-near {
+  color: var(--mc-primary);
+  background: var(--mc-primary-bg);
+}
+
+.rank-chip.rank-far {
+  color: var(--mc-text-secondary);
+  background: var(--mc-fill-quaternary);
+}
+
+.rank-chip.rank-miss,
+.rank-chip.rank-none {
+  color: var(--mc-text-tertiary);
+  background: transparent;
+}
+
+/* ---------- 命中列表（单用例详情） ---------- */
+.rank-hit {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--mc-border-weak);
+}
+
+.rank-hit:last-child {
+  border-bottom: none;
+}
+
+.rank-hit-id {
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+}
+
+.rank-hit-score {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mc-text-tertiary);
+}
+
+/* ---------- 单用例详情 ---------- */
+.detail-block {
+  margin-bottom: 16px;
+}
+
+.detail-label {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+.detail-text {
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.detail-pre {
+  max-height: 280px;
+  padding: 8px;
+  margin: 0;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  background: var(--mc-fill-quaternary);
+  border-radius: 4px;
+}
+
+.detail-muted {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+/* ---------- 对比矩阵（实验对比抽屉的内容） ---------- */
+.matrix-sub {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+/* 对比抽屉顶部：左右两栏指标对照（标签 | 基线 | Δ | 对比），列宽固定保证数值纵向对齐 */
+.compare-summary {
+  padding: 2px 14px;
+  margin-bottom: 12px;
+  background: var(--mc-bg-container);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+.cs-row {
+  display: grid;
+  grid-template-columns: 92px 120px 104px 120px;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 0;
+}
+
+.cs-row.cs-head-row {
+  padding-bottom: 8px;
   margin-bottom: 2px;
+  border-bottom: 1px solid var(--mc-border-weak);
+}
+
+.cs-label {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+.cs-col-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cs-value {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-delta {
+  min-width: 0;
+  overflow: hidden;
   font-size: 12px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-head-delta {
+  font-weight: 400;
+  color: var(--mc-text-tertiary);
+}
+
+/* 筛选 chips：计数印在 chip 上，计数即筛选（取代下拉 + 静态计数条） */
+.matrix-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.matrix-chip {
+  padding: 2px 10px;
+  font-size: 12px;
   color: var(--mc-text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.matrix-chip:hover {
+  color: var(--mc-text);
+  border-color: var(--mc-border-strong);
+}
+
+.matrix-chip.active {
+  font-weight: 500;
+  color: var(--mc-primary);
+  background: var(--mc-primary-bg);
+  border-color: var(--mc-primary);
+}
+
+.matrix-chip:disabled {
+  color: var(--mc-text-tertiary);
+  cursor: not-allowed;
+  background: transparent;
+  border-color: var(--mc-border-weak);
+}
+
+.matrix-chip-count {
+  margin-left: 4px;
+  font-size: 11px;
+  opacity: 0.72;
+}
+
+.matrix-empty {
+  padding: 8px 0;
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+}
+
+/* 对比矩阵单元格可点开抽屉：安静的悬停反馈 */
+.cell-link {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 6px;
+  margin: -2px -6px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.cell-link:hover {
+  background: var(--mc-fill-quaternary);
 }
 
 /* ---------- 资源库式主从布局：数据集卡片列 ---------- */
@@ -1425,6 +2176,19 @@ body {
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 操作按钮悬停 / 聚焦时显现，平时保持列表安静 */
+.dataset-card-actions {
+  display: flex;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.dataset-card:hover .dataset-card-actions,
+.dataset-card:focus-within .dataset-card-actions {
+  opacity: 1;
 }
 
 .dataset-card-meta {

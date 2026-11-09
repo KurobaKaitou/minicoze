@@ -245,7 +245,7 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
 
 ---
 
-### 阶段 8：评测体系 ✅ 完成（M1~M4，2026-11-09；M5 为可选未做）
+### 阶段 8：评测体系 ✅ M1~M4 完成（2026-11-09）；M5（RAG 专项）🚧 进行中
 
 > 一句话：给「改了 prompt 怕改坏」一个工程答案。`single_agent_version` 不可变快照在这里等来
 > 天选用途——**评测必须跑在不可变制品上**，版本 N vs N+1 对比是天然形态。
@@ -269,7 +269,7 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
 | M2 | 执行器：`version_id` 进 chat、串行跑 case、进度轮询、取消、崩溃恢复 | ✅ 2026-11-07 验收 |
 | M3 | 评分器：`keyword` / `regex` / `json_schema` / `llm_judge`，回填分数并重算聚合 | ✅ 2026-11-09 验收（`probe/e8e2e` 20 OK / 0 FAIL / 0 SKIP） |
 | M4 | 报告与对比：`CompareRuns` + 两 version diff + case 下钻 span | ✅ 2026-11-09 验收（真实数据对账 + 4 条边界） |
-| M5 | 可选：RAG 专项（hit rate / MRR） | ⬜ 可选，未做 |
+| M5 | RAG 专项：检索层评测（hit@k / MRR@k / recall@k / nDCG@k） | 🚧 2026-11-09 进行中：IDL + DDL + 前端已落地，后端 `CreateEvalRetrievalRun` 待写 |
 
 **M1~M2 落地要点**
 
@@ -342,6 +342,28 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
   **尚未达成**：M5 RAG 专项（hit rate / MRR，可选）；`domain/eval` 单测 `scoring_test.go` 仍未补；
   m8e2e 脚本待写 —— 需覆盖跨数据集 `100000001`、`base_only` / `target_only`（禁用一条用例后重跑）、
   非成员空间鉴权。
+
+**M5 落地要点（2026-11-09，进行中）**
+
+- **分层**：业界把 RAG 评测分两层 —— 检索层（本阶段）与生成层（context precision /
+  faithfulness，留作 M5.2 可选）。M5 与 M2~M4 的端到端对话评测是**并列**关系，不是升级。
+- **指标**：`hit@k`（top-k 内命中相关 chunk 的用例占比）、`MRR@k`（mean 1/首个命中名次）、
+  `recall@k`（Σ命中相关 / Σ标注相关）、`nDCG@k`（分级增益 2^rel−1 / log2(rank+1)）；
+  **k 默认 5**，随 run 冻结进 `RunConfig`，标签必须带 k（禁止出现裸「命中率」）。
+- **标注**：chunk 级分级相关（0 无关 / 1 相关 / 2 高度相关），落 `eval_case.labels`；
+  另有 `doc_level` 宽松模式（命中该文档任一切片即算相关），标注成本低一个数量级。
+  **未标注的用例不进任何检索指标的分母** —— 不当作 0 分。
+- **数据模型**：`eval_dataset.mode`（1 对话 / 2 检索，缺省 1 向后兼容）+ `knowledge_ids` + `retrieval`
+  参数；`eval_run` 加 `mode / metric_k / metric_hit / mrr_sum / recall_hits_sum / recall_total_sum / ndcg_sum`
+  （万分比整数聚合，不用浮点累加）；`eval_result` 加 `hit_rank / ndcg / recall_hits / recall_total / retrieved`。
+  迁移脚本 `docker/init/12-eval-rag.sql`（只加列）。
+- **接口**：`POST /api/eval/retrieval/run/create`（不走现有 chat run 入口，避免入口长 mode 分支）；
+  详情/列表复用 `run/detail`、`run/list`；对比复用 `CompareRuns`（矩阵里检索按名次差看变化）。
+- **前端（已重设计）**：数据集类型即模式（左列按对话/检索分组）；**实验表是主视图**，
+  勾两个终态实验在表下方**原地展开对比矩阵**；全页只有一个抽屉（单用例详情：
+  对话看回答与执行片段，检索看名次与 top-k 命中列表 + 标注相关度）。
+  `RunPanel` / `ReportDrawer` / `CompareDrawer` 三个旧组件已退役，被
+  `ExperimentsPanel` / `CompareMatrix` / `CaseDetailDrawer` 取代。
 
 **验收标准（原定）**：建一个 10 case 数据集，对同一 agent 的两个 version 各跑一遍，报告显示 pass rate
 差异且能下钻到每个 case 的执行 trace；点踩一条消息能一键变成用例。
