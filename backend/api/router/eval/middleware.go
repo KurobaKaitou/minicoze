@@ -115,3 +115,18 @@ func _compareevalrunsMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _retrievalMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _createevalretrievalrunMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _run0Mw() []app.HandlerFunc {
+	// your code...
+	return nil
+}

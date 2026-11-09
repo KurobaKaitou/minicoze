@@ -11,6 +11,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/internal/dal/query"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/ptr"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 	"gorm.io/gorm"
 )
@@ -111,24 +112,30 @@ func (dao *DatasetDAO) CountCases(ctx context.Context, datasetIDs []int64) (map[
 
 func datasetDo2Po(datasetDO *entity.Dataset) *model.EvalDataset {
 	return &model.EvalDataset{
-		ID:          datasetDO.ID,
-		SpaceID:     datasetDO.SpaceID,
-		AgentID:     datasetDO.AgentID,
-		Name:        datasetDO.Name,
-		Description: datasetDO.Description,
-		CreatorID:   datasetDO.CreatorID,
+		ID:           datasetDO.ID,
+		SpaceID:      datasetDO.SpaceID,
+		AgentID:      datasetDO.AgentID,
+		Name:         datasetDO.Name,
+		Description:  datasetDO.Description,
+		Mode:         int16(datasetDO.Mode),
+		KnowledgeIds: slices.Transform(datasetDO.KnowledgeIDs, ptr.Of),
+		Retrieval:    datasetDO.Retrieval,
+		CreatorID:    datasetDO.CreatorID,
 	}
 }
 
 func datasetPo2Do(datasetPO *model.EvalDataset) *entity.Dataset {
 	return &entity.Dataset{
-		ID:          datasetPO.ID,
-		SpaceID:     datasetPO.SpaceID,
-		AgentID:     datasetPO.AgentID,
-		Name:        datasetPO.Name,
-		Description: datasetPO.Description,
-		CreatorID:   datasetPO.CreatorID,
-		CreatedAt:   datasetPO.CreatedAt,
-		UpdatedAt:   datasetPO.UpdatedAt,
+		ID:           datasetPO.ID,
+		SpaceID:      datasetPO.SpaceID,
+		AgentID:      datasetPO.AgentID,
+		Name:         datasetPO.Name,
+		Description:  datasetPO.Description,
+		Mode:         entity.DatasetMode(datasetPO.Mode),
+		KnowledgeIDs: slices.Transform(datasetPO.KnowledgeIds, ptr.From),
+		Retrieval:    datasetPO.Retrieval,
+		CreatorID:    datasetPO.CreatorID,
+		CreatedAt:    datasetPO.CreatedAt,
+		UpdatedAt:    datasetPO.UpdatedAt,
 	}
 }

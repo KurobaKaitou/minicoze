@@ -83,6 +83,7 @@ type Case struct {
 	Weight          int16
 	Source          CaseSource
 	SourceMessageID int64
+	Labels          []*ChunkLabel
 	Enabled         bool
 	CreatedAt       int64
 	UpdatedAt       int64

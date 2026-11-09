@@ -39,7 +39,7 @@ struct EvalDataset {
     8: required i64 updated_at
     // ---- 阶段 8 · M5 检索层评测（缺省 = 1 对话评测，向后兼容）----
     9: optional i16 mode                                  // 1 = 对话评测（端到端） / 2 = 检索评测
-    10: optional list<i64> knowledge_ids (agw.js_conv = "str", api.js_conv = "true") // mode=2 时检索哪几个知识库
+    10: optional list<string> knowledge_ids (agw.js_conv = "str", api.js_conv = "true") // mode=2 时检索哪几个知识库
     11: optional EvalRetrievalConfig retrieval            // mode=2 的检索参数（随 run 冻结进 RunConfig）
 }
 
@@ -77,6 +77,9 @@ struct CreateEvalDatasetRequest {
     2: required i64 agent_id (agw.js_conv = "str", api.js_conv = "true")
     3: required string name
     4: optional string description
+    5: optional i16 mode                       // 1 对话评测（缺省）/ 2 检索评测；建库即定死，update 不支持改
+    6: optional list<string> knowledge_ids (agw.js_conv = "str", api.js_conv = "true")  // mode=2 必填
+    7: optional EvalRetrievalConfig retrieval  // mode=2 检索参数；缺省走后端内置（top_k=10 / k=5 / min_rerank=0.3）
 }
 
 struct CreateEvalDatasetResponse {

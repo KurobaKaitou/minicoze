@@ -25,8 +25,9 @@ interface Props {
   /** 检索评测建库时要选知识库 */
   knowledgeOptions: { value: string; label: string }[];
   onSelect: (id: string) => void;
-  onCreate: (values: DatasetFormValues) => void;
-  onUpdate: (dataset: EvalDataset, values: DatasetFormValues) => void;
+  /** resolve = 保存成功（弹窗由本组件收起）；reject = 失败（弹窗保留，错误提示走 mutation onError） */
+  onCreate: (values: DatasetFormValues) => Promise<unknown>;
+  onUpdate: (dataset: EvalDataset, values: DatasetFormValues) => Promise<unknown>;
   onDelete: (dataset: EvalDataset) => void;
 }
 
@@ -209,7 +210,7 @@ export function DatasetList({
             mode: 1,
             knowledge_ids: [],
           }}
-          onFinish={(values) => {
+          onFinish={async (values) => {
             const payload: DatasetFormValues = {
               name: values.name,
               description: values.description,
@@ -217,8 +218,13 @@ export function DatasetList({
               knowledge_ids:
                 (values.mode ?? 1) === 2 ? (values.knowledge_ids ?? []) : [],
             };
-            if (modal.editing) onUpdate(modal.editing, payload);
-            else onCreate(payload);
+            try {
+              if (modal.editing) await onUpdate(modal.editing, payload);
+              else await onCreate(payload);
+            } catch {
+              return; // 保存失败：弹窗保留，错误提示由 mutation onError 统一 toast
+            }
+            setModal({ open: false, editing: null });
           }}
         >
           <Form.Item
@@ -231,9 +237,14 @@ export function DatasetList({
           <Form.Item
             name="mode"
             label="评测类型"
-            extra="对话评测跑智能体版本；检索评测只跑召回，算 hit@k / MRR@k / recall@k / nDCG@k"
+            extra={
+              modal.editing
+                ? '评测类型与检索目标建库后不可修改（历史 run 的口径依赖它）'
+                : '对话评测跑智能体版本；检索评测只跑召回，算 hit@k / MRR@k / recall@k / nDCG@k'
+            }
           >
             <Segmented
+              disabled={!!modal.editing}
               options={[
                 { value: 1, label: '对话评测' },
                 { value: 2, label: '检索评测' },
@@ -248,6 +259,7 @@ export function DatasetList({
             >
               <Select
                 mode="multiple"
+                disabled={!!modal.editing}
                 placeholder="选择知识库"
                 options={knowledgeOptions}
                 notFoundContent={

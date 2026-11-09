@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/api/model/chat"
@@ -17,9 +18,11 @@ import (
 	conversationService "github.com/KurobaKaitou/minicoze/backend/domain/conversation/service"
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/entity"
 	evalService "github.com/KurobaKaitou/minicoze/backend/domain/eval/service"
+	knowledgeService "github.com/KurobaKaitou/minicoze/backend/domain/knowledge/service"
 	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	modelmgrService "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/service"
 	userService "github.com/KurobaKaitou/minicoze/backend/domain/user/service"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/conv"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
@@ -36,6 +39,7 @@ type ApplicationService struct {
 	ConversationSVC conversationService.ConversationService
 	AgentSVC        agentService.SingleAgentService
 	ChatSVC         *chatApp.ApplicationService
+	KnowledgeSVC    knowledgeService.KnowledgeService
 }
 
 const (
@@ -70,12 +74,23 @@ func (s *ApplicationService) CreateEvalDataset(ctx context.Context, req *eval.Cr
 	if err := s.UserSVC.CheckSpaceMembership(ctx, req.GetSpaceID(), uid); err != nil {
 		return nil, err
 	}
+	knowledgeIDs := make([]int64, 0, len(req.GetKnowledgeIds()))
+	for _, s := range req.GetKnowledgeIds() {
+		id, parseErr := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+		if parseErr != nil || id <= 0 {
+			return nil, errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", "knowledge_ids contains invalid id"))
+		}
+		knowledgeIDs = append(knowledgeIDs, id)
+	}
 	datasetDO, err := s.DomainSVC.CreateDataset(ctx, evalService.CreateDatasetParams{
-		SpaceID:     req.GetSpaceID(),
-		AgentID:     req.GetAgentID(),
-		Name:        req.GetName(),
-		Description: req.GetDescription(),
-		CreatorID:   uid,
+		SpaceID:      req.GetSpaceID(),
+		AgentID:      req.GetAgentID(),
+		Name:         req.GetName(),
+		Description:  req.GetDescription(),
+		Mode:         req.GetMode(),
+		KnowledgeIDs: knowledgeIDs,
+		Retrieval:    retrieveConfigTo2Do(req.GetRetrieval()),
+		CreatorID:    uid,
 	})
 	if err != nil {
 		return nil, err
@@ -813,6 +828,15 @@ func datasetDo2To(datasetDO *entity.Dataset) *eval.EvalDataset {
 	if datasetDO.CaseCount > 0 {
 		datasetTO.CaseCount = &datasetDO.CaseCount
 	}
+	if datasetDO.Mode > 0 {
+		datasetTO.Mode = ptr.Of(int16(datasetDO.Mode))
+	}
+	if datasetDO.KnowledgeIDs != nil {
+		datasetTO.KnowledgeIds = slices.Transform(datasetDO.KnowledgeIDs, conv.Int64ToStr)
+	}
+	if datasetDO.Retrieval != nil {
+		datasetTO.Retrieval = retrieveConfigDo2To(datasetDO.Retrieval)
+	}
 	return datasetTO
 }
 
@@ -995,4 +1019,37 @@ func scorersToDO(list []*eval.EvalScorer) []*entity.Scorer {
 		out = append(out, scorer)
 	}
 	return out
+}
+
+func retrieveConfigTo2Do(configTO *eval.EvalRetrievalConfig) *entity.RetrievalConfig {
+	if configTO == nil {
+		return nil
+	}
+	configDO := &entity.RetrievalConfig{}
+	if configTO.TopK != nil {
+		configDO.TopK = *configTO.TopK
+	}
+	if configTO.K != nil {
+		configDO.K = *configTO.K
+	}
+	if configTO.Routes != nil {
+		configDO.Routes = configTO.Routes
+	}
+	if configTO.MinRerank != nil {
+		configDO.MinRerank = *configTO.MinRerank
+	}
+	if configTO.DocLevel != nil {
+		configDO.DocLevel = *configTO.DocLevel
+	}
+	return configDO
+}
+
+func retrieveConfigDo2To(configDO *entity.RetrievalConfig) *eval.EvalRetrievalConfig {
+	return &eval.EvalRetrievalConfig{
+		TopK:      &configDO.TopK,
+		K:         &configDO.K,
+		Routes:    configDO.Routes,
+		MinRerank: &configDO.MinRerank,
+		DocLevel:  &configDO.DocLevel,
+	}
 }

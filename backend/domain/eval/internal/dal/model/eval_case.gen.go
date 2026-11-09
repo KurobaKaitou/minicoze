@@ -13,19 +13,20 @@ const TableNameEvalCase = "eval_case"
 
 // EvalCase mapped from table <eval_case>
 type EvalCase struct {
-	ID              int64               `gorm:"column:id;primaryKey;autoIncrement:true;comment:Primary Key ID" json:"id"`                                                      // Primary Key ID
-	DatasetID       int64               `gorm:"column:dataset_id;not null;comment:Owner Dataset ID (eval_dataset.id)" json:"dataset_id"`                                       // Owner Dataset ID (eval_dataset.id)
-	SpaceID         int64               `gorm:"column:space_id;not null;comment:Space ID (redundant, for scoped queries)" json:"space_id"`                                     // Space ID (redundant, for scoped queries)
-	Input           string              `gorm:"column:input;not null;comment:User Input Sent to the Agent" json:"input"`                                                       // User Input Sent to the Agent
-	Expected        *entity.Expectation `gorm:"column:expected;comment:Human-readable Expectations: {keywords, must_not, points};serializer:json" json:"expected"`             // Human-readable Expectations: {keywords, must_not, points}
-	Scorers         []*entity.Scorer    `gorm:"column:scorers;comment:Machine Scorers: [{type: keyword|regex|json_schema|llm_judge, ...}];serializer:json" json:"scorers"`     // Machine Scorers: [{type: keyword|regex|json_schema|llm_judge, ...}]
-	Weight          int16               `gorm:"column:weight;not null;default:1;comment:Weight in Dataset Aggregation" json:"weight"`                                          // Weight in Dataset Aggregation
-	Source          int16               `gorm:"column:source;not null;default:1;comment:Source: 1 = manual, 2 = feedback (from a disliked message)" json:"source"`             // Source: 1 = manual, 2 = feedback (from a disliked message)
-	SourceMessageID int64               `gorm:"column:source_message_id;not null;comment:Source Message ID when converted from feedback; 0 = manual" json:"source_message_id"` // Source Message ID when converted from feedback; 0 = manual
-	Enabled         bool                `gorm:"column:enabled;not null;default:true;comment:Whether This Case Is Executed" json:"enabled"`                                     // Whether This Case Is Executed
-	CreatedAt       int64               `gorm:"column:created_at;not null;autoCreateTime:milli;comment:Creation Time (Milliseconds)" json:"created_at"`                        // Creation Time (Milliseconds)
-	UpdatedAt       int64               `gorm:"column:updated_at;not null;autoUpdateTime:milli;comment:Update Time (Milliseconds)" json:"updated_at"`                          // Update Time (Milliseconds)
-	DeletedAt       gorm.DeletedAt      `gorm:"column:deleted_at;comment:Deletion Time (Milliseconds); NULL = alive" json:"deleted_at"`                                        // Deletion Time (Milliseconds); NULL = alive
+	ID              int64                `gorm:"column:id;primaryKey;autoIncrement:true;comment:Primary Key ID" json:"id"`                                                      // Primary Key ID
+	DatasetID       int64                `gorm:"column:dataset_id;not null;comment:Owner Dataset ID (eval_dataset.id)" json:"dataset_id"`                                       // Owner Dataset ID (eval_dataset.id)
+	SpaceID         int64                `gorm:"column:space_id;not null;comment:Space ID (redundant, for scoped queries)" json:"space_id"`                                     // Space ID (redundant, for scoped queries)
+	Input           string               `gorm:"column:input;not null;comment:User Input Sent to the Agent" json:"input"`                                                       // User Input Sent to the Agent
+	Expected        *entity.Expectation  `gorm:"column:expected;comment:Human-readable Expectations: {keywords, must_not, points};serializer:json" json:"expected"`             // Human-readable Expectations: {keywords, must_not, points}
+	Scorers         []*entity.Scorer     `gorm:"column:scorers;comment:Machine Scorers: [{type: keyword|regex|json_schema|llm_judge, ...}];serializer:json" json:"scorers"`     // Machine Scorers: [{type: keyword|regex|json_schema|llm_judge, ...}]
+	Weight          int16                `gorm:"column:weight;not null;default:1;comment:Weight in Dataset Aggregation" json:"weight"`                                          // Weight in Dataset Aggregation
+	Source          int16                `gorm:"column:source;not null;default:1;comment:Source: 1 = manual, 2 = feedback (from a disliked message)" json:"source"`             // Source: 1 = manual, 2 = feedback (from a disliked message)
+	SourceMessageID int64                `gorm:"column:source_message_id;not null;comment:Source Message ID when converted from feedback; 0 = manual" json:"source_message_id"` // Source Message ID when converted from feedback; 0 = manual
+	Enabled         bool                 `gorm:"column:enabled;not null;default:true;comment:Whether This Case Is Executed" json:"enabled"`                                     // Whether This Case Is Executed
+	CreatedAt       int64                `gorm:"column:created_at;not null;autoCreateTime:milli;comment:Creation Time (Milliseconds)" json:"created_at"`                        // Creation Time (Milliseconds)
+	UpdatedAt       int64                `gorm:"column:updated_at;not null;autoUpdateTime:milli;comment:Update Time (Milliseconds)" json:"updated_at"`                          // Update Time (Milliseconds)
+	DeletedAt       gorm.DeletedAt       `gorm:"column:deleted_at;comment:Deletion Time (Milliseconds); NULL = alive" json:"deleted_at"`                                        // Deletion Time (Milliseconds); NULL = alive
+	Labels          []*entity.ChunkLabel `gorm:"column:labels;comment:Chunk-level graded relevance labels: [{slice_id, document_id, grade}];serializer:json" json:"labels"`     // Chunk-level graded relevance labels: [{slice_id, document_id, grade}]
 }
 
 // TableName EvalCase's table name

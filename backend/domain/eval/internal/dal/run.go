@@ -127,6 +127,22 @@ func (dao *RunDAO) MarkInterrupted(ctx context.Context) (int64, error) {
 	return res.RowsAffected, nil
 }
 
+func (dao *RunDAO) FinishRetrieval(ctx context.Context, runDO *entity.Run) error {
+	runPO := runDo2Po(runDO)
+	r := dao.query.EvalRun
+	res, err := r.WithContext(ctx).
+		Where(r.ID.Eq(runDO.ID), r.Status.In(int16(entity.RunStatusPending), int16(entity.RunStatusRunning))).
+		Select(r.Status, r.CaseTotal, r.CasePassed, r.ScoreSum, r.MetricHit, r.MrrSum, r.RecallTotalSum, r.RecallTotalSum, r.NdcgSum, r.CompletedAt, r.UpdatedAt).
+		Updates(runPO)
+	if err != nil {
+		return err
+	}
+	if res.RowsAffected == 0 {
+		return fmt.Errorf("run is not pending or running")
+	}
+	return nil
+}
+
 func runDo2Po(runDO *entity.Run) *model.EvalRun {
 	return &model.EvalRun{
 		ID:           runDO.ID,

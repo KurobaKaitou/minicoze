@@ -275,10 +275,10 @@ export default function EvalPage() {
             }))}
             onSelect={setDatasetId}
             onCreate={(values) =>
-              saveDatasetMutation.mutate({ values, editing: null })
+              saveDatasetMutation.mutateAsync({ values, editing: null })
             }
             onUpdate={(dataset, values) =>
-              saveDatasetMutation.mutate({ values, editing: dataset })
+              saveDatasetMutation.mutateAsync({ values, editing: dataset })
             }
             onDelete={(dataset) => deleteDatasetMutation.mutate(dataset.id)}
           />

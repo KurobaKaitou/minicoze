@@ -95,15 +95,21 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 		"prompt_resource": {},
 	},
 	"domain/eval/internal/dal/query": {
-		"eval_dataset": {},
+		"eval_dataset": {
+			"knowledge_ids": &[]int64{},
+			"retrieval":     &evalEntity.RetrievalConfig{},
+		},
 		"eval_case": {
 			"expected": &evalEntity.Expectation{},
 			"scorers":  &[]evalEntity.Scorer{},
+			"labels":   &[]evalEntity.ChunkLabel{},
 		},
 		"eval_run": {
 			"config": &evalEntity.RunConfig{},
 		},
-		"eval_result": {},
+		"eval_result": {
+			"retrieved": &[]evalEntity.RetrievalHit{},
+		},
 	},
 }
 

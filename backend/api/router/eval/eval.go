@@ -37,12 +37,19 @@ func Register(r *server.Hertz) {
 				_dataset.POST("/update", append(_updateevaldatasetMw(), eval.UpdateEvalDataset)...)
 			}
 			{
-				_run := _eval.Group("/run", _runMw()...)
-				_run.POST("/cancel", append(_cancelevalrunMw(), eval.CancelEvalRun)...)
-				_run.GET("/compare", append(_compareevalrunsMw(), eval.CompareEvalRuns)...)
-				_run.POST("/create", append(_createevalrunMw(), eval.CreateEvalRun)...)
-				_run.GET("/detail", append(_getevalrunMw(), eval.GetEvalRun)...)
-				_run.GET("/list", append(_listevalrunsMw(), eval.ListEvalRuns)...)
+				_retrieval := _eval.Group("/retrieval", _retrievalMw()...)
+				{
+					_run := _retrieval.Group("/run", _runMw()...)
+					_run.POST("/create", append(_createevalretrievalrunMw(), eval.CreateEvalRetrievalRun)...)
+				}
+			}
+			{
+				_run0 := _eval.Group("/run", _run0Mw()...)
+				_run0.POST("/cancel", append(_cancelevalrunMw(), eval.CancelEvalRun)...)
+				_run0.GET("/compare", append(_compareevalrunsMw(), eval.CompareEvalRuns)...)
+				_run0.POST("/create", append(_createevalrunMw(), eval.CreateEvalRun)...)
+				_run0.GET("/detail", append(_getevalrunMw(), eval.GetEvalRun)...)
+				_run0.GET("/list", append(_listevalrunsMw(), eval.ListEvalRuns)...)
 			}
 			{
 				_version := _eval.Group("/version", _versionMw()...)

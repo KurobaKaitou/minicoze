@@ -46,6 +46,13 @@ func newEvalRun(db *gorm.DB, opts ...gen.DOOption) evalRun {
 	_evalRun.CreatorID = field.NewInt64(tableName, "creator_id")
 	_evalRun.CreatedAt = field.NewInt64(tableName, "created_at")
 	_evalRun.UpdatedAt = field.NewInt64(tableName, "updated_at")
+	_evalRun.Mode = field.NewInt16(tableName, "mode")
+	_evalRun.MetricK = field.NewInt32(tableName, "metric_k")
+	_evalRun.MetricHit = field.NewInt32(tableName, "metric_hit")
+	_evalRun.MrrSum = field.NewInt64(tableName, "mrr_sum")
+	_evalRun.RecallHitsSum = field.NewInt64(tableName, "recall_hits_sum")
+	_evalRun.RecallTotalSum = field.NewInt64(tableName, "recall_total_sum")
+	_evalRun.NdcgSum = field.NewInt64(tableName, "ndcg_sum")
 
 	_evalRun.fillFieldMap()
 
@@ -55,25 +62,32 @@ func newEvalRun(db *gorm.DB, opts ...gen.DOOption) evalRun {
 type evalRun struct {
 	evalRunDo
 
-	ALL          field.Asterisk
-	ID           field.Int64  // Primary Key ID
-	SpaceID      field.Int64  // Space ID (owner scope)
-	DatasetID    field.Int64  // Dataset ID (eval_dataset.id)
-	AgentID      field.Int64  // Agent ID
-	VersionID    field.Int64  // Pinned Agent Version ID (single_agent_version.id)
-	Version      field.String // Version Label (redundant, e.g. v3)
-	Status       field.Int16  // Status: 1 pending / 2 running / 3 completed / 4 failed / 5 cancelled
-	JudgeModelID field.Int64  // Judge Model ID Used in This Run; 0 = no judge scorer
-	Config       field.Field  // Scorer + Threshold Snapshot for Reproducibility
-	CaseTotal    field.Int32  // Number of Cases Executed
-	CasePassed   field.Int32  // Number of Cases Passed
-	ScoreSum     field.Int32  // Sum of Case Scores (0-100): pass rate = passed/total, avg = sum/total
-	StartedAt    field.Int64  // Start Time (Milliseconds)
-	CompletedAt  field.Int64  // Completion Time (Milliseconds)
-	FailedReason field.String // Failure Reason of the Whole Run
-	CreatorID    field.Int64  // Creator User ID
-	CreatedAt    field.Int64  // Creation Time (Milliseconds)
-	UpdatedAt    field.Int64  // Update Time (Milliseconds)
+	ALL            field.Asterisk
+	ID             field.Int64  // Primary Key ID
+	SpaceID        field.Int64  // Space ID (owner scope)
+	DatasetID      field.Int64  // Dataset ID (eval_dataset.id)
+	AgentID        field.Int64  // Agent ID
+	VersionID      field.Int64  // Pinned Agent Version ID (single_agent_version.id)
+	Version        field.String // Version Label (redundant, e.g. v3)
+	Status         field.Int16  // Status: 1 pending / 2 running / 3 completed / 4 failed / 5 cancelled
+	JudgeModelID   field.Int64  // Judge Model ID Used in This Run; 0 = no judge scorer
+	Config         field.Field  // Scorer + Threshold Snapshot for Reproducibility
+	CaseTotal      field.Int32  // Number of Cases Executed
+	CasePassed     field.Int32  // Number of Cases Passed
+	ScoreSum       field.Int32  // Sum of Case Scores (0-100): pass rate = passed/total, avg = sum/total
+	StartedAt      field.Int64  // Start Time (Milliseconds)
+	CompletedAt    field.Int64  // Completion Time (Milliseconds)
+	FailedReason   field.String // Failure Reason of the Whole Run
+	CreatorID      field.Int64  // Creator User ID
+	CreatedAt      field.Int64  // Creation Time (Milliseconds)
+	UpdatedAt      field.Int64  // Update Time (Milliseconds)
+	Mode           field.Int16  // Run Mode: 1 = chat, 2 = retrieval
+	MetricK        field.Int32  // Frozen Cutoff k of Retrieval Metrics (hit@k / MRR@k / nDCG@k)
+	MetricHit      field.Int32  // Number of Cases Hit Within top-k
+	MrrSum         field.Int64  // Sum of round(10000 / first relevant rank); MRR@k = mrr_sum / case_total / 10000
+	RecallHitsSum  field.Int64  // Sum of Relevant Chunks Retrieved Within top-k
+	RecallTotalSum field.Int64  // Sum of Labeled Relevant Chunks; recall@k = hits_sum / total_sum
+	NdcgSum        field.Int64  // Sum of round(10000 * nDCG@k); nDCG@k = ndcg_sum / case_total / 10000
 
 	fieldMap map[string]field.Expr
 }
@@ -108,6 +122,13 @@ func (e *evalRun) updateTableName(table string) *evalRun {
 	e.CreatorID = field.NewInt64(table, "creator_id")
 	e.CreatedAt = field.NewInt64(table, "created_at")
 	e.UpdatedAt = field.NewInt64(table, "updated_at")
+	e.Mode = field.NewInt16(table, "mode")
+	e.MetricK = field.NewInt32(table, "metric_k")
+	e.MetricHit = field.NewInt32(table, "metric_hit")
+	e.MrrSum = field.NewInt64(table, "mrr_sum")
+	e.RecallHitsSum = field.NewInt64(table, "recall_hits_sum")
+	e.RecallTotalSum = field.NewInt64(table, "recall_total_sum")
+	e.NdcgSum = field.NewInt64(table, "ndcg_sum")
 
 	e.fillFieldMap()
 
@@ -124,7 +145,7 @@ func (e *evalRun) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (e *evalRun) fillFieldMap() {
-	e.fieldMap = make(map[string]field.Expr, 18)
+	e.fieldMap = make(map[string]field.Expr, 25)
 	e.fieldMap["id"] = e.ID
 	e.fieldMap["space_id"] = e.SpaceID
 	e.fieldMap["dataset_id"] = e.DatasetID
@@ -143,6 +164,13 @@ func (e *evalRun) fillFieldMap() {
 	e.fieldMap["creator_id"] = e.CreatorID
 	e.fieldMap["created_at"] = e.CreatedAt
 	e.fieldMap["updated_at"] = e.UpdatedAt
+	e.fieldMap["mode"] = e.Mode
+	e.fieldMap["metric_k"] = e.MetricK
+	e.fieldMap["metric_hit"] = e.MetricHit
+	e.fieldMap["mrr_sum"] = e.MrrSum
+	e.fieldMap["recall_hits_sum"] = e.RecallHitsSum
+	e.fieldMap["recall_total_sum"] = e.RecallTotalSum
+	e.fieldMap["ndcg_sum"] = e.NdcgSum
 }
 
 func (e evalRun) clone(db *gorm.DB) evalRun {

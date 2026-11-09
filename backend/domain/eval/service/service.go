@@ -7,11 +7,14 @@ import (
 )
 
 type CreateDatasetParams struct {
-	SpaceID     int64
-	AgentID     int64
-	Name        string
-	Description string
-	CreatorID   int64
+	SpaceID      int64
+	AgentID      int64
+	Name         string
+	Description  string
+	CreatorID    int64
+	Mode         int16 // 0/1 = 对话，2 = 检索
+	KnowledgeIDs []int64
+	Retrieval    *entity.RetrievalConfig
 }
 
 type UpdateDatasetParams struct {
@@ -53,6 +56,8 @@ type CreateRunParams struct {
 	JudgeModelID int64
 	Config       *entity.RunConfig
 	CaseTotal    int32
+	Mode         int16
+	MetricK      int32
 	CreatorID    int64
 }
 
@@ -62,6 +67,16 @@ type ScoreOutputParams struct {
 	Answer              string
 	Expected            *entity.Expectation
 	DefaultJudgeModelID int64
+}
+
+type FinishRetrievalParams struct {
+	LabeledTotal   int32
+	MetricHit      int32
+	ScoreSum       int32 // Σ 每 case 的 Score100
+	MrrSum         int64
+	RecallHitsSum  int64
+	RecallTotalSum int64
+	NDCGSum        int64
 }
 
 // ScoreOutcome 用例级裁决：score = 判分器均分；pass = 一票否决；reason = 各判分器依据拼接
@@ -103,5 +118,7 @@ type EvalService interface {
 	ListResults(ctx context.Context, runID int64) ([]*entity.Result, error)
 
 	ScoreOutput(ctx context.Context, params ScoreOutputParams) (ScoreOutcome, error)
+	FinishRetrievalRun(ctx context.Context, runID int64, params FinishRetrievalParams) error
+
 	ListResultsByRuns(ctx context.Context, runIDs []int64) (map[int64][]*entity.Result, error)
 }

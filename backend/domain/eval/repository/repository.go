@@ -52,6 +52,7 @@ type RunRepository interface {
 	Fail(ctx context.Context, runID int64, reason string) error
 	Cancel(ctx context.Context, runID int64) error
 	MarkInterrupted(ctx context.Context) (int64, error)
+	FinishRetrieval(ctx context.Context, runDO *entity.Run) error
 }
 
 type ResultRepository interface {

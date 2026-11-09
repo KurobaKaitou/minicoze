@@ -10,24 +10,31 @@ const TableNameEvalRun = "eval_run"
 
 // EvalRun mapped from table <eval_run>
 type EvalRun struct {
-	ID           int64             `gorm:"column:id;primaryKey;autoIncrement:true;comment:Primary Key ID" json:"id"`                                                    // Primary Key ID
-	SpaceID      int64             `gorm:"column:space_id;not null;comment:Space ID (owner scope)" json:"space_id"`                                                     // Space ID (owner scope)
-	DatasetID    int64             `gorm:"column:dataset_id;not null;comment:Dataset ID (eval_dataset.id)" json:"dataset_id"`                                           // Dataset ID (eval_dataset.id)
-	AgentID      int64             `gorm:"column:agent_id;not null;comment:Agent ID" json:"agent_id"`                                                                   // Agent ID
-	VersionID    int64             `gorm:"column:version_id;not null;comment:Pinned Agent Version ID (single_agent_version.id)" json:"version_id"`                      // Pinned Agent Version ID (single_agent_version.id)
-	Version      string            `gorm:"column:version;not null;comment:Version Label (redundant, e.g. v3)" json:"version"`                                           // Version Label (redundant, e.g. v3)
-	Status       int16             `gorm:"column:status;not null;default:1;comment:Status: 1 pending / 2 running / 3 completed / 4 failed / 5 cancelled" json:"status"` // Status: 1 pending / 2 running / 3 completed / 4 failed / 5 cancelled
-	JudgeModelID int64             `gorm:"column:judge_model_id;not null;comment:Judge Model ID Used in This Run; 0 = no judge scorer" json:"judge_model_id"`           // Judge Model ID Used in This Run; 0 = no judge scorer
-	Config       *entity.RunConfig `gorm:"column:config;comment:Scorer + Threshold Snapshot for Reproducibility;serializer:json" json:"config"`                         // Scorer + Threshold Snapshot for Reproducibility
-	CaseTotal    int32             `gorm:"column:case_total;not null;comment:Number of Cases Executed" json:"case_total"`                                               // Number of Cases Executed
-	CasePassed   int32             `gorm:"column:case_passed;not null;comment:Number of Cases Passed" json:"case_passed"`                                               // Number of Cases Passed
-	ScoreSum     int32             `gorm:"column:score_sum;not null;comment:Sum of Case Scores (0-100): pass rate = passed/total, avg = sum/total" json:"score_sum"`    // Sum of Case Scores (0-100): pass rate = passed/total, avg = sum/total
-	StartedAt    int64             `gorm:"column:started_at;not null;comment:Start Time (Milliseconds)" json:"started_at"`                                              // Start Time (Milliseconds)
-	CompletedAt  int64             `gorm:"column:completed_at;not null;comment:Completion Time (Milliseconds)" json:"completed_at"`                                     // Completion Time (Milliseconds)
-	FailedReason string            `gorm:"column:failed_reason;not null;comment:Failure Reason of the Whole Run" json:"failed_reason"`                                  // Failure Reason of the Whole Run
-	CreatorID    int64             `gorm:"column:creator_id;not null;comment:Creator User ID" json:"creator_id"`                                                        // Creator User ID
-	CreatedAt    int64             `gorm:"column:created_at;not null;autoCreateTime:milli;comment:Creation Time (Milliseconds)" json:"created_at"`                      // Creation Time (Milliseconds)
-	UpdatedAt    int64             `gorm:"column:updated_at;not null;autoUpdateTime:milli;comment:Update Time (Milliseconds)" json:"updated_at"`                        // Update Time (Milliseconds)
+	ID             int64             `gorm:"column:id;primaryKey;autoIncrement:true;comment:Primary Key ID" json:"id"`                                                         // Primary Key ID
+	SpaceID        int64             `gorm:"column:space_id;not null;comment:Space ID (owner scope)" json:"space_id"`                                                          // Space ID (owner scope)
+	DatasetID      int64             `gorm:"column:dataset_id;not null;comment:Dataset ID (eval_dataset.id)" json:"dataset_id"`                                                // Dataset ID (eval_dataset.id)
+	AgentID        int64             `gorm:"column:agent_id;not null;comment:Agent ID" json:"agent_id"`                                                                        // Agent ID
+	VersionID      int64             `gorm:"column:version_id;not null;comment:Pinned Agent Version ID (single_agent_version.id)" json:"version_id"`                           // Pinned Agent Version ID (single_agent_version.id)
+	Version        string            `gorm:"column:version;not null;comment:Version Label (redundant, e.g. v3)" json:"version"`                                                // Version Label (redundant, e.g. v3)
+	Status         int16             `gorm:"column:status;not null;default:1;comment:Status: 1 pending / 2 running / 3 completed / 4 failed / 5 cancelled" json:"status"`      // Status: 1 pending / 2 running / 3 completed / 4 failed / 5 cancelled
+	JudgeModelID   int64             `gorm:"column:judge_model_id;not null;comment:Judge Model ID Used in This Run; 0 = no judge scorer" json:"judge_model_id"`                // Judge Model ID Used in This Run; 0 = no judge scorer
+	Config         *entity.RunConfig `gorm:"column:config;comment:Scorer + Threshold Snapshot for Reproducibility;serializer:json" json:"config"`                              // Scorer + Threshold Snapshot for Reproducibility
+	CaseTotal      int32             `gorm:"column:case_total;not null;comment:Number of Cases Executed" json:"case_total"`                                                    // Number of Cases Executed
+	CasePassed     int32             `gorm:"column:case_passed;not null;comment:Number of Cases Passed" json:"case_passed"`                                                    // Number of Cases Passed
+	ScoreSum       int32             `gorm:"column:score_sum;not null;comment:Sum of Case Scores (0-100): pass rate = passed/total, avg = sum/total" json:"score_sum"`         // Sum of Case Scores (0-100): pass rate = passed/total, avg = sum/total
+	StartedAt      int64             `gorm:"column:started_at;not null;comment:Start Time (Milliseconds)" json:"started_at"`                                                   // Start Time (Milliseconds)
+	CompletedAt    int64             `gorm:"column:completed_at;not null;comment:Completion Time (Milliseconds)" json:"completed_at"`                                          // Completion Time (Milliseconds)
+	FailedReason   string            `gorm:"column:failed_reason;not null;comment:Failure Reason of the Whole Run" json:"failed_reason"`                                       // Failure Reason of the Whole Run
+	CreatorID      int64             `gorm:"column:creator_id;not null;comment:Creator User ID" json:"creator_id"`                                                             // Creator User ID
+	CreatedAt      int64             `gorm:"column:created_at;not null;autoCreateTime:milli;comment:Creation Time (Milliseconds)" json:"created_at"`                           // Creation Time (Milliseconds)
+	UpdatedAt      int64             `gorm:"column:updated_at;not null;autoUpdateTime:milli;comment:Update Time (Milliseconds)" json:"updated_at"`                             // Update Time (Milliseconds)
+	Mode           int16             `gorm:"column:mode;not null;default:1;comment:Run Mode: 1 = chat, 2 = retrieval" json:"mode"`                                             // Run Mode: 1 = chat, 2 = retrieval
+	MetricK        int32             `gorm:"column:metric_k;not null;comment:Frozen Cutoff k of Retrieval Metrics (hit@k / MRR@k / nDCG@k)" json:"metric_k"`                   // Frozen Cutoff k of Retrieval Metrics (hit@k / MRR@k / nDCG@k)
+	MetricHit      int32             `gorm:"column:metric_hit;not null;comment:Number of Cases Hit Within top-k" json:"metric_hit"`                                            // Number of Cases Hit Within top-k
+	MrrSum         int64             `gorm:"column:mrr_sum;not null;comment:Sum of round(10000 / first relevant rank); MRR@k = mrr_sum / case_total / 10000" json:"mrr_sum"`   // Sum of round(10000 / first relevant rank); MRR@k = mrr_sum / case_total / 10000
+	RecallHitsSum  int64             `gorm:"column:recall_hits_sum;not null;comment:Sum of Relevant Chunks Retrieved Within top-k" json:"recall_hits_sum"`                     // Sum of Relevant Chunks Retrieved Within top-k
+	RecallTotalSum int64             `gorm:"column:recall_total_sum;not null;comment:Sum of Labeled Relevant Chunks; recall@k = hits_sum / total_sum" json:"recall_total_sum"` // Sum of Labeled Relevant Chunks; recall@k = hits_sum / total_sum
+	NdcgSum        int64             `gorm:"column:ndcg_sum;not null;comment:Sum of round(10000 * nDCG@k); nDCG@k = ndcg_sum / case_total / 10000" json:"ndcg_sum"`            // Sum of round(10000 * nDCG@k); nDCG@k = ndcg_sum / case_total / 10000
 }
 
 // TableName EvalRun's table name

@@ -41,6 +41,7 @@ func newEvalCase(db *gorm.DB, opts ...gen.DOOption) evalCase {
 	_evalCase.CreatedAt = field.NewInt64(tableName, "created_at")
 	_evalCase.UpdatedAt = field.NewInt64(tableName, "updated_at")
 	_evalCase.DeletedAt = field.NewField(tableName, "deleted_at")
+	_evalCase.Labels = field.NewField(tableName, "labels")
 
 	_evalCase.fillFieldMap()
 
@@ -64,6 +65,7 @@ type evalCase struct {
 	CreatedAt       field.Int64  // Creation Time (Milliseconds)
 	UpdatedAt       field.Int64  // Update Time (Milliseconds)
 	DeletedAt       field.Field  // Deletion Time (Milliseconds); NULL = alive
+	Labels          field.Field  // Chunk-level graded relevance labels: [{slice_id, document_id, grade}]
 
 	fieldMap map[string]field.Expr
 }
@@ -93,6 +95,7 @@ func (e *evalCase) updateTableName(table string) *evalCase {
 	e.CreatedAt = field.NewInt64(table, "created_at")
 	e.UpdatedAt = field.NewInt64(table, "updated_at")
 	e.DeletedAt = field.NewField(table, "deleted_at")
+	e.Labels = field.NewField(table, "labels")
 
 	e.fillFieldMap()
 
@@ -109,7 +112,7 @@ func (e *evalCase) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (e *evalCase) fillFieldMap() {
-	e.fieldMap = make(map[string]field.Expr, 13)
+	e.fieldMap = make(map[string]field.Expr, 14)
 	e.fieldMap["id"] = e.ID
 	e.fieldMap["dataset_id"] = e.DatasetID
 	e.fieldMap["space_id"] = e.SpaceID
@@ -123,6 +126,7 @@ func (e *evalCase) fillFieldMap() {
 	e.fieldMap["created_at"] = e.CreatedAt
 	e.fieldMap["updated_at"] = e.UpdatedAt
 	e.fieldMap["deleted_at"] = e.DeletedAt
+	e.fieldMap["labels"] = e.Labels
 }
 
 func (e evalCase) clone(db *gorm.DB) evalCase {

@@ -9,6 +9,7 @@ import (
 	eval "github.com/KurobaKaitou/minicoze/backend/api/model/eval"
 	application "github.com/KurobaKaitou/minicoze/backend/application/eval"
 	"github.com/cloudwego/hertz/pkg/app"
+	"github.com/cloudwego/hertz/pkg/protocol/consts"
 )
 
 // CreateEvalRun .
@@ -113,4 +114,24 @@ func CompareEvalRuns(ctx context.Context, c *app.RequestContext) {
 	}
 
 	c.JSON(http.StatusOK, resp)
+}
+
+// CreateEvalRetrievalRun .
+// @router /api/eval/retrieval/run/create [POST]
+func CreateEvalRetrievalRun(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req eval.CreateEvalRetrievalRunRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := application.ApplicationSVC.CreateEvalRetrievalRun(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(consts.StatusOK, resp)
 }

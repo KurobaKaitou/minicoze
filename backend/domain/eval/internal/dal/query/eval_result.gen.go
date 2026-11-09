@@ -41,6 +41,9 @@ func newEvalResult(db *gorm.DB, opts ...gen.DOOption) evalResult {
 	_evalResult.CompletionTokens = field.NewInt64(tableName, "completion_tokens")
 	_evalResult.Cost = field.NewInt64(tableName, "cost")
 	_evalResult.CreatedAt = field.NewInt64(tableName, "created_at")
+	_evalResult.HitRank = field.NewInt16(tableName, "hit_rank")
+	_evalResult.Ndcg = field.NewInt32(tableName, "ndcg")
+	_evalResult.Retrieved = field.NewField(tableName, "retrieved")
 
 	_evalResult.fillFieldMap()
 
@@ -64,6 +67,9 @@ type evalResult struct {
 	CompletionTokens field.Int64  // Completion Tokens of the Chat Run
 	Cost             field.Int64  // Cost in micro-USD (chat run + judge calls)
 	CreatedAt        field.Int64  // Creation Time (Milliseconds)
+	HitRank          field.Int16  // Rank of First Relevant Chunk in top-k; NULL = not evaluated, 0 = miss
+	Ndcg             field.Int32  // Per-case nDCG@k in 1e-4 units (0..10000); NULL = not applicable
+	Retrieved        field.Field  // Top-k Retrieval Snapshot: [{slice_id, document_id, score, grade}]
 
 	fieldMap map[string]field.Expr
 }
@@ -93,6 +99,9 @@ func (e *evalResult) updateTableName(table string) *evalResult {
 	e.CompletionTokens = field.NewInt64(table, "completion_tokens")
 	e.Cost = field.NewInt64(table, "cost")
 	e.CreatedAt = field.NewInt64(table, "created_at")
+	e.HitRank = field.NewInt16(table, "hit_rank")
+	e.Ndcg = field.NewInt32(table, "ndcg")
+	e.Retrieved = field.NewField(table, "retrieved")
 
 	e.fillFieldMap()
 
@@ -109,7 +118,7 @@ func (e *evalResult) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (e *evalResult) fillFieldMap() {
-	e.fieldMap = make(map[string]field.Expr, 13)
+	e.fieldMap = make(map[string]field.Expr, 16)
 	e.fieldMap["id"] = e.ID
 	e.fieldMap["run_id"] = e.RunID
 	e.fieldMap["case_id"] = e.CaseID
@@ -123,6 +132,9 @@ func (e *evalResult) fillFieldMap() {
 	e.fieldMap["completion_tokens"] = e.CompletionTokens
 	e.fieldMap["cost"] = e.Cost
 	e.fieldMap["created_at"] = e.CreatedAt
+	e.fieldMap["hit_rank"] = e.HitRank
+	e.fieldMap["ndcg"] = e.Ndcg
+	e.fieldMap["retrieved"] = e.Retrieved
 }
 
 func (e evalResult) clone(db *gorm.DB) evalResult {

@@ -37,6 +37,9 @@ func newEvalDataset(db *gorm.DB, opts ...gen.DOOption) evalDataset {
 	_evalDataset.CreatedAt = field.NewInt64(tableName, "created_at")
 	_evalDataset.UpdatedAt = field.NewInt64(tableName, "updated_at")
 	_evalDataset.DeletedAt = field.NewField(tableName, "deleted_at")
+	_evalDataset.Mode = field.NewInt16(tableName, "mode")
+	_evalDataset.KnowledgeIds = field.NewField(tableName, "knowledge_ids")
+	_evalDataset.Retrieval = field.NewField(tableName, "retrieval")
 
 	_evalDataset.fillFieldMap()
 
@@ -46,16 +49,19 @@ func newEvalDataset(db *gorm.DB, opts ...gen.DOOption) evalDataset {
 type evalDataset struct {
 	evalDatasetDo
 
-	ALL         field.Asterisk
-	ID          field.Int64  // Primary Key ID
-	SpaceID     field.Int64  // Space ID (owner scope)
-	AgentID     field.Int64  // Agent ID this dataset evaluates
-	Name        field.String // Dataset Name
-	Description field.String // Optional Description
-	CreatorID   field.Int64  // Creator User ID
-	CreatedAt   field.Int64  // Creation Time (Milliseconds)
-	UpdatedAt   field.Int64  // Update Time (Milliseconds)
-	DeletedAt   field.Field  // Deletion Time (Milliseconds); NULL = alive
+	ALL          field.Asterisk
+	ID           field.Int64  // Primary Key ID
+	SpaceID      field.Int64  // Space ID (owner scope)
+	AgentID      field.Int64  // Agent ID this dataset evaluates
+	Name         field.String // Dataset Name
+	Description  field.String // Optional Description
+	CreatorID    field.Int64  // Creator User ID
+	CreatedAt    field.Int64  // Creation Time (Milliseconds)
+	UpdatedAt    field.Int64  // Update Time (Milliseconds)
+	DeletedAt    field.Field  // Deletion Time (Milliseconds); NULL = alive
+	Mode         field.Int16  // Dataset Mode: 1 = chat (end-to-end), 2 = retrieval (RAG layer)
+	KnowledgeIds field.Field  // Knowledge Base IDs for retrieval mode (JSON array of ids)
+	Retrieval    field.Field  // Retrieval Params for retrieval mode: {top_k, k, routes, min_rerank, doc_level}
 
 	fieldMap map[string]field.Expr
 }
@@ -81,6 +87,9 @@ func (e *evalDataset) updateTableName(table string) *evalDataset {
 	e.CreatedAt = field.NewInt64(table, "created_at")
 	e.UpdatedAt = field.NewInt64(table, "updated_at")
 	e.DeletedAt = field.NewField(table, "deleted_at")
+	e.Mode = field.NewInt16(table, "mode")
+	e.KnowledgeIds = field.NewField(table, "knowledge_ids")
+	e.Retrieval = field.NewField(table, "retrieval")
 
 	e.fillFieldMap()
 
@@ -97,7 +106,7 @@ func (e *evalDataset) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (e *evalDataset) fillFieldMap() {
-	e.fieldMap = make(map[string]field.Expr, 9)
+	e.fieldMap = make(map[string]field.Expr, 12)
 	e.fieldMap["id"] = e.ID
 	e.fieldMap["space_id"] = e.SpaceID
 	e.fieldMap["agent_id"] = e.AgentID
@@ -107,6 +116,9 @@ func (e *evalDataset) fillFieldMap() {
 	e.fieldMap["created_at"] = e.CreatedAt
 	e.fieldMap["updated_at"] = e.UpdatedAt
 	e.fieldMap["deleted_at"] = e.DeletedAt
+	e.fieldMap["mode"] = e.Mode
+	e.fieldMap["knowledge_ids"] = e.KnowledgeIds
+	e.fieldMap["retrieval"] = e.Retrieval
 }
 
 func (e evalDataset) clone(db *gorm.DB) evalDataset {

@@ -5,6 +5,7 @@
 package model
 
 import (
+	"github.com/KurobaKaitou/minicoze/backend/domain/eval/entity"
 	"gorm.io/gorm"
 )
 
@@ -12,15 +13,18 @@ const TableNameEvalDataset = "eval_dataset"
 
 // EvalDataset mapped from table <eval_dataset>
 type EvalDataset struct {
-	ID          int64          `gorm:"column:id;primaryKey;autoIncrement:true;comment:Primary Key ID" json:"id"`                               // Primary Key ID
-	SpaceID     int64          `gorm:"column:space_id;not null;comment:Space ID (owner scope)" json:"space_id"`                                // Space ID (owner scope)
-	AgentID     int64          `gorm:"column:agent_id;not null;comment:Agent ID this dataset evaluates" json:"agent_id"`                       // Agent ID this dataset evaluates
-	Name        string         `gorm:"column:name;not null;comment:Dataset Name" json:"name"`                                                  // Dataset Name
-	Description string         `gorm:"column:description;not null;comment:Optional Description" json:"description"`                            // Optional Description
-	CreatorID   int64          `gorm:"column:creator_id;not null;comment:Creator User ID" json:"creator_id"`                                   // Creator User ID
-	CreatedAt   int64          `gorm:"column:created_at;not null;autoCreateTime:milli;comment:Creation Time (Milliseconds)" json:"created_at"` // Creation Time (Milliseconds)
-	UpdatedAt   int64          `gorm:"column:updated_at;not null;autoUpdateTime:milli;comment:Update Time (Milliseconds)" json:"updated_at"`   // Update Time (Milliseconds)
-	DeletedAt   gorm.DeletedAt `gorm:"column:deleted_at;comment:Deletion Time (Milliseconds); NULL = alive" json:"deleted_at"`                 // Deletion Time (Milliseconds); NULL = alive
+	ID           int64                   `gorm:"column:id;primaryKey;autoIncrement:true;comment:Primary Key ID" json:"id"`                                                                 // Primary Key ID
+	SpaceID      int64                   `gorm:"column:space_id;not null;comment:Space ID (owner scope)" json:"space_id"`                                                                  // Space ID (owner scope)
+	AgentID      int64                   `gorm:"column:agent_id;not null;comment:Agent ID this dataset evaluates" json:"agent_id"`                                                         // Agent ID this dataset evaluates
+	Name         string                  `gorm:"column:name;not null;comment:Dataset Name" json:"name"`                                                                                    // Dataset Name
+	Description  string                  `gorm:"column:description;not null;comment:Optional Description" json:"description"`                                                              // Optional Description
+	CreatorID    int64                   `gorm:"column:creator_id;not null;comment:Creator User ID" json:"creator_id"`                                                                     // Creator User ID
+	CreatedAt    int64                   `gorm:"column:created_at;not null;autoCreateTime:milli;comment:Creation Time (Milliseconds)" json:"created_at"`                                   // Creation Time (Milliseconds)
+	UpdatedAt    int64                   `gorm:"column:updated_at;not null;autoUpdateTime:milli;comment:Update Time (Milliseconds)" json:"updated_at"`                                     // Update Time (Milliseconds)
+	DeletedAt    gorm.DeletedAt          `gorm:"column:deleted_at;comment:Deletion Time (Milliseconds); NULL = alive" json:"deleted_at"`                                                   // Deletion Time (Milliseconds); NULL = alive
+	Mode         int16                   `gorm:"column:mode;not null;default:1;comment:Dataset Mode: 1 = chat (end-to-end), 2 = retrieval (RAG layer)" json:"mode"`                        // Dataset Mode: 1 = chat (end-to-end), 2 = retrieval (RAG layer)
+	KnowledgeIds []*int64                `gorm:"column:knowledge_ids;comment:Knowledge Base IDs for retrieval mode (JSON array of ids);serializer:json" json:"knowledge_ids"`              // Knowledge Base IDs for retrieval mode (JSON array of ids)
+	Retrieval    *entity.RetrievalConfig `gorm:"column:retrieval;comment:Retrieval Params for retrieval mode: {top_k, k, routes, min_rerank, doc_level};serializer:json" json:"retrieval"` // Retrieval Params for retrieval mode: {top_k, k, routes, min_rerank, doc_level}
 }
 
 // TableName EvalDataset's table name

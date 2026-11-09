@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/repository"
@@ -39,12 +40,25 @@ func (s *serviceImpl) CreateDataset(ctx context.Context, params CreateDatasetPar
 	if name == "" {
 		return nil, invalidParam("name is required")
 	}
+	mode := entity.DatasetMode(params.Mode)
+	if mode != entity.DatasetModeRetrieval {
+		mode = entity.DatasetModeChat
+	}
+	knowledgeIDs, retrieval := params.KnowledgeIDs, params.Retrieval
+	if mode == entity.DatasetModeChat {
+		knowledgeIDs, retrieval = nil, nil
+	} else if len(knowledgeIDs) == 0 {
+		return nil, invalidParam("retrieval dataset requires knowledge_ids")
+	}
 	datasetDO := &entity.Dataset{
-		SpaceID:     params.SpaceID,
-		AgentID:     params.AgentID,
-		Name:        name,
-		Description: params.Description,
-		CreatorID:   params.CreatorID,
+		SpaceID:      params.SpaceID,
+		AgentID:      params.AgentID,
+		Name:         name,
+		Description:  params.Description,
+		Mode:         mode,
+		KnowledgeIDs: knowledgeIDs,
+		Retrieval:    retrieval,
+		CreatorID:    params.CreatorID,
 	}
 	if err := s.DatasetRepo.Create(ctx, datasetDO); err != nil {
 		return nil, err
@@ -303,6 +317,29 @@ func (s *serviceImpl) ListResultsByRuns(ctx context.Context, runIDs []int64) (ma
 		return map[int64][]*entity.Result{}, nil
 	}
 	return s.ResultRepo.ListByRunIDs(ctx, runIDs)
+}
+
+func (s *serviceImpl) FinishRetrievalRun(ctx context.Context, runID int64, params FinishRetrievalParams) error {
+	if runID <= 0 {
+		return invalidParam("run id is required")
+	}
+	runDO, err := s.RunRepo.GetByID(ctx, runID)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UnixMilli()
+	runDO.Status = entity.RunStatusCompleted
+	runDO.CaseTotal = params.LabeledTotal
+	runDO.CasePassed = params.MetricHit
+	runDO.ScoreSum = params.ScoreSum
+	runDO.MetricHit = params.MetricHit
+	runDO.MrrSum = params.MrrSum
+	runDO.RecallHitsSum = params.RecallHitsSum
+	runDO.RecallTotalSum = params.RecallTotalSum
+	runDO.NDCGSum = params.NDCGSum
+	runDO.CompletedAt = now
+	runDO.UpdatedAt = now
+	return s.RunRepo.FinishRetrieval(ctx, runDO)
 }
 
 func invalidParam(msg string) error {
