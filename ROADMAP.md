@@ -339,9 +339,17 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
   JSON 形态与前端 TS 类型逐字段对齐（`run_id`/`case_id` 字符串，`total_cost`/`change`/`score_delta` 数值）；
   反向对比 Δ 全部取反；未知 run → `100000004`、缺参 → 400、无 session → 401（顺带证明路由已注册）；
   `go build` / `go vet` / `tsc -b` / `eslint` / `stylelint` 全绿。
-  **尚未达成**：M5 RAG 专项（hit rate / MRR，可选）；`domain/eval` 单测 `scoring_test.go` 仍未补；
-  m8e2e 脚本待写 —— 需覆盖跨数据集 `100000001`、`base_only` / `target_only`（禁用一条用例后重跑）、
-  非成员空间鉴权。
+  **尚未达成**：`domain/eval` 单测 `scoring_test.go` 仍未补（阶段 8 最后一笔余账）。
+
+- M5（2026-11-11，`probe/e8m5e2e` **16 OK / 0 FAIL / 0 SKIP**，全自包含）：probe 用户自建知识库 +
+  锚点文档（custom_content 建档触发流水线）→ 审阅确认 → 等切片索引生效 → 标注 → 检索 run；
+  三层对账全过 —— case 级独立重算（脚本内置公式实现）vs `eval_result` 落库逐项一致、
+  run 聚合列（metric_hit / mrr_sum / recall_*_sum / ndcg_sum）与脚本求和一致、TO 派生字段下发正确；
+  口径断言：未标注对照组落 skipped 且不进分母（case_total=已标注数）；负向：对话集调检索入口 /
+  k>top_k 均 `100000001`。**已知局限**：锚点即查询词 → 必然 rank=1（无部分命中/名次>1 场景），
+  混合 grade 的 nDCG 曲线正确性归 `scoring_test.go` 单测覆盖。
+  附带修复：`12-eval-rag.sql` 修订段曾漏对存量库重放（`recall_hits` 列缺失 → 对话评测静默失败），
+  已重放并把「DDL 改动必须重放存量库」写入流程。
 
 **M5 落地要点（2026-11-09，进行中）**
 
@@ -556,7 +564,8 @@ Agent 的「状态」分两层：结构化变量（可读写）与对话记忆�
    `counts.both_passed=1`；`run_id`/`case_id` 为字符串、`total_cost`/`change`/`score_delta` 为数值
    （与前端 TS 类型逐字段一致）；反向对比 Δ 全部取反；未知 run → `100000004`；缺参 → 400；无 session → 401。
    **未运行时覆盖**：跨数据集 `100000001`（库里只有 dataset 3 有 run）、`base_only` / `target_only`
-   （需禁用一条用例后重跑）、非成员空间鉴权 —— 留给 m8e2e 脚本。
+   （需禁用一条用例后重跑）、非成员空间鉴权 —— ✅ **已完成**（2026-11-11，`probe/m8e2e.py`
+   8 OK / 0 FAIL，另含 delta 方向与六分类自洽断言）。
 
 **安全与测试清账（阶段 7 起就挂着，仍然有效）：**
 

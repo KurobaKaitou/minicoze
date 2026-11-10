@@ -247,6 +247,10 @@ services:
       EMB_MODEL: ${EMB_MODEL:-BAAI/bge-m3}
       EMB_MAX_LENGTH: "1024"
       EMB_BATCH_SIZE: "8"
+      # 模型下载走宿主机代理（Clash 等，需开「允许局域网连接」）；留空 = 直连不走代理
+      HTTPS_PROXY: ${EMB_HTTPS_PROXY:-}
+      HTTP_PROXY: ${EMB_HTTPS_PROXY:-}
+      NO_PROXY: "localhost,127.0.0.1"
     ports:
       - "8090:8090"                  # 避开 Attu 8000 / MinerU 8080
     volumes:
