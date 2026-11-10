@@ -68,8 +68,6 @@ func hitKey(hit *RetrievalHit, docLevel bool) int64 {
 
 func EvalRetrievalCase(labels []*ChunkLabel, hits []*RetrievalHit, k int, docLevel bool) RetrievalCaseMetrics {
 	gradeByKey := make(map[int64]int16)
-	relevantKeys := make(map[int64]struct{})
-	var idealGrades []int
 	for _, label := range labels {
 		if label == nil || label.Grade <= GradeIrrelevant {
 			continue
@@ -78,10 +76,8 @@ func EvalRetrievalCase(labels []*ChunkLabel, hits []*RetrievalHit, k int, docLev
 		if prev, ok := gradeByKey[key]; !ok || label.Grade > prev {
 			gradeByKey[key] = label.Grade
 		}
-		relevantKeys[key] = struct{}{}
-		idealGrades = append(idealGrades, int(label.Grade))
 	}
-	metric := RetrievalCaseMetrics{RecallTotal: len(relevantKeys)}
+	metric := RetrievalCaseMetrics{RecallTotal: len(gradeByKey)}
 	if metric.RecallTotal == 0 {
 		return metric
 	}
@@ -96,27 +92,23 @@ func EvalRetrievalCase(labels []*ChunkLabel, hits []*RetrievalHit, k int, docLev
 			continue
 		}
 		key := hitKey(h, docLevel)
-		rel := gradeByKey[key]
-		if h.Grade != GradeUnlabeled && !docLevel {
-			rel = h.Grade
+		rel, ok := gradeByKey[key]
+		if !ok || rel <= GradeIrrelevant {
+			continue
 		}
-		if rel > GradeIrrelevant {
-			if _, seen := hitKeys[key]; !seen {
-				hitKeys[key] = struct{}{}
-			}
-			if metric.HitRank == 0 {
-				metric.HitRank = i + 1
-			}
-			dcg += (math.Pow(2, float64(rel)) - 1) / math.Log2(float64(i+2))
+		if metric.HitRank == 0 {
+			metric.HitRank = i + 1
 		}
+		hitKeys[key] = struct{}{}
+		dcg += (math.Pow(2, float64(rel)) - 1) / math.Log2(float64(i+2))
 	}
-	metric.RecallHits = len(hits)
+	metric.RecallHits = len(hitKeys)
 	metric.Passed = metric.HitRank > 0
-	if metric.HitRank > 0 {
-		mrr := 10000 / metric.HitRank
-		_ = mrr
-	}
 
+	idealGrades := make([]int, 0, len(gradeByKey))
+	for _, g := range gradeByKey {
+		idealGrades = append(idealGrades, int(g))
+	}
 	sort.Sort(sort.Reverse(sort.IntSlice(idealGrades)))
 	if len(idealGrades) > k {
 		idealGrades = idealGrades[:k]

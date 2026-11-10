@@ -5035,11 +5035,12 @@ func (p *ListEvalCasesResponse) String() string {
 }
 
 type CreateEvalCaseRequest struct {
-	DatasetID int64            `thrift:"dataset_id,1,required" form:"dataset_id,required" json:"dataset_id,string,required" query:"dataset_id,required"`
-	Input     string           `thrift:"input,2,required" form:"input,required" json:"input,required" query:"input,required"`
-	Expected  *EvalExpectation `thrift:"expected,3,optional" form:"expected" json:"expected,omitempty" query:"expected"`
-	Scorers   []*EvalScorer    `thrift:"scorers,4,optional,list<EvalScorer>" form:"scorers" json:"scorers,omitempty" query:"scorers"`
-	Weight    *int16           `thrift:"weight,5,optional" form:"weight" json:"weight,omitempty" query:"weight"`
+	DatasetID int64             `thrift:"dataset_id,1,required" form:"dataset_id,required" json:"dataset_id,string,required" query:"dataset_id,required"`
+	Input     string            `thrift:"input,2,required" form:"input,required" json:"input,required" query:"input,required"`
+	Expected  *EvalExpectation  `thrift:"expected,3,optional" form:"expected" json:"expected,omitempty" query:"expected"`
+	Scorers   []*EvalScorer     `thrift:"scorers,4,optional,list<EvalScorer>" form:"scorers" json:"scorers,omitempty" query:"scorers"`
+	Weight    *int16            `thrift:"weight,5,optional" form:"weight" json:"weight,omitempty" query:"weight"`
+	Labels    []*EvalChunkLabel `thrift:"labels,6,optional,list<EvalChunkLabel>" form:"labels" json:"labels,omitempty" query:"labels"`
 }
 
 func NewCreateEvalCaseRequest() *CreateEvalCaseRequest {
@@ -5084,12 +5085,22 @@ func (p *CreateEvalCaseRequest) GetWeight() (v int16) {
 	return *p.Weight
 }
 
+var CreateEvalCaseRequest_Labels_DEFAULT []*EvalChunkLabel
+
+func (p *CreateEvalCaseRequest) GetLabels() (v []*EvalChunkLabel) {
+	if !p.IsSetLabels() {
+		return CreateEvalCaseRequest_Labels_DEFAULT
+	}
+	return p.Labels
+}
+
 var fieldIDToName_CreateEvalCaseRequest = map[int16]string{
 	1: "dataset_id",
 	2: "input",
 	3: "expected",
 	4: "scorers",
 	5: "weight",
+	6: "labels",
 }
 
 func (p *CreateEvalCaseRequest) IsSetExpected() bool {
@@ -5102,6 +5113,10 @@ func (p *CreateEvalCaseRequest) IsSetScorers() bool {
 
 func (p *CreateEvalCaseRequest) IsSetWeight() bool {
 	return p.Weight != nil
+}
+
+func (p *CreateEvalCaseRequest) IsSetLabels() bool {
+	return p.Labels != nil
 }
 
 func (p *CreateEvalCaseRequest) Read(iprot thrift.TProtocol) (err error) {
@@ -5162,6 +5177,14 @@ func (p *CreateEvalCaseRequest) Read(iprot thrift.TProtocol) (err error) {
 		case 5:
 			if fieldTypeId == thrift.I16 {
 				if err = p.ReadField5(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 6:
+			if fieldTypeId == thrift.LIST {
+				if err = p.ReadField6(iprot); err != nil {
 					goto ReadFieldError
 				}
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
@@ -5271,6 +5294,29 @@ func (p *CreateEvalCaseRequest) ReadField5(iprot thrift.TProtocol) error {
 	p.Weight = _field
 	return nil
 }
+func (p *CreateEvalCaseRequest) ReadField6(iprot thrift.TProtocol) error {
+	_, size, err := iprot.ReadListBegin()
+	if err != nil {
+		return err
+	}
+	_field := make([]*EvalChunkLabel, 0, size)
+	values := make([]EvalChunkLabel, size)
+	for i := 0; i < size; i++ {
+		_elem := &values[i]
+		_elem.InitDefault()
+
+		if err := _elem.Read(iprot); err != nil {
+			return err
+		}
+
+		_field = append(_field, _elem)
+	}
+	if err := iprot.ReadListEnd(); err != nil {
+		return err
+	}
+	p.Labels = _field
+	return nil
+}
 
 func (p *CreateEvalCaseRequest) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
@@ -5296,6 +5342,10 @@ func (p *CreateEvalCaseRequest) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField5(oprot); err != nil {
 			fieldId = 5
+			goto WriteFieldError
+		}
+		if err = p.writeField6(oprot); err != nil {
+			fieldId = 6
 			goto WriteFieldError
 		}
 	}
@@ -5413,6 +5463,33 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 5 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 5 end error: ", p), err)
+}
+
+func (p *CreateEvalCaseRequest) writeField6(oprot thrift.TProtocol) (err error) {
+	if p.IsSetLabels() {
+		if err = oprot.WriteFieldBegin("labels", thrift.LIST, 6); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteListBegin(thrift.STRUCT, len(p.Labels)); err != nil {
+			return err
+		}
+		for _, v := range p.Labels {
+			if err := v.Write(oprot); err != nil {
+				return err
+			}
+		}
+		if err := oprot.WriteListEnd(); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 6 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 6 end error: ", p), err)
 }
 
 func (p *CreateEvalCaseRequest) String() string {
@@ -5684,12 +5761,13 @@ func (p *CreateEvalCaseResponse) String() string {
 }
 
 type UpdateEvalCaseRequest struct {
-	CaseID   int64            `thrift:"case_id,1,required" form:"case_id,required" json:"case_id,string,required" query:"case_id,required"`
-	Input    *string          `thrift:"input,2,optional" form:"input" json:"input,omitempty" query:"input"`
-	Expected *EvalExpectation `thrift:"expected,3,optional" form:"expected" json:"expected,omitempty" query:"expected"`
-	Scorers  []*EvalScorer    `thrift:"scorers,4,optional,list<EvalScorer>" form:"scorers" json:"scorers,omitempty" query:"scorers"`
-	Weight   *int16           `thrift:"weight,5,optional" form:"weight" json:"weight,omitempty" query:"weight"`
-	Enabled  *bool            `thrift:"enabled,6,optional" form:"enabled" json:"enabled,omitempty" query:"enabled"`
+	CaseID   int64             `thrift:"case_id,1,required" form:"case_id,required" json:"case_id,string,required" query:"case_id,required"`
+	Input    *string           `thrift:"input,2,optional" form:"input" json:"input,omitempty" query:"input"`
+	Expected *EvalExpectation  `thrift:"expected,3,optional" form:"expected" json:"expected,omitempty" query:"expected"`
+	Scorers  []*EvalScorer     `thrift:"scorers,4,optional,list<EvalScorer>" form:"scorers" json:"scorers,omitempty" query:"scorers"`
+	Weight   *int16            `thrift:"weight,5,optional" form:"weight" json:"weight,omitempty" query:"weight"`
+	Enabled  *bool             `thrift:"enabled,6,optional" form:"enabled" json:"enabled,omitempty" query:"enabled"`
+	Labels   []*EvalChunkLabel `thrift:"labels,7,optional,list<EvalChunkLabel>" form:"labels" json:"labels,omitempty" query:"labels"`
 }
 
 func NewUpdateEvalCaseRequest() *UpdateEvalCaseRequest {
@@ -5748,6 +5826,15 @@ func (p *UpdateEvalCaseRequest) GetEnabled() (v bool) {
 	return *p.Enabled
 }
 
+var UpdateEvalCaseRequest_Labels_DEFAULT []*EvalChunkLabel
+
+func (p *UpdateEvalCaseRequest) GetLabels() (v []*EvalChunkLabel) {
+	if !p.IsSetLabels() {
+		return UpdateEvalCaseRequest_Labels_DEFAULT
+	}
+	return p.Labels
+}
+
 var fieldIDToName_UpdateEvalCaseRequest = map[int16]string{
 	1: "case_id",
 	2: "input",
@@ -5755,6 +5842,7 @@ var fieldIDToName_UpdateEvalCaseRequest = map[int16]string{
 	4: "scorers",
 	5: "weight",
 	6: "enabled",
+	7: "labels",
 }
 
 func (p *UpdateEvalCaseRequest) IsSetInput() bool {
@@ -5775,6 +5863,10 @@ func (p *UpdateEvalCaseRequest) IsSetWeight() bool {
 
 func (p *UpdateEvalCaseRequest) IsSetEnabled() bool {
 	return p.Enabled != nil
+}
+
+func (p *UpdateEvalCaseRequest) IsSetLabels() bool {
+	return p.Labels != nil
 }
 
 func (p *UpdateEvalCaseRequest) Read(iprot thrift.TProtocol) (err error) {
@@ -5841,6 +5933,14 @@ func (p *UpdateEvalCaseRequest) Read(iprot thrift.TProtocol) (err error) {
 		case 6:
 			if fieldTypeId == thrift.BOOL {
 				if err = p.ReadField6(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 7:
+			if fieldTypeId == thrift.LIST {
+				if err = p.ReadField7(iprot); err != nil {
 					goto ReadFieldError
 				}
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
@@ -5956,6 +6056,29 @@ func (p *UpdateEvalCaseRequest) ReadField6(iprot thrift.TProtocol) error {
 	p.Enabled = _field
 	return nil
 }
+func (p *UpdateEvalCaseRequest) ReadField7(iprot thrift.TProtocol) error {
+	_, size, err := iprot.ReadListBegin()
+	if err != nil {
+		return err
+	}
+	_field := make([]*EvalChunkLabel, 0, size)
+	values := make([]EvalChunkLabel, size)
+	for i := 0; i < size; i++ {
+		_elem := &values[i]
+		_elem.InitDefault()
+
+		if err := _elem.Read(iprot); err != nil {
+			return err
+		}
+
+		_field = append(_field, _elem)
+	}
+	if err := iprot.ReadListEnd(); err != nil {
+		return err
+	}
+	p.Labels = _field
+	return nil
+}
 
 func (p *UpdateEvalCaseRequest) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
@@ -5985,6 +6108,10 @@ func (p *UpdateEvalCaseRequest) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField6(oprot); err != nil {
 			fieldId = 6
+			goto WriteFieldError
+		}
+		if err = p.writeField7(oprot); err != nil {
+			fieldId = 7
 			goto WriteFieldError
 		}
 	}
@@ -6123,6 +6250,33 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 6 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 6 end error: ", p), err)
+}
+
+func (p *UpdateEvalCaseRequest) writeField7(oprot thrift.TProtocol) (err error) {
+	if p.IsSetLabels() {
+		if err = oprot.WriteFieldBegin("labels", thrift.LIST, 7); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteListBegin(thrift.STRUCT, len(p.Labels)); err != nil {
+			return err
+		}
+		for _, v := range p.Labels {
+			if err := v.Write(oprot); err != nil {
+				return err
+			}
+		}
+		if err := oprot.WriteListEnd(); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 7 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 7 end error: ", p), err)
 }
 
 func (p *UpdateEvalCaseRequest) String() string {

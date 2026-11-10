@@ -8,6 +8,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/internal/dal/model"
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/internal/dal/query"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/ptr"
 	"gorm.io/gorm"
 )
 
@@ -56,7 +57,7 @@ func (dao *ResultDAO) ListByRun(ctx context.Context, runID int64) ([]*entity.Res
 }
 
 func resultDo2Po(resultDO *entity.Result) *model.EvalResult {
-	return &model.EvalResult{
+	resultPO := &model.EvalResult{
 		ID:               resultDO.ID,
 		RunID:            resultDO.RunID,
 		CaseID:           resultDO.CaseID,
@@ -69,11 +70,23 @@ func resultDo2Po(resultDO *entity.Result) *model.EvalResult {
 		PromptTokens:     resultDO.PromptTokens,
 		CompletionTokens: resultDO.CompletionTokens,
 		Cost:             resultDO.Cost,
+		HitRank:          -1,
+		Ndcg:             -1,
+		RecallHits:       resultDO.RecallHits,
+		RecallTotal:      resultDO.RecallTotal,
+		Retrieved:        resultDO.Retrieved,
 	}
+	if resultDO.HitRank != nil {
+		resultPO.HitRank = int16(*resultDO.HitRank)
+	}
+	if resultDO.NDCG != nil {
+		resultPO.Ndcg = *resultDO.NDCG
+	}
+	return resultPO
 }
 
 func resultPo2Do(resultPO *model.EvalResult) *entity.Result {
-	return &entity.Result{
+	resultDO := &entity.Result{
 		ID:               resultPO.ID,
 		RunID:            resultPO.RunID,
 		CaseID:           resultPO.CaseID,
@@ -86,6 +99,16 @@ func resultPo2Do(resultPO *model.EvalResult) *entity.Result {
 		PromptTokens:     resultPO.PromptTokens,
 		CompletionTokens: resultPO.CompletionTokens,
 		Cost:             resultPO.Cost,
+		RecallHits:       resultPO.RecallHits,
+		RecallTotal:      resultPO.RecallTotal,
+		Retrieved:        resultPO.Retrieved,
 		CreatedAt:        resultPO.CreatedAt,
 	}
+	if resultPO.HitRank >= 0 {
+		resultDO.HitRank = ptr.Of(int32(resultPO.HitRank))
+	}
+	if resultPO.Ndcg >= 0 {
+		resultDO.NDCG = ptr.Of(resultPO.Ndcg)
+	}
+	return resultDO
 }

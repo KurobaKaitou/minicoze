@@ -42,11 +42,11 @@ func newSingleAgentDraft(db *gorm.DB, opts ...gen.DOOption) singleAgentDraft {
 	_singleAgentDraft.Knowledge = field.NewString(tableName, "knowledge")
 	_singleAgentDraft.Workflow = field.NewString(tableName, "workflow")
 	_singleAgentDraft.DatabaseConfig = field.NewString(tableName, "database_config")
-	_singleAgentDraft.ShortcutCommand = field.NewString(tableName, "shortcut_command")
 	_singleAgentDraft.BotMode = field.NewInt16(tableName, "bot_mode")
 	_singleAgentDraft.CreatedAt = field.NewInt64(tableName, "created_at")
 	_singleAgentDraft.UpdatedAt = field.NewInt64(tableName, "updated_at")
 	_singleAgentDraft.DeletedAt = field.NewField(tableName, "deleted_at")
+	_singleAgentDraft.ShortcutCommand = field.NewString(tableName, "shortcut_command")
 
 	_singleAgentDraft.fillFieldMap()
 
@@ -71,11 +71,11 @@ type singleAgentDraft struct {
 	Knowledge       field.String // Agent Knowledge Base Configuration (Stage 6, Empty for Now)
 	Workflow        field.String // Agent Workflow Configuration (Stage 8, Empty for Now)
 	DatabaseConfig  field.String // Agent Database Configuration (Stage 7, Empty for Now)
-	ShortcutCommand field.String // Shortcut Commands: [{name, description, content}] (Stage 6.5)
 	BotMode         field.Int16  // Bot Mode: 0-single agent 2-chatflow
 	CreatedAt       field.Int64  // Creation Time (Milliseconds)
 	UpdatedAt       field.Int64  // Update Time (Milliseconds)
 	DeletedAt       field.Field  // Deletion Time (Milliseconds)
+	ShortcutCommand field.String
 
 	fieldMap map[string]field.Expr
 }
@@ -106,11 +106,11 @@ func (s *singleAgentDraft) updateTableName(table string) *singleAgentDraft {
 	s.Knowledge = field.NewString(table, "knowledge")
 	s.Workflow = field.NewString(table, "workflow")
 	s.DatabaseConfig = field.NewString(table, "database_config")
-	s.ShortcutCommand = field.NewString(table, "shortcut_command")
 	s.BotMode = field.NewInt16(table, "bot_mode")
 	s.CreatedAt = field.NewInt64(table, "created_at")
 	s.UpdatedAt = field.NewInt64(table, "updated_at")
 	s.DeletedAt = field.NewField(table, "deleted_at")
+	s.ShortcutCommand = field.NewString(table, "shortcut_command")
 
 	s.fillFieldMap()
 
@@ -142,11 +142,11 @@ func (s *singleAgentDraft) fillFieldMap() {
 	s.fieldMap["knowledge"] = s.Knowledge
 	s.fieldMap["workflow"] = s.Workflow
 	s.fieldMap["database_config"] = s.DatabaseConfig
-	s.fieldMap["shortcut_command"] = s.ShortcutCommand
 	s.fieldMap["bot_mode"] = s.BotMode
 	s.fieldMap["created_at"] = s.CreatedAt
 	s.fieldMap["updated_at"] = s.UpdatedAt
 	s.fieldMap["deleted_at"] = s.DeletedAt
+	s.fieldMap["shortcut_command"] = s.ShortcutCommand
 }
 
 func (s singleAgentDraft) clone(db *gorm.DB) singleAgentDraft {

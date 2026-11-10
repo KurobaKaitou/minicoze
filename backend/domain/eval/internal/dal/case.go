@@ -117,6 +117,7 @@ func caseDo2Po(caseDO *entity.Case) *model.EvalCase {
 		Source:          int16(caseDO.Source),
 		SourceMessageID: caseDO.SourceMessageID,
 		Enabled:         caseDO.Enabled,
+		Labels:          caseDO.Labels,
 	}
 }
 
@@ -132,6 +133,7 @@ func casePo2Do(casePO *model.EvalCase) *entity.Case {
 		Source:          entity.CaseSource(casePO.Source),
 		SourceMessageID: casePO.SourceMessageID,
 		Enabled:         casePO.Enabled,
+		Labels:          casePO.Labels,
 		CreatedAt:       casePO.CreatedAt,
 		UpdatedAt:       casePO.UpdatedAt,
 	}

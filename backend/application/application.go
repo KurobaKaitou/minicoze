@@ -65,7 +65,7 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 	// observability
 	observabilitySVC := observability.InitService(conversationDomain, userDomain, agentDomain, modelDomain)
 	// eval
-	evalSVC := eval.InitService(ctx, infra.DB, userDomain, modelDomain, conversationDomain, agentDomain, chatSVC)
+	evalSVC := eval.InitService(ctx, infra.DB, userDomain, modelDomain, conversationDomain, agentDomain, chatSVC, knowledgeDomain)
 	return &basicServices{
 		infra:            infra,
 		userSVC:          userSVC,

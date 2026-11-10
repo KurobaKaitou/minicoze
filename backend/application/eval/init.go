@@ -8,6 +8,7 @@ import (
 	conversationService "github.com/KurobaKaitou/minicoze/backend/domain/conversation/service"
 	evalRepository "github.com/KurobaKaitou/minicoze/backend/domain/eval/repository"
 	evalService "github.com/KurobaKaitou/minicoze/backend/domain/eval/service"
+	knowledgeService "github.com/KurobaKaitou/minicoze/backend/domain/knowledge/service"
 	modelmgrService "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/service"
 	userService "github.com/KurobaKaitou/minicoze/backend/domain/user/service"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
@@ -19,7 +20,9 @@ func InitService(ctx context.Context, db *gorm.DB,
 	modelSVC modelmgrService.ModelService,
 	conversationSVC conversationService.ConversationService,
 	agentSVC agentService.SingleAgentService,
-	chatSVC *chatApp.ApplicationService) *ApplicationService {
+	chatSVC *chatApp.ApplicationService,
+	knowledgeSVC knowledgeService.KnowledgeService,
+) *ApplicationService {
 	ApplicationSVC.DomainSVC = evalService.NewEvalDomain(ctx, &evalService.Components{
 		DatasetRepo: evalRepository.NewDatasetRepo(db),
 		CaseRepo:    evalRepository.NewCaseRepo(db),
@@ -32,6 +35,7 @@ func InitService(ctx context.Context, db *gorm.DB,
 	ApplicationSVC.ConversationSVC = conversationSVC
 	ApplicationSVC.AgentSVC = agentSVC
 	ApplicationSVC.ChatSVC = chatSVC
+	ApplicationSVC.KnowledgeSVC = knowledgeSVC
 	// 崩溃恢复：把上次进程遗留的 pending/running 标 failed
 	if n, err := ApplicationSVC.DomainSVC.MarkInterruptedRuns(ctx); err != nil {
 		logs.CtxErrorf(ctx, "[eval] mark interrupted runs failed: %v", err)

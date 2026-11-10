@@ -132,7 +132,7 @@ func (dao *RunDAO) FinishRetrieval(ctx context.Context, runDO *entity.Run) error
 	r := dao.query.EvalRun
 	res, err := r.WithContext(ctx).
 		Where(r.ID.Eq(runDO.ID), r.Status.In(int16(entity.RunStatusPending), int16(entity.RunStatusRunning))).
-		Select(r.Status, r.CaseTotal, r.CasePassed, r.ScoreSum, r.MetricHit, r.MrrSum, r.RecallTotalSum, r.RecallTotalSum, r.NdcgSum, r.CompletedAt, r.UpdatedAt).
+		Select(r.Status, r.CaseTotal, r.CasePassed, r.ScoreSum, r.MetricHit, r.MrrSum, r.RecallHitsSum, r.RecallTotalSum, r.NdcgSum, r.CompletedAt, r.UpdatedAt).
 		Updates(runPO)
 	if err != nil {
 		return err
@@ -145,44 +145,58 @@ func (dao *RunDAO) FinishRetrieval(ctx context.Context, runDO *entity.Run) error
 
 func runDo2Po(runDO *entity.Run) *model.EvalRun {
 	return &model.EvalRun{
-		ID:           runDO.ID,
-		SpaceID:      runDO.SpaceID,
-		DatasetID:    runDO.DatasetID,
-		AgentID:      runDO.AgentID,
-		VersionID:    runDO.VersionID,
-		Version:      runDO.Version,
-		Status:       int16(runDO.Status),
-		JudgeModelID: runDO.JudgeModelID,
-		Config:       runDO.Config,
-		CaseTotal:    runDO.CaseTotal,
-		CasePassed:   runDO.CasePassed,
-		ScoreSum:     runDO.ScoreSum,
-		StartedAt:    runDO.StartedAt,
-		CompletedAt:  runDO.CompletedAt,
-		FailedReason: runDO.FailedReason,
-		CreatorID:    runDO.CreatorID,
+		ID:             runDO.ID,
+		SpaceID:        runDO.SpaceID,
+		DatasetID:      runDO.DatasetID,
+		AgentID:        runDO.AgentID,
+		VersionID:      runDO.VersionID,
+		Version:        runDO.Version,
+		Status:         int16(runDO.Status),
+		JudgeModelID:   runDO.JudgeModelID,
+		Config:         runDO.Config,
+		CaseTotal:      runDO.CaseTotal,
+		CasePassed:     runDO.CasePassed,
+		ScoreSum:       runDO.ScoreSum,
+		Mode:           int16(runDO.Mode),
+		MetricK:        runDO.MetricK,
+		MetricHit:      runDO.MetricHit,
+		MrrSum:         runDO.MrrSum,
+		RecallHitsSum:  runDO.RecallHitsSum,
+		RecallTotalSum: runDO.RecallTotalSum,
+		NdcgSum:        runDO.NDCGSum,
+		StartedAt:      runDO.StartedAt,
+		CompletedAt:    runDO.CompletedAt,
+		FailedReason:   runDO.FailedReason,
+		CreatorID:      runDO.CreatorID,
 	}
 }
 
 func runPo2Do(runPO *model.EvalRun) *entity.Run {
 	return &entity.Run{
-		ID:           runPO.ID,
-		SpaceID:      runPO.SpaceID,
-		DatasetID:    runPO.DatasetID,
-		AgentID:      runPO.AgentID,
-		VersionID:    runPO.VersionID,
-		Version:      runPO.Version,
-		Status:       entity.RunStatus(runPO.Status),
-		JudgeModelID: runPO.JudgeModelID,
-		Config:       runPO.Config,
-		CaseTotal:    runPO.CaseTotal,
-		CasePassed:   runPO.CasePassed,
-		ScoreSum:     runPO.ScoreSum,
-		StartedAt:    runPO.StartedAt,
-		CompletedAt:  runPO.CompletedAt,
-		FailedReason: runPO.FailedReason,
-		CreatorID:    runPO.CreatorID,
-		CreatedAt:    runPO.CreatedAt,
-		UpdatedAt:    runPO.UpdatedAt,
+		ID:             runPO.ID,
+		SpaceID:        runPO.SpaceID,
+		DatasetID:      runPO.DatasetID,
+		AgentID:        runPO.AgentID,
+		VersionID:      runPO.VersionID,
+		Version:        runPO.Version,
+		Status:         entity.RunStatus(runPO.Status),
+		JudgeModelID:   runPO.JudgeModelID,
+		Config:         runPO.Config,
+		CaseTotal:      runPO.CaseTotal,
+		CasePassed:     runPO.CasePassed,
+		ScoreSum:       runPO.ScoreSum,
+		Mode:           entity.DatasetMode(runPO.Mode),
+		MetricK:        runPO.MetricK,
+		MetricHit:      runPO.MetricHit,
+		MrrSum:         runPO.MrrSum,
+		RecallHitsSum:  runPO.RecallHitsSum,
+		RecallTotalSum: runPO.RecallTotalSum,
+		NDCGSum:        runPO.NdcgSum,
+		StartedAt:      runPO.StartedAt,
+		CompletedAt:    runPO.CompletedAt,
+		FailedReason:   runPO.FailedReason,
+		CreatorID:      runPO.CreatorID,
+		CreatedAt:      runPO.CreatedAt,
+		UpdatedAt:      runPO.UpdatedAt,
 	}
 }

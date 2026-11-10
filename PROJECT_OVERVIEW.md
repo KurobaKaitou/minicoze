@@ -473,7 +473,8 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 
 ## 6. 当前进度与未完事项
 
-> **状态时标**（2026-11-09）：阶段 0~8 全部完成（阶段 8 的 M1~M4 已验收；M5 RAG 专项为可选，未做）。
+> **状态时标**（2026-11-10）：阶段 0~8 全部完成（阶段 8 的 M1~M5 均已验收，M5 = 检索层评测
+> hit@k / MRR@k / recall@k / nDCG@k）。
 > 路线图为 **v2**（定位：可版本化、可观测、可评测的 Agent 架构平台）；下一步是 **阶段 9 · 统一图引擎**。
 > 分阶段进度以 **`ROADMAP.md`（v2）** 为准。原阶段 6 交接文档 `docs/knowledge/PLAN.md` 已从工作区删除，
 > 其要点已并入本文 §5。
@@ -514,7 +515,7 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 | SSE `workflow.node.*` | 节点级中间步骤事件，阶段 9 M4 落地 |
 | `AssembleHistory` | 无 token 预算裁剪，长会话可能超上下文（`chat.go:113`） |
 | `user_impl.go:77,99` | 两处 `// TODO fetch Icon url`，头像/空间图标 URL 未接 |
-| `domain/eval`（阶段 8 收尾） | M4 已完成（`CompareEvalRuns` + 对比抽屉）；**M5 RAG 专项（hit rate / MRR）为可选未做**；评分器单测 `scoring_test.go` 仍未补；m8e2e 脚本待写（跨数据集 `100000001`、`base_only`/`target_only`、非成员空间鉴权未运行时覆盖） |
+| `domain/eval`（阶段 8 收尾） | M4 已完成（`CompareEvalRuns` + 对比矩阵）；**M5 已完成**（2026-11-10：检索层 hit@k / MRR@k / recall@k / nDCG@k，真实语料逐 case 对账通过）；余账：评分器单测 `scoring_test.go` 仍未补、m8e2e / m5e2e 脚本待写（跨数据集 `100000001`、`base_only`/`target_only`、非成员空间鉴权、检索评测对账均未脚本化） |
 
 ### 已修复（旧版文档记录过的问题，2026-10-30 实测确认）
 

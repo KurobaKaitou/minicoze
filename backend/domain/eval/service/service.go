@@ -36,6 +36,7 @@ type CreateCaseParams struct {
 	Weight    int16
 	Source    entity.CaseSource
 	SourceMsg int64
+	Labels    []*entity.ChunkLabel
 }
 
 type UpdateCaseParams struct {
@@ -45,6 +46,7 @@ type UpdateCaseParams struct {
 	Scorers  []*entity.Scorer
 	Weight   *int16
 	Enabled  *bool
+	Labels   []*entity.ChunkLabel
 }
 
 type CreateRunParams struct {

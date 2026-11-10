@@ -111,6 +111,8 @@ type Result struct {
 	HitRank          *int32          // 首个相关 chunk 名次；NULL=未评测/未标注，0=未命中，>0=命中
 	NDCG             *int32          // 万分比（0..10000）；NULL = 不适用
 	Retrieved        []*RetrievalHit // top-k 快照
+	RecallHits       int32
+	RecallTotal      int32
 	CreatedAt        int64
 
 	CaseInput string // 报告接口回填, 不落库

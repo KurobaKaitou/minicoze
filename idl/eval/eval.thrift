@@ -128,6 +128,7 @@ struct CreateEvalCaseRequest {
     3: optional EvalExpectation expected
     4: optional list<EvalScorer> scorers
     5: optional i16 weight
+    6: optional list<EvalChunkLabel> labels
 }
 
 struct CreateEvalCaseResponse {
@@ -143,6 +144,7 @@ struct UpdateEvalCaseRequest {
     4: optional list<EvalScorer> scorers
     5: optional i16 weight
     6: optional bool enabled
+    7: optional list<EvalChunkLabel> labels
 }
 
 struct UpdateEvalCaseResponse {

@@ -50,6 +50,20 @@ func (s *serviceImpl) CreateDataset(ctx context.Context, params CreateDatasetPar
 	} else if len(knowledgeIDs) == 0 {
 		return nil, invalidParam("retrieval dataset requires knowledge_ids")
 	}
+	if mode == entity.DatasetModeRetrieval {
+		if retrieval == nil {
+			retrieval = &entity.RetrievalConfig{}
+		}
+		if retrieval.TopK <= 0 {
+			retrieval.TopK = 10
+		}
+		if retrieval.K <= 0 {
+			retrieval.K = 5
+		}
+		if retrieval.MinRerank <= 0 {
+			retrieval.MinRerank = 0.3
+		}
+	}
 	datasetDO := &entity.Dataset{
 		SpaceID:      params.SpaceID,
 		AgentID:      params.AgentID,
@@ -153,6 +167,7 @@ func (s *serviceImpl) CreateCase(ctx context.Context, params CreateCaseParams) (
 		Source:          source,
 		SourceMessageID: params.SourceMsg,
 		Enabled:         true,
+		Labels:          params.Labels,
 	}
 	if err := caseDO.Validate(); err != nil {
 		return nil, invalidParam(err.Error())
@@ -186,6 +201,9 @@ func (s *serviceImpl) UpdateCase(ctx context.Context, params UpdateCaseParams) (
 	if params.Enabled != nil {
 		caseDO.Enabled = *params.Enabled
 	}
+	if params.Labels != nil {
+		caseDO.Labels = params.Labels
+	}
 	if err := s.CaseRepo.Update(ctx, caseDO); err != nil {
 		return nil, err
 	}
@@ -214,8 +232,15 @@ func (s *serviceImpl) ListCases(ctx context.Context, datasetID int64, enabledOnl
 }
 
 func (s *serviceImpl) CreateRun(ctx context.Context, params CreateRunParams) (*entity.Run, error) {
-	if params.DatasetID <= 0 || params.VersionID <= 0 {
-		return nil, invalidParam("dataset id and version id is required")
+	if params.DatasetID <= 0 {
+		return nil, invalidParam("dataset id is required")
+	}
+	mode := entity.DatasetMode(params.Mode)
+	if mode != entity.DatasetModeRetrieval {
+		mode = entity.DatasetModeChat
+		if params.VersionID <= 0 {
+			return nil, invalidParam("dataset id and version id is required")
+		}
 	}
 	runDO := &entity.Run{
 		SpaceID:      params.SpaceID,
@@ -227,6 +252,8 @@ func (s *serviceImpl) CreateRun(ctx context.Context, params CreateRunParams) (*e
 		JudgeModelID: params.JudgeModelID,
 		Config:       params.Config,
 		CaseTotal:    params.CaseTotal,
+		Mode:         mode,
+		MetricK:      params.MetricK,
 		CreatorID:    params.CreatorID,
 	}
 	if err := s.RunRepo.Create(ctx, runDO); err != nil {

@@ -77,3 +77,28 @@ ALTER TABLE eval_result
 COMMENT ON COLUMN eval_result.hit_rank IS 'Rank of First Relevant Chunk in top-k; NULL = not evaluated, 0 = miss';
 COMMENT ON COLUMN eval_result.ndcg IS 'Per-case nDCG@k in 1e-4 units (0..10000); NULL = not applicable';
 COMMENT ON COLUMN eval_result.retrieved IS 'Top-k Retrieval Snapshot: [{slice_id, document_id, score, grade}]';
+
+-- ------------------------------------------------------------
+-- 5. 修订（2026-11-10，M5 落地时补的坑）
+--   a) 补 per-case recall 的分子/分母列（idl 里的 EvalResult.recall_hits / recall_total 要落库）
+--   b) hit_rank / ndcg 改「非空 + 哨兵值」：
+--      生成出来的 PO 是 non-pointer int16 / int32，DB 里 NULL 扫描会直接报错，
+--      而 chat 评测的 result 这两列天然是 NULL → 会把阶段 8 M1~M4 的报告一起带崩。
+--      改用 -1 = 「未评测 / 未标注」，0 = 未命中 / nDCG 0，>0 = 正常值；TO 层把 -1 映射成「缺省」。
+-- ------------------------------------------------------------
+ALTER TABLE eval_result ADD COLUMN IF NOT EXISTS recall_hits  integer NOT NULL DEFAULT 0;
+ALTER TABLE eval_result ADD COLUMN IF NOT EXISTS recall_total integer NOT NULL DEFAULT 0;
+
+COMMENT ON COLUMN eval_result.recall_hits IS 'Relevant Chunks Hit Within top-k (per case)';
+COMMENT ON COLUMN eval_result.recall_total IS 'Labeled Relevant Chunks of This Case; 0 = unlabeled / not applicable';
+
+UPDATE eval_result SET hit_rank = -1 WHERE hit_rank IS NULL;
+UPDATE eval_result SET ndcg = -1 WHERE ndcg IS NULL;
+
+ALTER TABLE eval_result ALTER COLUMN hit_rank SET DEFAULT -1;
+ALTER TABLE eval_result ALTER COLUMN ndcg SET DEFAULT -1;
+ALTER TABLE eval_result ALTER COLUMN hit_rank SET NOT NULL;
+ALTER TABLE eval_result ALTER COLUMN ndcg SET NOT NULL;
+
+COMMENT ON COLUMN eval_result.hit_rank IS 'Rank of First Relevant Chunk in top-k; -1 = not evaluated / unlabeled, 0 = miss';
+COMMENT ON COLUMN eval_result.ndcg IS 'Per-case nDCG@k in 1e-4 units (0..10000); -1 = not applicable';

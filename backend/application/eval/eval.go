@@ -163,6 +163,7 @@ func (s *ApplicationService) CreateEvalCase(ctx context.Context, req *eval.Creat
 		Scorers:   scorersToDO(req.GetScorers()),
 		Weight:    req.GetWeight(),
 		Source:    entity.CaseSourceManual,
+		Labels:    labelsToDO(req.GetLabels()),
 	})
 	if err != nil {
 		return nil, err
@@ -199,6 +200,12 @@ func (s *ApplicationService) UpdateEvalCase(ctx context.Context, req *eval.Updat
 	}
 	if req.Enabled != nil {
 		params.Enabled = req.Enabled
+	}
+	if req.Labels != nil {
+		params.Labels = labelsToDO(req.Labels)
+		if params.Labels == nil {
+			params.Labels = []*entity.ChunkLabel{}
+		}
 	}
 	caseDO, err := s.DomainSVC.UpdateCase(ctx, params)
 	if err != nil {
@@ -857,6 +864,9 @@ func caseDo2To(caseDO *entity.Case) *eval.EvalCase {
 	if caseDO.SourceMessageID > 0 {
 		caseTO.SourceMessageID = &caseDO.SourceMessageID
 	}
+	if caseDO.Labels != nil {
+		caseTO.Labels = labelsToTo(caseDO.Labels)
+	}
 	return caseTO
 }
 
@@ -886,6 +896,21 @@ func resultDo2To(resultDO *entity.Result) *eval.EvalResult {
 	}
 	if resultDO.Cost > 0 {
 		resultTO.Cost = &resultDO.Cost
+	}
+	if resultDO.HitRank != nil {
+		hitRank := int16(*resultDO.HitRank)
+		resultTO.HitRank = &hitRank
+	}
+	if resultDO.NDCG != nil {
+		ndcg := float64(*resultDO.NDCG) / 10000
+		resultTO.Ndcg = &ndcg
+	}
+	if resultDO.RecallTotal > 0 {
+		resultTO.RecallHits = ptr.Of(resultDO.RecallHits)
+		resultTO.RecallTotal = ptr.Of(resultDO.RecallTotal)
+	}
+	if len(resultDO.Retrieved) > 0 {
+		resultTO.Retrieved = hitsToTo(resultDO.Retrieved)
 	}
 	return resultTO
 }
@@ -985,6 +1010,18 @@ func runDo2To(runDO *entity.Run) *eval.EvalRun {
 		runTO.PassRate = &passRate
 		runTO.AvgScore = &avgScore
 	}
+	if runDO.Mode > 0 {
+		runTO.Mode = ptr.Of(int16(runDO.Mode))
+	}
+	if runDO.MetricK > 0 {
+		runTO.MetricK = ptr.Of(runDO.MetricK)
+	}
+	if runDO.Mode == entity.DatasetModeRetrieval && runDO.CaseTotal > 0 {
+		hitRate, mrr := runDO.HitRate(), runDO.MRR()
+		recall, ndcg := runDO.RecallRate(), runDO.NDCGAvg()
+		runTO.HitAtK, runTO.MrrAtK = &hitRate, &mrr
+		runTO.RecallAtK, runTO.NdcgAtK = &recall, &ndcg
+	}
 	if runDO.StartedAt > 0 {
 		runTO.StartedAt = &runDO.StartedAt
 	}
@@ -1044,6 +1081,36 @@ func retrieveConfigTo2Do(configTO *eval.EvalRetrievalConfig) *entity.RetrievalCo
 	return configDO
 }
 
+func labelsToTo(list []*entity.ChunkLabel) []*eval.EvalChunkLabel {
+	out := make([]*eval.EvalChunkLabel, 0, len(list))
+	for _, label := range list {
+		if label == nil {
+			continue
+		}
+		item := &eval.EvalChunkLabel{SliceID: label.SliceID, Grade: ptr.Of(label.Grade)}
+		if label.DocumentID > 0 {
+			item.DocumentID = ptr.Of(label.DocumentID)
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+func labelsToDO(list []*eval.EvalChunkLabel) []*entity.ChunkLabel {
+	out := make([]*entity.ChunkLabel, 0, len(list))
+	for _, item := range list {
+		if item == nil || item.GetSliceID() <= 0 {
+			continue
+		}
+		out = append(out, &entity.ChunkLabel{
+			SliceID:    item.GetSliceID(),
+			DocumentID: item.GetDocumentID(),
+			Grade:      item.GetGrade(),
+		})
+	}
+	return out
+}
+
 func retrieveConfigDo2To(configDO *entity.RetrievalConfig) *eval.EvalRetrievalConfig {
 	return &eval.EvalRetrievalConfig{
 		TopK:      &configDO.TopK,
@@ -1052,4 +1119,22 @@ func retrieveConfigDo2To(configDO *entity.RetrievalConfig) *eval.EvalRetrievalCo
 		MinRerank: &configDO.MinRerank,
 		DocLevel:  &configDO.DocLevel,
 	}
+}
+
+func hitsToTo(list []*entity.RetrievalHit) []*eval.EvalRetrievalHit {
+	out := make([]*eval.EvalRetrievalHit, 0, len(list))
+	for _, hit := range list {
+		if hit == nil {
+			continue
+		}
+		item := &eval.EvalRetrievalHit{SliceID: hit.SliceID, Score: ptr.Of(hit.Score)}
+		if hit.DocumentID > 0 {
+			item.DocumentID = ptr.Of(hit.DocumentID)
+		}
+		if hit.Grade >= 0 {
+			item.Grade = ptr.Of(hit.Grade)
+		}
+		out = append(out, item)
+	}
+	return out
 }

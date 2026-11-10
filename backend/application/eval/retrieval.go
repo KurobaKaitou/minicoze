@@ -115,6 +115,12 @@ func (s *ApplicationService) executeRetrievalRun(ctx context.Context, runID int6
 		if resultDO == nil {
 			continue
 		}
+		if resultDO.Status == int16(entity.ResultStatusError) {
+			if err := s.DomainSVC.CreateResult(ctx, resultDO); err != nil {
+				logs.CtxWarnf(ctx, "[eval] retrieve run %d case %d save result: %v", runID, caseDO.ID, err)
+			}
+			continue
+		}
 		if hasRelevantLabelsLocal(labels) {
 			labeled++
 			if m.HitRank > 0 {
@@ -182,8 +188,10 @@ func (s *ApplicationService) runOneRetrievalCase(ctx context.Context, runDO *ent
 		grade := entity.GradeUnlabeled
 		if g, ok := sliceGrade[c.SliceID]; ok {
 			grade = g
-		} else if g, ok := docGrade[c.DocumentID]; ok {
-			grade = g
+		} else if config.DocLevel {
+			if g, ok := docGrade[c.DocumentID]; ok {
+				grade = g
+			}
 		}
 		hits = append(hits, &entity.RetrievalHit{
 			SliceID:    c.SliceID,
@@ -208,6 +216,8 @@ func (s *ApplicationService) runOneRetrievalCase(ctx context.Context, runDO *ent
 	retrievalCase := entity.EvalRetrievalCase(labels, hits, k, config.DocLevel)
 	resultDO.HitRank = ptr.Of(int32(retrievalCase.HitRank))
 	resultDO.NDCG = ptr.Of(int32(retrievalCase.NDCG1e4))
+	resultDO.RecallHits = int32(retrievalCase.RecallHits)
+	resultDO.RecallTotal = int32(retrievalCase.RecallTotal)
 	resultDO.Score = int16(retrievalCase.Score)
 	if retrievalCase.Passed {
 		resultDO.Status = int16(entity.ResultStatusPassed)
@@ -222,9 +232,9 @@ func (s *ApplicationService) runOneRetrievalCase(ctx context.Context, runDO *ent
 
 func resolveRetrievalConfig(reqConfig, datasetConfig *entity.RetrievalConfig) *entity.RetrievalConfig {
 	config := &entity.RetrievalConfig{TopK: 10, K: 5, MinRerank: 0.3}
-	for _, src := range []*entity.RetrievalConfig{datasetConfig, reqConfig} {
+	apply := func(src *entity.RetrievalConfig) {
 		if src == nil {
-			continue
+			return
 		}
 		if src.TopK > 0 {
 			config.TopK = src.TopK
@@ -235,9 +245,15 @@ func resolveRetrievalConfig(reqConfig, datasetConfig *entity.RetrievalConfig) *e
 		if src.MinRerank > 0 {
 			config.MinRerank = src.MinRerank
 		}
-		config.Routes = src.Routes
-		config.DocLevel = src.DocLevel
+		if src.Routes != nil {
+			config.Routes = src.Routes
+		}
+		if src.DocLevel {
+			config.DocLevel = true // 只能「开启」，不会被请求里的 false 覆盖掉
+		}
 	}
+	apply(datasetConfig)
+	apply(reqConfig)
 	return config
 }
 
