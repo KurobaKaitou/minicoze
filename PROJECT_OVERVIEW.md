@@ -515,7 +515,7 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 | SSE `workflow.node.*` | 节点级中间步骤事件，阶段 9 M4 落地 |
 | `AssembleHistory` | 无 token 预算裁剪，长会话可能超上下文（`chat.go:113`） |
 | `user_impl.go:77,99` | 两处 `// TODO fetch Icon url`，头像/空间图标 URL 未接 |
-| `domain/eval`（阶段 8 收尾） | M4 已完成（`CompareEvalRuns` + 对比矩阵）；**M5 已完成**（2026-11-10：检索层 hit@k / MRR@k / recall@k / nDCG@k，真实语料逐 case 对账通过）；余账：评分器单测 `scoring_test.go` 仍未补、m8e2e / m5e2e 脚本待写（跨数据集 `100000001`、`base_only`/`target_only`、非成员空间鉴权、检索评测对账均未脚本化） |
+| `domain/eval`（阶段 8 收尾） | M4 / M5 **均已完成**（对比矩阵 + 检索层 hit@k·MRR@k·recall@k·nDCG@k，真实语料逐 case 对账通过）；`probe/m8e2e.py` 已跑通（8 OK / 0 FAIL）；余账：评分器单测 `scoring_test.go` 未补、`m5e2e` 脚本未写（检索评测对账目前是手工脚本） |
 
 ### 已修复（旧版文档记录过的问题，2026-10-30 实测确认）
 

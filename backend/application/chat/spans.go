@@ -24,7 +24,7 @@ func newSpanCollector(runID, spaceID int64, modelName string) *spanCollector {
 	}
 }
 
-func (c *spanCollector) addLLMSpan(start, end int64, tokens *conversationEntity.Usage, status conversationEntity.SpanStatus, meta map[string]any) {
+func (c *spanCollector) AddLLMSpan(start, end int64, tokens *conversationEntity.Usage, status conversationEntity.SpanStatus, meta map[string]any) {
 	if c == nil {
 		return
 	}
@@ -46,7 +46,7 @@ func (c *spanCollector) addLLMSpan(start, end int64, tokens *conversationEntity.
 	c.spans = append(c.spans, span)
 }
 
-func (c *spanCollector) addToolSpan(start, end int64, name string, status conversationEntity.SpanStatus, meta map[string]any) {
+func (c *spanCollector) AddToolSpan(start, end int64, name string, status conversationEntity.SpanStatus, meta map[string]any) {
 	if c == nil {
 		return
 	}
@@ -123,18 +123,4 @@ func encodeSpanMeta(meta map[string]any) string {
 		return "{}"
 	}
 	return string(raw)
-}
-
-func toolSpanStatus(errMsg string) conversationEntity.SpanStatus {
-	if errMsg != "" {
-		return conversationEntity.SpanStatusError
-	}
-	return conversationEntity.SpanStatusOK
-}
-
-func truncateForMeta(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "..."
 }

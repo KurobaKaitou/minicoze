@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 
+	"github.com/KurobaKaitou/minicoze/backend/application/chat/orchestrator"
 	singleagent "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/service"
 	conversation "github.com/KurobaKaitou/minicoze/backend/domain/conversation/service"
 	knowledge "github.com/KurobaKaitou/minicoze/backend/domain/knowledge/service"
@@ -18,5 +19,8 @@ func InitService(ctx context.Context, conversationSvc conversation.ConversationS
 	ApplicationSVC.PluginSVC = pluginSVC
 	ApplicationSVC.KnowledgeSVC = knowledgeSVC
 	ApplicationSVC.Executor = executor
+	if ApplicationSVC.Orchestrators == nil {
+		ApplicationSVC.Orchestrators = orchestrator.NewDefaultRegistry()
+	}
 	return ApplicationSVC
 }
