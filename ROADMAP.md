@@ -54,7 +54,7 @@
 | 6.5 | 提示词库 + 快捷指令 | ✅ 完成（2026-10-30：`prompt_resource` 表 + 资源库提示词 Tab 对接真后端） |
 | 7 | 可观测性基座（token/成本面板 + trace span） | ✅ 完成（2026-11-04，验收 14 OK / 0 FAIL / 1 SKIP） |
 | 8 | 评测体系 | ✅ 完成（M1 数据集/用例 + M2 执行器 + M3 评分器 + M4 报告对比 + M5 检索层评测，2026-11-10） |
-| 9 | 统一图引擎（工作流执行器） | 🔄 M0 已落地 · M1a 建表/IDL 就绪 |
+| 9 | 统一图引擎（工作流执行器） | 🔄 M0 编排抽象 ✅ + M1a 三态/快照/引用 ✅（`probe/w1e2e` 16 OK）；下一步 M1b 执行表 → M2 解释器 |
 | 10 | 架构即快照（编排图 + 架构编辑器） | ⬜ 未开始 |
 | 11 | 应用与发布 + 触发器 | ⬜ 未开始 |
 | 12 | 记忆与变量 | ⬜ 未开始 |
@@ -414,7 +414,19 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
   `chat.go` 882 → 588 行、编排层 535 行，历史→`schema.Message` 组装另拆 `chat/context.go`。
   实测：真实链路 run 119 对账（SSE 顺序 170 事件 / usage 220·167 = llm span / trace_span 2 条 / message 2 条）。
   余账：`chat` 包单测未补、工具路径无真实 plugin 未跑通、评测套件前后对账未做
-- M1 表 + 快照 → M2 DAG 解释器（线性 + 分支）→ M3 节点类型第一批（LLM / 代码 / HTTP / 知识检索 / 条件）→
+- **M1a · 三态 + 快照 + 引用 ✅（2026-11-13）**——五表（meta/draft/snapshot/version/reference）+ 领域四层 +
+  `application/workflow` + 8 个 handler 绑定；`SaveWithSnapshot` 单事务（插不可变快照 + `base_commit_id`
+  乐观锁推进草稿，`RowsAffected==0` → `1100000002` 冲突拒绝）、`CreateAndPublish` 单事务（版本行 +
+  `latest_version` 回写，唯一索引兜底 + 重读重试）、`CascadeDelete` 单事务（引用检查 → 软删 ×3 → 出边
+  物理清空，snapshot 按设计不删）；commit_id 用 IDGen 雪花。
+  实测 `probe/w1e2e` **16 OK / 0 FAIL / 0 SKIP**：save×2 乐观锁推进 + 过期冲突拒绝且不留痕 +
+  publish 缺省/指定 commit 两路径快照行为对账（versions=2、snapshots=3、kind [1,1,3]）+ 空画布
+  `1100000005` + 引用拦截 `1100000004` + 级联删除后 not found。IDL 已入 `api.thrift` 聚合注册，
+  并对齐全仓响应壳（`{code,msg,data}`）与 required/optional 约定（按 DDL 可空性：not null → required，
+  仅真可空 text 列 optional）。
+  余账：`service_impl.go:210` 的 `return nil, 0, err` 应为 `getErr`（分支不可达，顺手修）；
+  `SaveDraft` 尚未按画布重算 `workflow_reference` 出边（M3 节点引用落地时一起）
+- M1b 执行表（列形状等 M2 解释器定形）→ M2 DAG 解释器（线性 + 分支）→ M3 节点类型第一批（LLM / 代码 / HTTP / 知识检索 / 条件）→
   M4 节点级 trace 落 span + SSE `workflow.node.*`（还 v1 的"轨迹里中间步骤不可见"欠账）→
   M5 试运行 + FlowGram 画布对接真后端（画布前端已存在）。
 

@@ -31,7 +31,8 @@ export const templateApi = {
 
 export interface SearchItem {
   type: 'bot' | 'workflow' | 'knowledge' | 'plugin' | 'prompt';
-  id: number;
+  /** 工作流 id 已字符串化，其余为 number */
+  id: number | string;
   name: string;
   description: string;
   /** 跳转路由 */

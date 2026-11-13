@@ -4,10 +4,11 @@ package minicoze
 
 import (
 	"context"
+	"net/http"
 
 	workflow "github.com/KurobaKaitou/minicoze/backend/api/model/workflow"
+	application "github.com/KurobaKaitou/minicoze/backend/application/workflow"
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/cloudwego/hertz/pkg/protocol/consts"
 )
 
 // CreateWorkflow .
@@ -17,13 +18,17 @@ func CreateWorkflow(ctx context.Context, c *app.RequestContext) {
 	var req workflow.CreateWorkflowRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+	resp, err := application.ApplicationSVC.CreateWorkflow(ctx, &req)
+
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
 		return
 	}
 
-	resp := new(workflow.CreateWorkflowResponse)
-
-	c.JSON(consts.StatusOK, resp)
+	c.JSON(http.StatusOK, resp)
 }
 
 // GetWorkflow .
@@ -33,13 +38,17 @@ func GetWorkflow(ctx context.Context, c *app.RequestContext) {
 	var req workflow.GetWorkflowRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
 		return
 	}
 
-	resp := new(workflow.GetWorkflowResponse)
+	resp, err := application.ApplicationSVC.GetWorkflow(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
-	c.JSON(consts.StatusOK, resp)
+	c.JSON(http.StatusOK, resp)
 }
 
 // ListWorkflows .
@@ -49,13 +58,17 @@ func ListWorkflows(ctx context.Context, c *app.RequestContext) {
 	var req workflow.ListWorkflowsRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
 		return
 	}
 
-	resp := new(workflow.ListWorkflowsResponse)
+	resp, err := application.ApplicationSVC.ListWorkflows(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
-	c.JSON(consts.StatusOK, resp)
+	c.JSON(http.StatusOK, resp)
 }
 
 // DeleteWorkflow .
@@ -65,13 +78,17 @@ func DeleteWorkflow(ctx context.Context, c *app.RequestContext) {
 	var req workflow.DeleteWorkflowRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
 		return
 	}
 
-	resp := new(workflow.DeleteWorkflowResponse)
+	resp, err := application.ApplicationSVC.DeleteWorkflow(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
-	c.JSON(consts.StatusOK, resp)
+	c.JSON(http.StatusOK, resp)
 }
 
 // SaveDraft .
@@ -81,13 +98,18 @@ func SaveDraft(ctx context.Context, c *app.RequestContext) {
 	var req workflow.SaveDraftRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
 		return
 	}
 
-	resp := new(workflow.SaveDraftResponse)
+	resp, err := application.ApplicationSVC.SaveDraft(ctx, &req)
 
-	c.JSON(consts.StatusOK, resp)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
 }
 
 // PublishWorkflow .
@@ -97,13 +119,17 @@ func PublishWorkflow(ctx context.Context, c *app.RequestContext) {
 	var req workflow.PublishWorkflowRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
 		return
 	}
 
-	resp := new(workflow.PublishWorkflowResponse)
+	resp, err := application.ApplicationSVC.PublishWorkflow(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
 
-	c.JSON(consts.StatusOK, resp)
+	c.JSON(http.StatusOK, resp)
 }
 
 // ListVersions .
@@ -113,13 +139,16 @@ func ListVersions(ctx context.Context, c *app.RequestContext) {
 	var req workflow.ListVersionsRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+	resp, err := application.ApplicationSVC.ListVersions(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
 		return
 	}
 
-	resp := new(workflow.ListVersionsResponse)
-
-	c.JSON(consts.StatusOK, resp)
+	c.JSON(http.StatusOK, resp)
 }
 
 // ListSnapshots .
@@ -129,11 +158,14 @@ func ListSnapshots(ctx context.Context, c *app.RequestContext) {
 	var req workflow.ListSnapshotsRequest
 	err = c.BindAndValidate(&req)
 	if err != nil {
-		c.String(consts.StatusBadRequest, err.Error())
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+	resp, err := application.ApplicationSVC.ListSnapshots(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
 		return
 	}
 
-	resp := new(workflow.ListSnapshotsResponse)
-
-	c.JSON(consts.StatusOK, resp)
+	c.JSON(http.StatusOK, resp)
 }

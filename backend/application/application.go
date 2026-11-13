@@ -15,6 +15,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/application/plugin"
 	"github.com/KurobaKaitou/minicoze/backend/application/prompt"
 	"github.com/KurobaKaitou/minicoze/backend/application/user"
+	"github.com/KurobaKaitou/minicoze/backend/application/workflow"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/ctxcache"
 )
 
@@ -30,6 +31,7 @@ type basicServices struct {
 	promptSVC        *prompt.ApplicationService
 	observabilitySVC *observability.ApplicationService
 	evalSVC          *eval.ApplicationService
+	workflowSVC      *workflow.ApplicationService
 }
 
 func Init(ctx context.Context) (err error) {
@@ -66,6 +68,8 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 	observabilitySVC := observability.InitService(conversationDomain, userDomain, agentDomain, modelDomain)
 	// eval
 	evalSVC := eval.InitService(ctx, infra.DB, userDomain, modelDomain, conversationDomain, agentDomain, chatSVC, knowledgeDomain)
+	// workflow
+	workflowSVC := workflow.InitService(ctx, infra.DB, infra.IDGenSVC, userDomain)
 	return &basicServices{
 		infra:            infra,
 		userSVC:          userSVC,
@@ -78,5 +82,6 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 		promptSVC:        promptSVC,
 		observabilitySVC: observabilitySVC,
 		evalSVC:          evalSVC,
+		workflowSVC:      workflowSVC,
 	}, nil
 }

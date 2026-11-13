@@ -2,17 +2,18 @@ import { http } from 'msw';
 import { db } from '../data';
 import { fail, ok } from '../helpers';
 import type {
-  Workflow,
-  WorkflowGraphJSON,
-  WorkflowPublishRecord,
-} from '@/service/types';
+  WorkflowDraftInfo,
+  WorkflowMeta,
+  WorkflowVersionInfo,
+} from '@/service/workflow';
+import type { WorkflowGraphJSON } from '@/service/types';
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = Date.now();
 
 /**
- * 种子工作流：FlowGram 自由布局文档 JSON。
- * nodes[].data 即节点表单值（title/model/prompt 等）。
+ * 种子工作流（M1a 契约）：meta 与画布分离 ——
+ * 画布是整张图一个 JSON 文本（draft.schema_json），版本冗余整份画布。
  */
 const weatherGraph: WorkflowGraphJSON = {
   nodes: [
@@ -108,65 +109,111 @@ const reportGraph: WorkflowGraphJSON = {
   ],
 };
 
-db.workflows.push(
-  {
-    workflow_id: 1,
-    space_id: 1,
-    name: '天气查询工作流',
-    description: '城市 → 天气分析 → 建议',
-    status: 'published',
-    graph: weatherGraph,
-    created_at: now - 6 * DAY,
-    updated_at: now - 3 * 60 * 60 * 1000,
-  },
-  {
-    workflow_id: 2,
-    space_id: 1,
-    name: '周报生成工作流',
-    description: '工作记录 → 清洗 → 校验 → 生成周报',
-    status: 'draft',
-    graph: reportGraph,
-    created_at: now - 4 * DAY,
-    updated_at: now - 1 * DAY,
-  },
-);
+const blankGraph = (): WorkflowGraphJSON => ({
+  nodes: [
+    {
+      id: 'start_0',
+      type: 'start',
+      position: { x: 120, y: 220 },
+      data: { title: '开始', inputs: [] },
+    },
+    {
+      id: 'end_0',
+      type: 'end',
+      position: { x: 680, y: 220 },
+      data: { title: '结束', outputs: [] },
+    },
+  ],
+  edges: [],
+});
 
-const publishRecords: WorkflowPublishRecord[] = [
+const weatherMeta: WorkflowMeta = {
+  id: '1',
+  space_id: '1',
+  creator_id: '1',
+  name: '天气查询工作流',
+  description: '城市 → 天气分析 → 建议',
+  latest_version: 'v1',
+  created_at: now - 6 * DAY,
+  updated_at: now - 3 * 60 * 60 * 1000,
+};
+
+const reportMeta: WorkflowMeta = {
+  id: '2',
+  space_id: '1',
+  creator_id: '1',
+  name: '周报生成工作流',
+  description: '工作记录 → 清洗 → 校验 → 生成周报',
+  latest_version: '',
+  created_at: now - 4 * DAY,
+  updated_at: now - 1 * DAY,
+};
+
+db.workflows.push(weatherMeta, reportMeta);
+
+/** 草稿工作区与快照：mock 里按 workflow_id 存，不进 db（develop 全局搜索不需要它们） */
+const drafts = new Map<string, WorkflowDraftInfo>([
+  [
+    '1',
+    {
+      workflow_id: '1',
+      commit_id: 'c-2',
+      schema_json: JSON.stringify(weatherGraph),
+      created_at: weatherMeta.created_at,
+      updated_at: weatherMeta.updated_at,
+    },
+  ],
+  [
+    '2',
+    {
+      workflow_id: '2',
+      commit_id: 'c-1',
+      schema_json: JSON.stringify(reportGraph),
+      created_at: reportMeta.created_at,
+      updated_at: reportMeta.updated_at,
+    },
+  ],
+]);
+
+const versions: WorkflowVersionInfo[] = [
   {
-    record_id: 1,
-    workflow_id: 1,
-    version: 'v1.0',
-    operator: '小雨',
-    remark: '首次发布',
-    published_at: now - 3 * 60 * 60 * 1000,
+    id: '1',
+    workflow_id: '1',
+    version: 'v1',
+    commit_id: 'c-2',
+    description: '首次发布',
+    creator_id: '1',
+    created_at: now - 3 * 60 * 60 * 1000,
+    schema_json: JSON.stringify(weatherGraph),
   },
 ];
 
-function findWorkflow(id: number): Workflow | undefined {
-  return db.workflows.find((w) => w.workflow_id === id);
+let commitSeq = 100;
+
+function metaOf(id: string): WorkflowMeta | undefined {
+  return db.workflows.find((w) => w.id === id);
 }
 
 export const workflowHandlers = [
   http.get('/api/workflow/list', ({ request }) => {
-    const spaceId = Number(
-      new URL(request.url).searchParams.get('space_id') ?? 1,
-    );
-    const list = db.workflows
+    const spaceId = new URL(request.url).searchParams.get('space_id') ?? '1';
+    const items = db.workflows
       .filter((w) => w.space_id === spaceId)
       .sort((a, b) => b.updated_at - a.updated_at);
-    return ok(list);
+    return ok({ items, total: items.length });
   }),
 
-  http.get('/api/workflow/detail', ({ request }) => {
-    const id = Number(new URL(request.url).searchParams.get('workflow_id'));
-    const wf = findWorkflow(id);
-    if (!wf) return fail(40410, '工作流不存在');
-    return ok(wf);
+  http.get('/api/workflow/get', ({ request }) => {
+    const id = new URL(request.url).searchParams.get('workflow_id') ?? '';
+    const meta = metaOf(id);
+    const draft = drafts.get(id);
+    if (!meta || !draft) return fail(40410, '工作流不存在');
+    return ok({ meta, draft });
   }),
 
   http.post('/api/workflow/create', async ({ request }) => {
     const body = (await request.json()) as {
-      space_id?: number;
+      space_id?: string;
       name?: string;
       description?: string;
     };
@@ -174,86 +221,92 @@ export const workflowHandlers = [
     if (!name) return fail(40001, '工作流名称不能为空');
 
     const ts = Date.now();
-    const wf: Workflow = {
-      workflow_id: Math.max(0, ...db.workflows.map((w) => w.workflow_id)) + 1,
-      space_id: body.space_id ?? 1,
+    const id = String(
+      Math.max(0, ...db.workflows.map((w) => Number(w.id))) + 1,
+    );
+    const meta: WorkflowMeta = {
+      id,
+      space_id: body.space_id ?? '1',
+      creator_id: '1',
       name,
       description: body.description ?? '',
-      status: 'draft',
-      graph: {
-        nodes: [
-          {
-            id: `start_${ts.toString(36)}`,
-            type: 'start',
-            position: { x: 120, y: 220 },
-            data: { title: '开始', inputs: [] },
-          },
-          {
-            id: `end_${ts.toString(36)}`,
-            type: 'end',
-            position: { x: 680, y: 220 },
-            data: { title: '结束', outputs: [] },
-          },
-        ],
-        edges: [],
-      },
+      latest_version: '',
       created_at: ts,
       updated_at: ts,
     };
-    db.workflows.push(wf);
-    return ok(wf);
+    db.workflows.push(meta);
+    drafts.set(id, {
+      workflow_id: id,
+      commit_id: `c-${commitSeq++}`,
+      schema_json: JSON.stringify(blankGraph()),
+      created_at: ts,
+      updated_at: ts,
+    });
+    return ok(meta);
   }),
 
-  http.post('/api/workflow/update', async ({ request }) => {
+  http.post('/api/workflow/draft/save', async ({ request }) => {
     const body = (await request.json()) as {
-      workflow_id?: number;
-      name?: string;
-      description?: string;
-      graph?: WorkflowGraphJSON;
+      workflow_id?: string;
+      schema_json?: string;
+      base_commit_id?: string;
     };
-    const wf = findWorkflow(Number(body.workflow_id));
-    if (!wf) return fail(40410, '工作流不存在');
-
-    if (body.name !== undefined) wf.name = body.name;
-    if (body.description !== undefined) wf.description = body.description;
-    if (body.graph) wf.graph = body.graph;
-    wf.updated_at = Date.now();
-    return ok(wf);
+    const draft = drafts.get(body.workflow_id ?? '');
+    if (!draft) return fail(40410, '工作流不存在');
+    // 乐观锁：与当前 commit 不一致视为冲突（mock 里同款语义）
+    if (body.base_commit_id && body.base_commit_id !== draft.commit_id) {
+      return fail(40901, '画布已被其他会话修改，请刷新后重试');
+    }
+    draft.schema_json = body.schema_json ?? draft.schema_json;
+    draft.commit_id = `c-${commitSeq++}`;
+    draft.updated_at = Date.now();
+    const meta = metaOf(draft.workflow_id);
+    if (meta) meta.updated_at = draft.updated_at;
+    return ok({ commit_id: draft.commit_id });
   }),
 
   http.post('/api/workflow/publish', async ({ request }) => {
-    const body = (await request.json()) as { workflow_id?: number };
-    const wf = findWorkflow(Number(body.workflow_id));
-    if (!wf) return fail(40410, '工作流不存在');
-    wf.status = 'published';
-    wf.updated_at = Date.now();
-    publishRecords.push({
-      record_id: publishRecords.length + 1,
-      workflow_id: wf.workflow_id,
-      version: `v1.${publishRecords.length}`,
-      operator: '小雨',
-      remark: '画布发布',
-      published_at: Date.now(),
-    });
-    return ok(wf);
+    const body = (await request.json()) as {
+      workflow_id?: string;
+      description?: string;
+    };
+    const id = body.workflow_id ?? '';
+    const meta = metaOf(id);
+    const draft = drafts.get(id);
+    if (!meta || !draft) return fail(40410, '工作流不存在');
+
+    const no = versions.filter((v) => v.workflow_id === id).length + 1;
+    const version: WorkflowVersionInfo = {
+      id: String(versions.length + 1),
+      workflow_id: id,
+      version: `v${no}`,
+      commit_id: draft.commit_id,
+      description: body.description ?? '',
+      creator_id: meta.creator_id,
+      created_at: Date.now(),
+      schema_json: draft.schema_json,
+    };
+    versions.push(version);
+    meta.latest_version = version.version;
+    meta.updated_at = version.created_at;
+    return ok({ version, commit_id: version.commit_id });
   }),
 
-  http.get('/api/workflow/publish-history', ({ request }) => {
-    const id = Number(new URL(request.url).searchParams.get('workflow_id'));
+  http.get('/api/workflow/version/list', ({ request }) => {
+    const id = new URL(request.url).searchParams.get('workflow_id') ?? '';
     return ok(
-      publishRecords
-        .filter((r) => r.workflow_id === id)
-        .sort((a, b) => b.published_at - a.published_at),
+      versions
+        .filter((v) => v.workflow_id === id)
+        .sort((a, b) => b.created_at - a.created_at),
     );
   }),
 
   http.post('/api/workflow/delete', async ({ request }) => {
-    const body = (await request.json()) as { workflow_id?: number };
-    const idx = db.workflows.findIndex(
-      (w) => w.workflow_id === Number(body.workflow_id),
-    );
+    const body = (await request.json()) as { workflow_id?: string };
+    const idx = db.workflows.findIndex((w) => w.id === body.workflow_id);
     if (idx < 0) return fail(40410, '工作流不存在');
     db.workflows.splice(idx, 1);
+    drafts.delete(body.workflow_id ?? '');
     return ok(null);
   }),
 ];

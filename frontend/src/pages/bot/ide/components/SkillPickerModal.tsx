@@ -6,9 +6,9 @@ import type { SkillResource } from '@/service/types';
 interface Props {
   title: string;
   list: SkillResource[];
-  selected: number[];
+  selected: Array<number | string>;
   onClose: () => void;
-  onConfirm: (ids: number[]) => void;
+  onConfirm: (ids: Array<number | string>) => void;
 }
 
 /**
@@ -23,7 +23,7 @@ export function SkillPickerModal({
   onConfirm,
 }: Props) {
   const [keyword, setKeyword] = useState('');
-  const [ids, setIds] = useState<number[]>(selected);
+  const [ids, setIds] = useState<Array<number | string>>(selected);
 
   const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
@@ -35,7 +35,7 @@ export function SkillPickerModal({
     );
   }, [list, keyword]);
 
-  const toggle = (id: number, checked: boolean) =>
+  const toggle = (id: number | string, checked: boolean) =>
     setIds((prev) => (checked ? [...prev, id] : prev.filter((x) => x !== id)));
 
   return (

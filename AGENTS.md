@@ -18,6 +18,11 @@
   （`react` / `passthrough` / `plan-execute` 三策略 + `Sink` / `Tracer` 接口 + `Registry`），
   `chat.go` 882 → 588 行、编排层 535 行；真实链路 run 119 对账通过（SSE 事件顺序 / usage 220·167 与 llm span 一致 /
   trace_span 2 条 / message 2 条）。余账：`chat` 包单测未补、工具路径无真实 plugin 未跑通、评测套件前后对账未做
+- **阶段 9 M1a 已验收**（2026-11-13）：工作流五表三态 + `commit_id` 快照（乐观锁）+ 引用关系 + 领域四层 +
+  `application/workflow` + 8 handler；`probe/w1e2e` **16 OK / 0 FAIL / 0 SKIP**（save×2 乐观锁推进 /
+  过期冲突拒绝 / publish 两路径快照对账 / 空画布拦截 / 引用删除拦截 / 级联删除）。
+  IDL 已入 `api.thrift` 聚合并对齐全仓响应壳与 required/optional 约定。
+  余账：`service_impl.go:210` 返回值笔误（分支不可达）、`SaveDraft` 出边重算留 M3
 - 引擎路线 **C（混合）**：M0 先抽接口 → M1 建表/快照（与引擎无关）→ M2 前用 eino compose 冒烟验证再定底层；
   模型多 provider 接入（eino-ext ark 等）**暂缓**，单独小阶段由用户自己接
 - **路线图 v2**：定位「**可版本化、可观测、可评测的 Agent 架构平台**」；v1 的 7~11 重排为 7~13，
@@ -44,8 +49,9 @@
   `{input, output, cache_read}`（同步自 `models.json` 的 `cost`）；验收脚本 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
 - 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
   （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、最多 3 条并排对比
-- 下一步：**阶段 9 · M1a**（`docker/init/13-workflow.sql` 5 张表 + `idl/workflow/workflow.thrift` 已就绪，
-  等后端 DAL/domain 实现）；M1b（`workflow_execution` / `node_execution`）留到 M2 解释器定形后；
+- 下一步：**阶段 9 · M1b**（`workflow_execution` / `node_execution` 建表，列形状等 M2 解释器定形，
+  建议 M2 设计时一起定）→ **M2 · DAG 解释器**（线性 + 分支；开工前用 eino compose 冒烟验证底层选型，
+  并补 `chat` 包单测 + `scoring_test.go` 当回归网）；
   阶段 8 余账：`scoring_test.go` 未补、`m5e2e` 脚本待写
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +
   给补丁；`docker/`、`frontend/`、`docs/`、`ROADMAP.md`、`AGENTS.md` 由 assistant 维护

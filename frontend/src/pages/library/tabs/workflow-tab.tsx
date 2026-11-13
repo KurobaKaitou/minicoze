@@ -14,10 +14,10 @@ import {
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
 import { StatusTag } from '@/components/StatusTag';
-import { workflowApi } from '@/service/workflow';
+import { wfStatusOf, workflowApi } from '@/service/workflow';
+import type { WorkflowMeta } from '@/service/workflow';
 import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
-import type { Workflow } from '@/service/types';
 
 export function WorkflowList() {
   const navigate = useNavigate();
@@ -30,11 +30,13 @@ export function WorkflowList() {
   // space_id 是雪花 ID（i64 的字符串形态），必须 String() 归一，严禁 Number()
   const spaceId = space ? String(space.space_id) : '';
 
-  const { data: workflows = [], isLoading } = useQuery({
+  // M1a 契约：list 是分页壳 { items, total }，不再携带画布
+  const { data: listData, isLoading } = useQuery({
     queryKey: ['workflows', spaceId],
     queryFn: () => workflowApi.list(spaceId),
     enabled: !!spaceId,
   });
+  const workflows = listData?.items ?? [];
 
   const createMutation = useMutation({
     mutationFn: workflowApi.create,
@@ -42,22 +44,22 @@ export function WorkflowList() {
       queryClient.invalidateQueries({ queryKey: ['workflows'] });
       setCreateVisible(false);
       message.success('创建成功，开始编排你的工作流吧');
-      navigate(`/workflow/${wf.workflow_id}`);
+      navigate(`/workflow/${wf.id}`);
     },
     onError: (e) => message.error(e.message),
   });
 
   const publishMutation = useMutation({
-    mutationFn: (id: number) => workflowApi.publish(id),
-    onSuccess: () => {
+    mutationFn: (id: string) => workflowApi.publish({ workflow_id: id }),
+    onSuccess: ({ version }) => {
       queryClient.invalidateQueries({ queryKey: ['workflows'] });
-      message.success('发布成功，可在智能体技能中挂载');
+      message.success(`已发布 ${version.version}，可在智能体技能中挂载`);
     },
     onError: (e) => message.error(e.message),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: number) => workflowApi.remove(id),
+    mutationFn: (id: string) => workflowApi.remove(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['workflows'] });
       message.success('已删除');
@@ -104,11 +106,11 @@ export function WorkflowList() {
         <div className="bot-grid">
           {workflows.map((wf) => (
             <WorkflowCard
-              key={wf.workflow_id}
+              key={wf.id}
               wf={wf}
-              onOpen={() => navigate(`/workflow/${wf.workflow_id}`)}
-              onPublish={() => publishMutation.mutate(wf.workflow_id)}
-              onDelete={() => deleteMutation.mutate(wf.workflow_id)}
+              onOpen={() => navigate(`/workflow/${wf.id}`)}
+              onPublish={() => publishMutation.mutate(wf.id)}
+              onDelete={() => deleteMutation.mutate(wf.id)}
               publishing={publishMutation.isPending}
             />
           ))}
@@ -164,14 +166,14 @@ function WorkflowCard({
   onDelete,
   publishing,
 }: {
-  wf: Workflow;
+  wf: WorkflowMeta;
   onOpen: () => void;
   onPublish: () => void;
   onDelete: () => void;
   publishing: boolean;
 }) {
-  const nodeCount = wf.graph.nodes.length;
-  const lineCount = wf.graph.edges.length;
+  // M1a 列表不再返回画布：节点/连线计数没了，卡脚改显版本信息
+  const status = wfStatusOf(wf);
 
   return (
     <div className="bot-card" onClick={onOpen}>
@@ -189,8 +191,8 @@ function WorkflowCard({
             <span className="bot-card-name-text" title={wf.name}>
               {wf.name}
             </span>
-            <StatusTag tone={wf.status === 'published' ? 'success' : 'warning'}>
-              {wf.status === 'published' ? '已发布' : '草稿'}
+            <StatusTag tone={status === 'published' ? 'success' : 'warning'}>
+              {status === 'published' ? '已发布' : '草稿'}
             </StatusTag>
           </div>
           <div className="bot-card-time">
@@ -205,13 +207,15 @@ function WorkflowCard({
 
       <div className="bot-card-foot" onClick={(e) => e.stopPropagation()}>
         <span>
-          {nodeCount} 节点 · {lineCount} 连线
+          {status === 'published'
+            ? `最新版本 ${wf.latest_version}`
+            : '尚未发布'}
         </span>
         <div className="bot-card-actions">
           <Tooltip title="编辑">
             <Button type="text" icon={<EditOutlined />} onClick={onOpen} />
           </Tooltip>
-          {wf.status === 'draft' && (
+          {status === 'draft' && (
             <Popconfirm title="发布工作流" okText="发布" onConfirm={onPublish}>
               <Button type="text" size="small" loading={publishing}>
                 发布

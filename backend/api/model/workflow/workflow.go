@@ -14,26 +14,28 @@ import (
 //   - 画布 = 整张图一个 JSON 文本（schema_json），不做结构化 thrift：
 //     节点类型阶段 9 M3 还要扩（LLM / 代码 / HTTP / 知识检索 / 条件），
 //     每加一种节点就改 IDL 会拖慢节奏；前端按 TS 联合类型解析同一份 JSON。
-//   - 版本 = 不可变 commit 的指针（commit_id → workflow_snapshot），
-//     画布内容不冗余存副本，单一事实来源。
+//   - 版本冗余整份画布（对齐 single_agent_version），commit_id 只做溯源；
+//     发布态不设 status 位，由 latest_version 的空 / 非空表示。
 //   - 执行追踪（workflow_execution / node_execution）与试运行留到 M1b / M5。
 //   - 所有暴露给前端的 i64 按项目约定 (agw.js_conv = "str", api.js_conv = "true")
+//   - 响应统一 {code, msg, data} 壳（全仓约定，前端 http 层解壳）；删除类无 data
+//   - required/optional 对齐 DDL 可空性（13-workflow.sql）：not null 列一律 required，
+//     仅真可空的 text 列（description）与请求侧「客户端可不传」字段为 optional
 //
 // ============================================================
 // 工作流元信息
 type WorkflowMeta struct {
-	ID          int64   `thrift:"id,1,required" form:"id,required" json:"id,string,required" query:"id,required"`
-	SpaceID     int64   `thrift:"space_id,2,required" form:"space_id,required" json:"space_id,string,required" query:"space_id,required"`
-	CreatorID   int64   `thrift:"creator_id,3,required" form:"creator_id,required" json:"creator_id,string,required" query:"creator_id,required"`
-	Name        string  `thrift:"name,4,required" form:"name,required" json:"name,required" query:"name,required"`
+	ID        int64  `thrift:"id,1,required" form:"id,required" json:"id,string,required" query:"id,required"`
+	SpaceID   int64  `thrift:"space_id,2,required" form:"space_id,required" json:"space_id,string,required" query:"space_id,required"`
+	CreatorID int64  `thrift:"creator_id,3,required" form:"creator_id,required" json:"creator_id,string,required" query:"creator_id,required"`
+	Name      string `thrift:"name,4,required" form:"name,required" json:"name,required" query:"name,required"`
+	// DDL: text 可空
 	Description *string `thrift:"description,5,optional" form:"description" json:"description,omitempty" query:"description"`
-	IconURI     *string `thrift:"icon_uri,6,optional" form:"icon_uri" json:"icon_uri,omitempty" query:"icon_uri"`
-	// 0 草稿 1 已发布 2 已停用
-	Status *int32 `thrift:"status,7,optional" form:"status" json:"status,omitempty" query:"status"`
-	// 空 = 从未发布
-	LatestVersion *string `thrift:"latest_version,8,optional" form:"latest_version" json:"latest_version,omitempty" query:"latest_version"`
-	CreatedAt     *int64  `thrift:"created_at,9,optional" form:"created_at" json:"created_at,omitempty" query:"created_at"`
-	UpdatedAt     *int64  `thrift:"updated_at,10,optional" form:"updated_at" json:"updated_at,omitempty" query:"updated_at"`
+	IconURI     string  `thrift:"icon_uri,6,required" form:"icon_uri,required" json:"icon_uri,required" query:"icon_uri,required"`
+	// '' = 从未发布（DDL not null default ''）
+	LatestVersion string `thrift:"latest_version,8,required" form:"latest_version,required" json:"latest_version,required" query:"latest_version,required"`
+	CreatedAt     int64  `thrift:"created_at,9,required" form:"created_at,required" json:"created_at,required" query:"created_at,required"`
+	UpdatedAt     int64  `thrift:"updated_at,10,required" form:"updated_at,required" json:"updated_at,required" query:"updated_at,required"`
 }
 
 func NewWorkflowMeta() *WorkflowMeta {
@@ -68,49 +70,20 @@ func (p *WorkflowMeta) GetDescription() (v string) {
 	return *p.Description
 }
 
-var WorkflowMeta_IconURI_DEFAULT string
-
 func (p *WorkflowMeta) GetIconURI() (v string) {
-	if !p.IsSetIconURI() {
-		return WorkflowMeta_IconURI_DEFAULT
-	}
-	return *p.IconURI
+	return p.IconURI
 }
-
-var WorkflowMeta_Status_DEFAULT int32
-
-func (p *WorkflowMeta) GetStatus() (v int32) {
-	if !p.IsSetStatus() {
-		return WorkflowMeta_Status_DEFAULT
-	}
-	return *p.Status
-}
-
-var WorkflowMeta_LatestVersion_DEFAULT string
 
 func (p *WorkflowMeta) GetLatestVersion() (v string) {
-	if !p.IsSetLatestVersion() {
-		return WorkflowMeta_LatestVersion_DEFAULT
-	}
-	return *p.LatestVersion
+	return p.LatestVersion
 }
-
-var WorkflowMeta_CreatedAt_DEFAULT int64
 
 func (p *WorkflowMeta) GetCreatedAt() (v int64) {
-	if !p.IsSetCreatedAt() {
-		return WorkflowMeta_CreatedAt_DEFAULT
-	}
-	return *p.CreatedAt
+	return p.CreatedAt
 }
 
-var WorkflowMeta_UpdatedAt_DEFAULT int64
-
 func (p *WorkflowMeta) GetUpdatedAt() (v int64) {
-	if !p.IsSetUpdatedAt() {
-		return WorkflowMeta_UpdatedAt_DEFAULT
-	}
-	return *p.UpdatedAt
+	return p.UpdatedAt
 }
 
 var fieldIDToName_WorkflowMeta = map[int16]string{
@@ -120,7 +93,6 @@ var fieldIDToName_WorkflowMeta = map[int16]string{
 	4:  "name",
 	5:  "description",
 	6:  "icon_uri",
-	7:  "status",
 	8:  "latest_version",
 	9:  "created_at",
 	10: "updated_at",
@@ -128,26 +100,6 @@ var fieldIDToName_WorkflowMeta = map[int16]string{
 
 func (p *WorkflowMeta) IsSetDescription() bool {
 	return p.Description != nil
-}
-
-func (p *WorkflowMeta) IsSetIconURI() bool {
-	return p.IconURI != nil
-}
-
-func (p *WorkflowMeta) IsSetStatus() bool {
-	return p.Status != nil
-}
-
-func (p *WorkflowMeta) IsSetLatestVersion() bool {
-	return p.LatestVersion != nil
-}
-
-func (p *WorkflowMeta) IsSetCreatedAt() bool {
-	return p.CreatedAt != nil
-}
-
-func (p *WorkflowMeta) IsSetUpdatedAt() bool {
-	return p.UpdatedAt != nil
 }
 
 func (p *WorkflowMeta) Read(iprot thrift.TProtocol) (err error) {
@@ -158,6 +110,10 @@ func (p *WorkflowMeta) Read(iprot thrift.TProtocol) (err error) {
 	var issetSpaceID bool = false
 	var issetCreatorID bool = false
 	var issetName bool = false
+	var issetIconURI bool = false
+	var issetLatestVersion bool = false
+	var issetCreatedAt bool = false
+	var issetUpdatedAt bool = false
 
 	if _, err = iprot.ReadStructBegin(); err != nil {
 		goto ReadStructBeginError
@@ -222,14 +178,7 @@ func (p *WorkflowMeta) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField6(iprot); err != nil {
 					goto ReadFieldError
 				}
-			} else if err = iprot.Skip(fieldTypeId); err != nil {
-				goto SkipFieldError
-			}
-		case 7:
-			if fieldTypeId == thrift.I32 {
-				if err = p.ReadField7(iprot); err != nil {
-					goto ReadFieldError
-				}
+				issetIconURI = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -238,6 +187,7 @@ func (p *WorkflowMeta) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField8(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetLatestVersion = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -246,6 +196,7 @@ func (p *WorkflowMeta) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField9(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetCreatedAt = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -254,6 +205,7 @@ func (p *WorkflowMeta) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField10(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetUpdatedAt = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -287,6 +239,26 @@ func (p *WorkflowMeta) Read(iprot thrift.TProtocol) (err error) {
 
 	if !issetName {
 		fieldId = 4
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetIconURI {
+		fieldId = 6
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetLatestVersion {
+		fieldId = 8
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetCreatedAt {
+		fieldId = 9
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetUpdatedAt {
+		fieldId = 10
 		goto RequiredFieldNotSetError
 	}
 	return nil
@@ -364,55 +336,44 @@ func (p *WorkflowMeta) ReadField5(iprot thrift.TProtocol) error {
 }
 func (p *WorkflowMeta) ReadField6(iprot thrift.TProtocol) error {
 
-	var _field *string
+	var _field string
 	if v, err := iprot.ReadString(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.IconURI = _field
 	return nil
 }
-func (p *WorkflowMeta) ReadField7(iprot thrift.TProtocol) error {
-
-	var _field *int32
-	if v, err := iprot.ReadI32(); err != nil {
-		return err
-	} else {
-		_field = &v
-	}
-	p.Status = _field
-	return nil
-}
 func (p *WorkflowMeta) ReadField8(iprot thrift.TProtocol) error {
 
-	var _field *string
+	var _field string
 	if v, err := iprot.ReadString(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.LatestVersion = _field
 	return nil
 }
 func (p *WorkflowMeta) ReadField9(iprot thrift.TProtocol) error {
 
-	var _field *int64
+	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.CreatedAt = _field
 	return nil
 }
 func (p *WorkflowMeta) ReadField10(iprot thrift.TProtocol) error {
 
-	var _field *int64
+	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.UpdatedAt = _field
 	return nil
@@ -446,10 +407,6 @@ func (p *WorkflowMeta) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField6(oprot); err != nil {
 			fieldId = 6
-			goto WriteFieldError
-		}
-		if err = p.writeField7(oprot); err != nil {
-			fieldId = 7
 			goto WriteFieldError
 		}
 		if err = p.writeField8(oprot); err != nil {
@@ -570,16 +527,14 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowMeta) writeField6(oprot thrift.TProtocol) (err error) {
-	if p.IsSetIconURI() {
-		if err = oprot.WriteFieldBegin("icon_uri", thrift.STRING, 6); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteString(*p.IconURI); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("icon_uri", thrift.STRING, 6); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.IconURI); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -588,36 +543,15 @@ WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 6 end error: ", p), err)
 }
 
-func (p *WorkflowMeta) writeField7(oprot thrift.TProtocol) (err error) {
-	if p.IsSetStatus() {
-		if err = oprot.WriteFieldBegin("status", thrift.I32, 7); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteI32(*p.Status); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
-	}
-	return nil
-WriteFieldBeginError:
-	return thrift.PrependError(fmt.Sprintf("%T write field 7 begin error: ", p), err)
-WriteFieldEndError:
-	return thrift.PrependError(fmt.Sprintf("%T write field 7 end error: ", p), err)
-}
-
 func (p *WorkflowMeta) writeField8(oprot thrift.TProtocol) (err error) {
-	if p.IsSetLatestVersion() {
-		if err = oprot.WriteFieldBegin("latest_version", thrift.STRING, 8); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteString(*p.LatestVersion); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("latest_version", thrift.STRING, 8); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.LatestVersion); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -627,16 +561,14 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowMeta) writeField9(oprot thrift.TProtocol) (err error) {
-	if p.IsSetCreatedAt() {
-		if err = oprot.WriteFieldBegin("created_at", thrift.I64, 9); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteI64(*p.CreatedAt); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("created_at", thrift.I64, 9); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.CreatedAt); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -646,16 +578,14 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowMeta) writeField10(oprot thrift.TProtocol) (err error) {
-	if p.IsSetUpdatedAt() {
-		if err = oprot.WriteFieldBegin("updated_at", thrift.I64, 10); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteI64(*p.UpdatedAt); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("updated_at", thrift.I64, 10); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.UpdatedAt); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -676,10 +606,11 @@ func (p *WorkflowMeta) String() string {
 type WorkflowDraft struct {
 	WorkflowID int64 `thrift:"workflow_id,1,required" form:"workflow_id,required" json:"workflow_id,string,required" query:"workflow_id,required"`
 	// 最近一次保存对应的快照
-	CommitID *int64 `thrift:"commit_id,2,optional" form:"commit_id" json:"commit_id,string,omitempty" query:"commit_id"`
+	CommitID int64 `thrift:"commit_id,2,required" form:"commit_id,required" json:"commit_id,string,required" query:"commit_id,required"`
 	// 整张图
-	SchemaJSON *string `thrift:"schema_json,3,optional" form:"schema_json" json:"schema_json,omitempty" query:"schema_json"`
-	UpdatedAt  *int64  `thrift:"updated_at,4,optional" form:"updated_at" json:"updated_at,omitempty" query:"updated_at"`
+	SchemaJSON string `thrift:"schema_json,3,required" form:"schema_json,required" json:"schema_json,required" query:"schema_json,required"`
+	CreatedAt  int64  `thrift:"created_at,4,required" form:"created_at,required" json:"created_at,required" query:"created_at,required"`
+	UpdatedAt  int64  `thrift:"updated_at,5,required" form:"updated_at,required" json:"updated_at,required" query:"updated_at,required"`
 }
 
 func NewWorkflowDraft() *WorkflowDraft {
@@ -693,50 +624,28 @@ func (p *WorkflowDraft) GetWorkflowID() (v int64) {
 	return p.WorkflowID
 }
 
-var WorkflowDraft_CommitID_DEFAULT int64
-
 func (p *WorkflowDraft) GetCommitID() (v int64) {
-	if !p.IsSetCommitID() {
-		return WorkflowDraft_CommitID_DEFAULT
-	}
-	return *p.CommitID
+	return p.CommitID
 }
-
-var WorkflowDraft_SchemaJSON_DEFAULT string
 
 func (p *WorkflowDraft) GetSchemaJSON() (v string) {
-	if !p.IsSetSchemaJSON() {
-		return WorkflowDraft_SchemaJSON_DEFAULT
-	}
-	return *p.SchemaJSON
+	return p.SchemaJSON
 }
 
-var WorkflowDraft_UpdatedAt_DEFAULT int64
+func (p *WorkflowDraft) GetCreatedAt() (v int64) {
+	return p.CreatedAt
+}
 
 func (p *WorkflowDraft) GetUpdatedAt() (v int64) {
-	if !p.IsSetUpdatedAt() {
-		return WorkflowDraft_UpdatedAt_DEFAULT
-	}
-	return *p.UpdatedAt
+	return p.UpdatedAt
 }
 
 var fieldIDToName_WorkflowDraft = map[int16]string{
 	1: "workflow_id",
 	2: "commit_id",
 	3: "schema_json",
-	4: "updated_at",
-}
-
-func (p *WorkflowDraft) IsSetCommitID() bool {
-	return p.CommitID != nil
-}
-
-func (p *WorkflowDraft) IsSetSchemaJSON() bool {
-	return p.SchemaJSON != nil
-}
-
-func (p *WorkflowDraft) IsSetUpdatedAt() bool {
-	return p.UpdatedAt != nil
+	4: "created_at",
+	5: "updated_at",
 }
 
 func (p *WorkflowDraft) Read(iprot thrift.TProtocol) (err error) {
@@ -744,6 +653,10 @@ func (p *WorkflowDraft) Read(iprot thrift.TProtocol) (err error) {
 	var fieldTypeId thrift.TType
 	var fieldId int16
 	var issetWorkflowID bool = false
+	var issetCommitID bool = false
+	var issetSchemaJSON bool = false
+	var issetCreatedAt bool = false
+	var issetUpdatedAt bool = false
 
 	if _, err = iprot.ReadStructBegin(); err != nil {
 		goto ReadStructBeginError
@@ -773,6 +686,7 @@ func (p *WorkflowDraft) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField2(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetCommitID = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -781,6 +695,7 @@ func (p *WorkflowDraft) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField3(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetSchemaJSON = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -789,6 +704,16 @@ func (p *WorkflowDraft) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField4(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetCreatedAt = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 5:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField5(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetUpdatedAt = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -807,6 +732,26 @@ func (p *WorkflowDraft) Read(iprot thrift.TProtocol) (err error) {
 
 	if !issetWorkflowID {
 		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetCommitID {
+		fieldId = 2
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetSchemaJSON {
+		fieldId = 3
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetCreatedAt {
+		fieldId = 4
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetUpdatedAt {
+		fieldId = 5
 		goto RequiredFieldNotSetError
 	}
 	return nil
@@ -840,33 +785,44 @@ func (p *WorkflowDraft) ReadField1(iprot thrift.TProtocol) error {
 }
 func (p *WorkflowDraft) ReadField2(iprot thrift.TProtocol) error {
 
-	var _field *int64
+	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.CommitID = _field
 	return nil
 }
 func (p *WorkflowDraft) ReadField3(iprot thrift.TProtocol) error {
 
-	var _field *string
+	var _field string
 	if v, err := iprot.ReadString(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.SchemaJSON = _field
 	return nil
 }
 func (p *WorkflowDraft) ReadField4(iprot thrift.TProtocol) error {
 
-	var _field *int64
+	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
+	}
+	p.CreatedAt = _field
+	return nil
+}
+func (p *WorkflowDraft) ReadField5(iprot thrift.TProtocol) error {
+
+	var _field int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = v
 	}
 	p.UpdatedAt = _field
 	return nil
@@ -892,6 +848,10 @@ func (p *WorkflowDraft) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField4(oprot); err != nil {
 			fieldId = 4
+			goto WriteFieldError
+		}
+		if err = p.writeField5(oprot); err != nil {
+			fieldId = 5
 			goto WriteFieldError
 		}
 	}
@@ -930,16 +890,14 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowDraft) writeField2(oprot thrift.TProtocol) (err error) {
-	if p.IsSetCommitID() {
-		if err = oprot.WriteFieldBegin("commit_id", thrift.I64, 2); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteI64(*p.CommitID); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("commit_id", thrift.I64, 2); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.CommitID); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -949,16 +907,14 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowDraft) writeField3(oprot thrift.TProtocol) (err error) {
-	if p.IsSetSchemaJSON() {
-		if err = oprot.WriteFieldBegin("schema_json", thrift.STRING, 3); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteString(*p.SchemaJSON); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("schema_json", thrift.STRING, 3); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.SchemaJSON); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -968,22 +924,37 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowDraft) writeField4(oprot thrift.TProtocol) (err error) {
-	if p.IsSetUpdatedAt() {
-		if err = oprot.WriteFieldBegin("updated_at", thrift.I64, 4); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteI64(*p.UpdatedAt); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("created_at", thrift.I64, 4); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.CreatedAt); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 4 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 4 end error: ", p), err)
+}
+
+func (p *WorkflowDraft) writeField5(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("updated_at", thrift.I64, 5); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.UpdatedAt); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 5 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 5 end error: ", p), err)
 }
 
 func (p *WorkflowDraft) String() string {
@@ -994,19 +965,19 @@ func (p *WorkflowDraft) String() string {
 
 }
 
-// 不可变快照（类 git commit）
+// 不可变快照（类 git commit；表无 deleted_at，永不更新）
 type WorkflowSnapshot struct {
 	ID         int64 `thrift:"id,1,required" form:"id,required" json:"id,string,required" query:"id,required"`
 	WorkflowID int64 `thrift:"workflow_id,2,required" form:"workflow_id,required" json:"workflow_id,string,required" query:"workflow_id,required"`
 	CommitID   int64 `thrift:"commit_id,3,required" form:"commit_id,required" json:"commit_id,string,required" query:"commit_id,required"`
 	// 0 = 首个提交
-	BaseCommitID *int64  `thrift:"base_commit_id,4,optional" form:"base_commit_id" json:"base_commit_id,string,omitempty" query:"base_commit_id"`
-	SchemaJSON   *string `thrift:"schema_json,5,optional" form:"schema_json" json:"schema_json,omitempty" query:"schema_json"`
-	Message      *string `thrift:"message,6,optional" form:"message" json:"message,omitempty" query:"message"`
+	BaseCommitID int64  `thrift:"base_commit_id,4,required" form:"base_commit_id,required" json:"base_commit_id,string,required" query:"base_commit_id,required"`
+	SchemaJSON   string `thrift:"schema_json,5,required" form:"schema_json,required" json:"schema_json,required" query:"schema_json,required"`
+	Message      string `thrift:"message,6,required" form:"message,required" json:"message,required" query:"message,required"`
 	// 1 保存 2 试运行 3 发布
-	Kind      *int32 `thrift:"kind,7,optional" form:"kind" json:"kind,omitempty" query:"kind"`
-	CreatorID *int64 `thrift:"creator_id,8,optional" form:"creator_id" json:"creator_id,string,omitempty" query:"creator_id"`
-	CreatedAt *int64 `thrift:"created_at,9,optional" form:"created_at" json:"created_at,omitempty" query:"created_at"`
+	Kind      int32 `thrift:"kind,7,required" form:"kind,required" json:"kind,required" query:"kind,required"`
+	CreatorID int64 `thrift:"creator_id,8,required" form:"creator_id,required" json:"creator_id,string,required" query:"creator_id,required"`
+	CreatedAt int64 `thrift:"created_at,9,required" form:"created_at,required" json:"created_at,required" query:"created_at,required"`
 }
 
 func NewWorkflowSnapshot() *WorkflowSnapshot {
@@ -1028,58 +999,28 @@ func (p *WorkflowSnapshot) GetCommitID() (v int64) {
 	return p.CommitID
 }
 
-var WorkflowSnapshot_BaseCommitID_DEFAULT int64
-
 func (p *WorkflowSnapshot) GetBaseCommitID() (v int64) {
-	if !p.IsSetBaseCommitID() {
-		return WorkflowSnapshot_BaseCommitID_DEFAULT
-	}
-	return *p.BaseCommitID
+	return p.BaseCommitID
 }
-
-var WorkflowSnapshot_SchemaJSON_DEFAULT string
 
 func (p *WorkflowSnapshot) GetSchemaJSON() (v string) {
-	if !p.IsSetSchemaJSON() {
-		return WorkflowSnapshot_SchemaJSON_DEFAULT
-	}
-	return *p.SchemaJSON
+	return p.SchemaJSON
 }
-
-var WorkflowSnapshot_Message_DEFAULT string
 
 func (p *WorkflowSnapshot) GetMessage() (v string) {
-	if !p.IsSetMessage() {
-		return WorkflowSnapshot_Message_DEFAULT
-	}
-	return *p.Message
+	return p.Message
 }
-
-var WorkflowSnapshot_Kind_DEFAULT int32
 
 func (p *WorkflowSnapshot) GetKind() (v int32) {
-	if !p.IsSetKind() {
-		return WorkflowSnapshot_Kind_DEFAULT
-	}
-	return *p.Kind
+	return p.Kind
 }
-
-var WorkflowSnapshot_CreatorID_DEFAULT int64
 
 func (p *WorkflowSnapshot) GetCreatorID() (v int64) {
-	if !p.IsSetCreatorID() {
-		return WorkflowSnapshot_CreatorID_DEFAULT
-	}
-	return *p.CreatorID
+	return p.CreatorID
 }
 
-var WorkflowSnapshot_CreatedAt_DEFAULT int64
-
 func (p *WorkflowSnapshot) GetCreatedAt() (v int64) {
-	if !p.IsSetCreatedAt() {
-		return WorkflowSnapshot_CreatedAt_DEFAULT
-	}
-	return *p.CreatedAt
+	return p.CreatedAt
 }
 
 var fieldIDToName_WorkflowSnapshot = map[int16]string{
@@ -1094,30 +1035,6 @@ var fieldIDToName_WorkflowSnapshot = map[int16]string{
 	9: "created_at",
 }
 
-func (p *WorkflowSnapshot) IsSetBaseCommitID() bool {
-	return p.BaseCommitID != nil
-}
-
-func (p *WorkflowSnapshot) IsSetSchemaJSON() bool {
-	return p.SchemaJSON != nil
-}
-
-func (p *WorkflowSnapshot) IsSetMessage() bool {
-	return p.Message != nil
-}
-
-func (p *WorkflowSnapshot) IsSetKind() bool {
-	return p.Kind != nil
-}
-
-func (p *WorkflowSnapshot) IsSetCreatorID() bool {
-	return p.CreatorID != nil
-}
-
-func (p *WorkflowSnapshot) IsSetCreatedAt() bool {
-	return p.CreatedAt != nil
-}
-
 func (p *WorkflowSnapshot) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
@@ -1125,6 +1042,12 @@ func (p *WorkflowSnapshot) Read(iprot thrift.TProtocol) (err error) {
 	var issetID bool = false
 	var issetWorkflowID bool = false
 	var issetCommitID bool = false
+	var issetBaseCommitID bool = false
+	var issetSchemaJSON bool = false
+	var issetMessage bool = false
+	var issetKind bool = false
+	var issetCreatorID bool = false
+	var issetCreatedAt bool = false
 
 	if _, err = iprot.ReadStructBegin(); err != nil {
 		goto ReadStructBeginError
@@ -1172,6 +1095,7 @@ func (p *WorkflowSnapshot) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField4(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetBaseCommitID = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -1180,6 +1104,7 @@ func (p *WorkflowSnapshot) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField5(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetSchemaJSON = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -1188,6 +1113,7 @@ func (p *WorkflowSnapshot) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField6(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetMessage = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -1196,6 +1122,7 @@ func (p *WorkflowSnapshot) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField7(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetKind = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -1204,6 +1131,7 @@ func (p *WorkflowSnapshot) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField8(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetCreatorID = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -1212,6 +1140,7 @@ func (p *WorkflowSnapshot) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField9(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetCreatedAt = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -1240,6 +1169,36 @@ func (p *WorkflowSnapshot) Read(iprot thrift.TProtocol) (err error) {
 
 	if !issetCommitID {
 		fieldId = 3
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetBaseCommitID {
+		fieldId = 4
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetSchemaJSON {
+		fieldId = 5
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetMessage {
+		fieldId = 6
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetKind {
+		fieldId = 7
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetCreatorID {
+		fieldId = 8
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetCreatedAt {
+		fieldId = 9
 		goto RequiredFieldNotSetError
 	}
 	return nil
@@ -1295,66 +1254,66 @@ func (p *WorkflowSnapshot) ReadField3(iprot thrift.TProtocol) error {
 }
 func (p *WorkflowSnapshot) ReadField4(iprot thrift.TProtocol) error {
 
-	var _field *int64
+	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.BaseCommitID = _field
 	return nil
 }
 func (p *WorkflowSnapshot) ReadField5(iprot thrift.TProtocol) error {
 
-	var _field *string
+	var _field string
 	if v, err := iprot.ReadString(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.SchemaJSON = _field
 	return nil
 }
 func (p *WorkflowSnapshot) ReadField6(iprot thrift.TProtocol) error {
 
-	var _field *string
+	var _field string
 	if v, err := iprot.ReadString(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.Message = _field
 	return nil
 }
 func (p *WorkflowSnapshot) ReadField7(iprot thrift.TProtocol) error {
 
-	var _field *int32
+	var _field int32
 	if v, err := iprot.ReadI32(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.Kind = _field
 	return nil
 }
 func (p *WorkflowSnapshot) ReadField8(iprot thrift.TProtocol) error {
 
-	var _field *int64
+	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.CreatorID = _field
 	return nil
 }
 func (p *WorkflowSnapshot) ReadField9(iprot thrift.TProtocol) error {
 
-	var _field *int64
+	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.CreatedAt = _field
 	return nil
@@ -1472,16 +1431,14 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowSnapshot) writeField4(oprot thrift.TProtocol) (err error) {
-	if p.IsSetBaseCommitID() {
-		if err = oprot.WriteFieldBegin("base_commit_id", thrift.I64, 4); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteI64(*p.BaseCommitID); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("base_commit_id", thrift.I64, 4); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.BaseCommitID); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -1491,16 +1448,14 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowSnapshot) writeField5(oprot thrift.TProtocol) (err error) {
-	if p.IsSetSchemaJSON() {
-		if err = oprot.WriteFieldBegin("schema_json", thrift.STRING, 5); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteString(*p.SchemaJSON); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("schema_json", thrift.STRING, 5); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.SchemaJSON); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -1510,16 +1465,14 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowSnapshot) writeField6(oprot thrift.TProtocol) (err error) {
-	if p.IsSetMessage() {
-		if err = oprot.WriteFieldBegin("message", thrift.STRING, 6); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteString(*p.Message); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("message", thrift.STRING, 6); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.Message); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -1529,16 +1482,14 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowSnapshot) writeField7(oprot thrift.TProtocol) (err error) {
-	if p.IsSetKind() {
-		if err = oprot.WriteFieldBegin("kind", thrift.I32, 7); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteI32(*p.Kind); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("kind", thrift.I32, 7); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI32(p.Kind); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -1548,16 +1499,14 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowSnapshot) writeField8(oprot thrift.TProtocol) (err error) {
-	if p.IsSetCreatorID() {
-		if err = oprot.WriteFieldBegin("creator_id", thrift.I64, 8); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteI64(*p.CreatorID); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("creator_id", thrift.I64, 8); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.CreatorID); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -1567,16 +1516,14 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowSnapshot) writeField9(oprot thrift.TProtocol) (err error) {
-	if p.IsSetCreatedAt() {
-		if err = oprot.WriteFieldBegin("created_at", thrift.I64, 9); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteI64(*p.CreatedAt); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("created_at", thrift.I64, 9); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.CreatedAt); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -1598,13 +1545,14 @@ type WorkflowVersion struct {
 	ID         int64 `thrift:"id,1,required" form:"id,required" json:"id,string,required" query:"id,required"`
 	WorkflowID int64 `thrift:"workflow_id,2,required" form:"workflow_id,required" json:"workflow_id,string,required" query:"workflow_id,required"`
 	// v1 / v2 …
-	Version     string  `thrift:"version,3,required" form:"version,required" json:"version,required" query:"version,required"`
-	CommitID    int64   `thrift:"commit_id,4,required" form:"commit_id,required" json:"commit_id,string,required" query:"commit_id,required"`
+	Version  string `thrift:"version,3,required" form:"version,required" json:"version,required" query:"version,required"`
+	CommitID int64  `thrift:"commit_id,4,required" form:"commit_id,required" json:"commit_id,string,required" query:"commit_id,required"`
+	// DDL: text 可空
 	Description *string `thrift:"description,5,optional" form:"description" json:"description,omitempty" query:"description"`
-	CreatorID   *int64  `thrift:"creator_id,6,optional" form:"creator_id" json:"creator_id,string,omitempty" query:"creator_id"`
-	CreatedAt   *int64  `thrift:"created_at,7,optional" form:"created_at" json:"created_at,omitempty" query:"created_at"`
-	// 列表接口按需回填（从 snapshot 取）
-	SchemaJSON *string `thrift:"schema_json,8,optional" form:"schema_json" json:"schema_json,omitempty" query:"schema_json"`
+	CreatorID   int64   `thrift:"creator_id,6,required" form:"creator_id,required" json:"creator_id,string,required" query:"creator_id,required"`
+	CreatedAt   int64   `thrift:"created_at,7,required" form:"created_at,required" json:"created_at,required" query:"created_at,required"`
+	// 发布时的画布全文（与 single_agent_version 对齐）
+	SchemaJSON string `thrift:"schema_json,8,required" form:"schema_json,required" json:"schema_json,required" query:"schema_json,required"`
 }
 
 func NewWorkflowVersion() *WorkflowVersion {
@@ -1639,31 +1587,16 @@ func (p *WorkflowVersion) GetDescription() (v string) {
 	return *p.Description
 }
 
-var WorkflowVersion_CreatorID_DEFAULT int64
-
 func (p *WorkflowVersion) GetCreatorID() (v int64) {
-	if !p.IsSetCreatorID() {
-		return WorkflowVersion_CreatorID_DEFAULT
-	}
-	return *p.CreatorID
+	return p.CreatorID
 }
-
-var WorkflowVersion_CreatedAt_DEFAULT int64
 
 func (p *WorkflowVersion) GetCreatedAt() (v int64) {
-	if !p.IsSetCreatedAt() {
-		return WorkflowVersion_CreatedAt_DEFAULT
-	}
-	return *p.CreatedAt
+	return p.CreatedAt
 }
 
-var WorkflowVersion_SchemaJSON_DEFAULT string
-
 func (p *WorkflowVersion) GetSchemaJSON() (v string) {
-	if !p.IsSetSchemaJSON() {
-		return WorkflowVersion_SchemaJSON_DEFAULT
-	}
-	return *p.SchemaJSON
+	return p.SchemaJSON
 }
 
 var fieldIDToName_WorkflowVersion = map[int16]string{
@@ -1681,18 +1614,6 @@ func (p *WorkflowVersion) IsSetDescription() bool {
 	return p.Description != nil
 }
 
-func (p *WorkflowVersion) IsSetCreatorID() bool {
-	return p.CreatorID != nil
-}
-
-func (p *WorkflowVersion) IsSetCreatedAt() bool {
-	return p.CreatedAt != nil
-}
-
-func (p *WorkflowVersion) IsSetSchemaJSON() bool {
-	return p.SchemaJSON != nil
-}
-
 func (p *WorkflowVersion) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
@@ -1701,6 +1622,9 @@ func (p *WorkflowVersion) Read(iprot thrift.TProtocol) (err error) {
 	var issetWorkflowID bool = false
 	var issetVersion bool = false
 	var issetCommitID bool = false
+	var issetCreatorID bool = false
+	var issetCreatedAt bool = false
+	var issetSchemaJSON bool = false
 
 	if _, err = iprot.ReadStructBegin(); err != nil {
 		goto ReadStructBeginError
@@ -1765,6 +1689,7 @@ func (p *WorkflowVersion) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField6(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetCreatorID = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -1773,6 +1698,7 @@ func (p *WorkflowVersion) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField7(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetCreatedAt = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -1781,6 +1707,7 @@ func (p *WorkflowVersion) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField8(iprot); err != nil {
 					goto ReadFieldError
 				}
+				issetSchemaJSON = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -1814,6 +1741,21 @@ func (p *WorkflowVersion) Read(iprot thrift.TProtocol) (err error) {
 
 	if !issetCommitID {
 		fieldId = 4
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetCreatorID {
+		fieldId = 6
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetCreatedAt {
+		fieldId = 7
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetSchemaJSON {
+		fieldId = 8
 		goto RequiredFieldNotSetError
 	}
 	return nil
@@ -1891,33 +1833,33 @@ func (p *WorkflowVersion) ReadField5(iprot thrift.TProtocol) error {
 }
 func (p *WorkflowVersion) ReadField6(iprot thrift.TProtocol) error {
 
-	var _field *int64
+	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.CreatorID = _field
 	return nil
 }
 func (p *WorkflowVersion) ReadField7(iprot thrift.TProtocol) error {
 
-	var _field *int64
+	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.CreatedAt = _field
 	return nil
 }
 func (p *WorkflowVersion) ReadField8(iprot thrift.TProtocol) error {
 
-	var _field *string
+	var _field string
 	if v, err := iprot.ReadString(); err != nil {
 		return err
 	} else {
-		_field = &v
+		_field = v
 	}
 	p.SchemaJSON = _field
 	return nil
@@ -2067,16 +2009,14 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowVersion) writeField6(oprot thrift.TProtocol) (err error) {
-	if p.IsSetCreatorID() {
-		if err = oprot.WriteFieldBegin("creator_id", thrift.I64, 6); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteI64(*p.CreatorID); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("creator_id", thrift.I64, 6); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.CreatorID); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -2086,16 +2026,14 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowVersion) writeField7(oprot thrift.TProtocol) (err error) {
-	if p.IsSetCreatedAt() {
-		if err = oprot.WriteFieldBegin("created_at", thrift.I64, 7); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteI64(*p.CreatedAt); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("created_at", thrift.I64, 7); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.CreatedAt); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -2105,16 +2043,14 @@ WriteFieldEndError:
 }
 
 func (p *WorkflowVersion) writeField8(oprot thrift.TProtocol) (err error) {
-	if p.IsSetSchemaJSON() {
-		if err = oprot.WriteFieldBegin("schema_json", thrift.STRING, 8); err != nil {
-			goto WriteFieldBeginError
-		}
-		if err := oprot.WriteString(*p.SchemaJSON); err != nil {
-			return err
-		}
-		if err = oprot.WriteFieldEnd(); err != nil {
-			goto WriteFieldEndError
-		}
+	if err = oprot.WriteFieldBegin("schema_json", thrift.STRING, 8); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.SchemaJSON); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
 	}
 	return nil
 WriteFieldBeginError:
@@ -2448,7 +2384,9 @@ func (p *CreateWorkflowRequest) String() string {
 }
 
 type CreateWorkflowResponse struct {
-	Meta *WorkflowMeta `thrift:"meta,1,required" form:"meta,required" json:"meta,required" query:"meta,required"`
+	Code int32         `thrift:"code,1,required" form:"code,required" json:"code,required" query:"code,required"`
+	Msg  string        `thrift:"msg,2,required" form:"msg,required" json:"msg,required" query:"msg,required"`
+	Data *WorkflowMeta `thrift:"data,3,required" form:"data,required" json:"data,required" query:"data,required"`
 }
 
 func NewCreateWorkflowResponse() *CreateWorkflowResponse {
@@ -2458,28 +2396,40 @@ func NewCreateWorkflowResponse() *CreateWorkflowResponse {
 func (p *CreateWorkflowResponse) InitDefault() {
 }
 
-var CreateWorkflowResponse_Meta_DEFAULT *WorkflowMeta
+func (p *CreateWorkflowResponse) GetCode() (v int32) {
+	return p.Code
+}
 
-func (p *CreateWorkflowResponse) GetMeta() (v *WorkflowMeta) {
-	if !p.IsSetMeta() {
-		return CreateWorkflowResponse_Meta_DEFAULT
+func (p *CreateWorkflowResponse) GetMsg() (v string) {
+	return p.Msg
+}
+
+var CreateWorkflowResponse_Data_DEFAULT *WorkflowMeta
+
+func (p *CreateWorkflowResponse) GetData() (v *WorkflowMeta) {
+	if !p.IsSetData() {
+		return CreateWorkflowResponse_Data_DEFAULT
 	}
-	return p.Meta
+	return p.Data
 }
 
 var fieldIDToName_CreateWorkflowResponse = map[int16]string{
-	1: "meta",
+	1: "code",
+	2: "msg",
+	3: "data",
 }
 
-func (p *CreateWorkflowResponse) IsSetMeta() bool {
-	return p.Meta != nil
+func (p *CreateWorkflowResponse) IsSetData() bool {
+	return p.Data != nil
 }
 
 func (p *CreateWorkflowResponse) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
 	var fieldId int16
-	var issetMeta bool = false
+	var issetCode bool = false
+	var issetMsg bool = false
+	var issetData bool = false
 
 	if _, err = iprot.ReadStructBegin(); err != nil {
 		goto ReadStructBeginError
@@ -2496,11 +2446,29 @@ func (p *CreateWorkflowResponse) Read(iprot thrift.TProtocol) (err error) {
 
 		switch fieldId {
 		case 1:
-			if fieldTypeId == thrift.STRUCT {
+			if fieldTypeId == thrift.I32 {
 				if err = p.ReadField1(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetMeta = true
+				issetCode = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetMsg = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetData = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -2517,8 +2485,18 @@ func (p *CreateWorkflowResponse) Read(iprot thrift.TProtocol) (err error) {
 		goto ReadStructEndError
 	}
 
-	if !issetMeta {
+	if !issetCode {
 		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetMsg {
+		fieldId = 2
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetData {
+		fieldId = 3
 		goto RequiredFieldNotSetError
 	}
 	return nil
@@ -2540,11 +2518,33 @@ RequiredFieldNotSetError:
 }
 
 func (p *CreateWorkflowResponse) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Code = _field
+	return nil
+}
+func (p *CreateWorkflowResponse) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Msg = _field
+	return nil
+}
+func (p *CreateWorkflowResponse) ReadField3(iprot thrift.TProtocol) error {
 	_field := NewWorkflowMeta()
 	if err := _field.Read(iprot); err != nil {
 		return err
 	}
-	p.Meta = _field
+	p.Data = _field
 	return nil
 }
 
@@ -2556,6 +2556,14 @@ func (p *CreateWorkflowResponse) Write(oprot thrift.TProtocol) (err error) {
 	if p != nil {
 		if err = p.writeField1(oprot); err != nil {
 			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
 			goto WriteFieldError
 		}
 	}
@@ -2577,10 +2585,10 @@ WriteStructEndError:
 }
 
 func (p *CreateWorkflowResponse) writeField1(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("meta", thrift.STRUCT, 1); err != nil {
+	if err = oprot.WriteFieldBegin("code", thrift.I32, 1); err != nil {
 		goto WriteFieldBeginError
 	}
-	if err := p.Meta.Write(oprot); err != nil {
+	if err := oprot.WriteI32(p.Code); err != nil {
 		return err
 	}
 	if err = oprot.WriteFieldEnd(); err != nil {
@@ -2591,6 +2599,40 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *CreateWorkflowResponse) writeField2(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("msg", thrift.STRING, 2); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.Msg); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *CreateWorkflowResponse) writeField3(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("data", thrift.STRUCT, 3); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := p.Data.Write(oprot); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
 }
 
 func (p *CreateWorkflowResponse) String() string {
@@ -2749,50 +2791,50 @@ func (p *GetWorkflowRequest) String() string {
 
 }
 
-type GetWorkflowResponse struct {
+type WorkflowDetail struct {
 	Meta  *WorkflowMeta  `thrift:"meta,1,required" form:"meta,required" json:"meta,required" query:"meta,required"`
 	Draft *WorkflowDraft `thrift:"draft,2,required" form:"draft,required" json:"draft,required" query:"draft,required"`
 }
 
-func NewGetWorkflowResponse() *GetWorkflowResponse {
-	return &GetWorkflowResponse{}
+func NewWorkflowDetail() *WorkflowDetail {
+	return &WorkflowDetail{}
 }
 
-func (p *GetWorkflowResponse) InitDefault() {
+func (p *WorkflowDetail) InitDefault() {
 }
 
-var GetWorkflowResponse_Meta_DEFAULT *WorkflowMeta
+var WorkflowDetail_Meta_DEFAULT *WorkflowMeta
 
-func (p *GetWorkflowResponse) GetMeta() (v *WorkflowMeta) {
+func (p *WorkflowDetail) GetMeta() (v *WorkflowMeta) {
 	if !p.IsSetMeta() {
-		return GetWorkflowResponse_Meta_DEFAULT
+		return WorkflowDetail_Meta_DEFAULT
 	}
 	return p.Meta
 }
 
-var GetWorkflowResponse_Draft_DEFAULT *WorkflowDraft
+var WorkflowDetail_Draft_DEFAULT *WorkflowDraft
 
-func (p *GetWorkflowResponse) GetDraft() (v *WorkflowDraft) {
+func (p *WorkflowDetail) GetDraft() (v *WorkflowDraft) {
 	if !p.IsSetDraft() {
-		return GetWorkflowResponse_Draft_DEFAULT
+		return WorkflowDetail_Draft_DEFAULT
 	}
 	return p.Draft
 }
 
-var fieldIDToName_GetWorkflowResponse = map[int16]string{
+var fieldIDToName_WorkflowDetail = map[int16]string{
 	1: "meta",
 	2: "draft",
 }
 
-func (p *GetWorkflowResponse) IsSetMeta() bool {
+func (p *WorkflowDetail) IsSetMeta() bool {
 	return p.Meta != nil
 }
 
-func (p *GetWorkflowResponse) IsSetDraft() bool {
+func (p *WorkflowDetail) IsSetDraft() bool {
 	return p.Draft != nil
 }
 
-func (p *GetWorkflowResponse) Read(iprot thrift.TProtocol) (err error) {
+func (p *WorkflowDetail) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
 	var fieldId int16
@@ -2859,7 +2901,7 @@ ReadStructBeginError:
 ReadFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
 ReadFieldError:
-	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_GetWorkflowResponse[fieldId]), err)
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_WorkflowDetail[fieldId]), err)
 SkipFieldError:
 	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
 
@@ -2868,10 +2910,10 @@ ReadFieldEndError:
 ReadStructEndError:
 	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
 RequiredFieldNotSetError:
-	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_GetWorkflowResponse[fieldId]))
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_WorkflowDetail[fieldId]))
 }
 
-func (p *GetWorkflowResponse) ReadField1(iprot thrift.TProtocol) error {
+func (p *WorkflowDetail) ReadField1(iprot thrift.TProtocol) error {
 	_field := NewWorkflowMeta()
 	if err := _field.Read(iprot); err != nil {
 		return err
@@ -2879,7 +2921,7 @@ func (p *GetWorkflowResponse) ReadField1(iprot thrift.TProtocol) error {
 	p.Meta = _field
 	return nil
 }
-func (p *GetWorkflowResponse) ReadField2(iprot thrift.TProtocol) error {
+func (p *WorkflowDetail) ReadField2(iprot thrift.TProtocol) error {
 	_field := NewWorkflowDraft()
 	if err := _field.Read(iprot); err != nil {
 		return err
@@ -2888,9 +2930,9 @@ func (p *GetWorkflowResponse) ReadField2(iprot thrift.TProtocol) error {
 	return nil
 }
 
-func (p *GetWorkflowResponse) Write(oprot thrift.TProtocol) (err error) {
+func (p *WorkflowDetail) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
-	if err = oprot.WriteStructBegin("GetWorkflowResponse"); err != nil {
+	if err = oprot.WriteStructBegin("WorkflowDetail"); err != nil {
 		goto WriteStructBeginError
 	}
 	if p != nil {
@@ -2920,7 +2962,7 @@ WriteStructEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
 }
 
-func (p *GetWorkflowResponse) writeField1(oprot thrift.TProtocol) (err error) {
+func (p *WorkflowDetail) writeField1(oprot thrift.TProtocol) (err error) {
 	if err = oprot.WriteFieldBegin("meta", thrift.STRUCT, 1); err != nil {
 		goto WriteFieldBeginError
 	}
@@ -2937,7 +2979,7 @@ WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
 }
 
-func (p *GetWorkflowResponse) writeField2(oprot thrift.TProtocol) (err error) {
+func (p *WorkflowDetail) writeField2(oprot thrift.TProtocol) (err error) {
 	if err = oprot.WriteFieldBegin("draft", thrift.STRUCT, 2); err != nil {
 		goto WriteFieldBeginError
 	}
@@ -2954,6 +2996,266 @@ WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
 }
 
+func (p *WorkflowDetail) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("WorkflowDetail(%+v)", *p)
+
+}
+
+type GetWorkflowResponse struct {
+	Code int32           `thrift:"code,1,required" form:"code,required" json:"code,required" query:"code,required"`
+	Msg  string          `thrift:"msg,2,required" form:"msg,required" json:"msg,required" query:"msg,required"`
+	Data *WorkflowDetail `thrift:"data,3,required" form:"data,required" json:"data,required" query:"data,required"`
+}
+
+func NewGetWorkflowResponse() *GetWorkflowResponse {
+	return &GetWorkflowResponse{}
+}
+
+func (p *GetWorkflowResponse) InitDefault() {
+}
+
+func (p *GetWorkflowResponse) GetCode() (v int32) {
+	return p.Code
+}
+
+func (p *GetWorkflowResponse) GetMsg() (v string) {
+	return p.Msg
+}
+
+var GetWorkflowResponse_Data_DEFAULT *WorkflowDetail
+
+func (p *GetWorkflowResponse) GetData() (v *WorkflowDetail) {
+	if !p.IsSetData() {
+		return GetWorkflowResponse_Data_DEFAULT
+	}
+	return p.Data
+}
+
+var fieldIDToName_GetWorkflowResponse = map[int16]string{
+	1: "code",
+	2: "msg",
+	3: "data",
+}
+
+func (p *GetWorkflowResponse) IsSetData() bool {
+	return p.Data != nil
+}
+
+func (p *GetWorkflowResponse) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+	var issetCode bool = false
+	var issetMsg bool = false
+	var issetData bool = false
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetCode = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetMsg = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetData = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	if !issetCode {
+		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetMsg {
+		fieldId = 2
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetData {
+		fieldId = 3
+		goto RequiredFieldNotSetError
+	}
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_GetWorkflowResponse[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+RequiredFieldNotSetError:
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_GetWorkflowResponse[fieldId]))
+}
+
+func (p *GetWorkflowResponse) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Code = _field
+	return nil
+}
+func (p *GetWorkflowResponse) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Msg = _field
+	return nil
+}
+func (p *GetWorkflowResponse) ReadField3(iprot thrift.TProtocol) error {
+	_field := NewWorkflowDetail()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Data = _field
+	return nil
+}
+
+func (p *GetWorkflowResponse) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("GetWorkflowResponse"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *GetWorkflowResponse) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("code", thrift.I32, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI32(p.Code); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *GetWorkflowResponse) writeField2(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("msg", thrift.STRING, 2); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.Msg); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *GetWorkflowResponse) writeField3(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("data", thrift.STRUCT, 3); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := p.Data.Write(oprot); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
+}
+
 func (p *GetWorkflowResponse) String() string {
 	if p == nil {
 		return "<nil>"
@@ -2963,10 +3265,12 @@ func (p *GetWorkflowResponse) String() string {
 }
 
 type ListWorkflowsRequest struct {
-	SpaceID  int64   `thrift:"space_id,1,required" form:"space_id,required" json:"space_id,string,required" query:"space_id,required"`
-	Keyword  *string `thrift:"keyword,2,optional" form:"keyword" json:"keyword,omitempty" query:"keyword"`
-	Page     *int32  `thrift:"page,3,optional" form:"page" json:"page,omitempty" query:"page"`
-	PageSize *int32  `thrift:"page_size,4,optional" form:"page_size" json:"page_size,omitempty" query:"page_size"`
+	SpaceID int64   `thrift:"space_id,1,required" form:"space_id,required" json:"space_id,string,required" query:"space_id,required"`
+	Keyword *string `thrift:"keyword,2,optional" form:"keyword" json:"keyword,omitempty" query:"keyword"`
+	// 从 1 开始,默认 1
+	Page *int32 `thrift:"page,3,optional" form:"page" json:"page,omitempty" query:"page"`
+	// 默认 20
+	Size *int32 `thrift:"size,4,optional" form:"size" json:"size,omitempty" query:"size"`
 }
 
 func NewListWorkflowsRequest() *ListWorkflowsRequest {
@@ -2998,20 +3302,20 @@ func (p *ListWorkflowsRequest) GetPage() (v int32) {
 	return *p.Page
 }
 
-var ListWorkflowsRequest_PageSize_DEFAULT int32
+var ListWorkflowsRequest_Size_DEFAULT int32
 
-func (p *ListWorkflowsRequest) GetPageSize() (v int32) {
-	if !p.IsSetPageSize() {
-		return ListWorkflowsRequest_PageSize_DEFAULT
+func (p *ListWorkflowsRequest) GetSize() (v int32) {
+	if !p.IsSetSize() {
+		return ListWorkflowsRequest_Size_DEFAULT
 	}
-	return *p.PageSize
+	return *p.Size
 }
 
 var fieldIDToName_ListWorkflowsRequest = map[int16]string{
 	1: "space_id",
 	2: "keyword",
 	3: "page",
-	4: "page_size",
+	4: "size",
 }
 
 func (p *ListWorkflowsRequest) IsSetKeyword() bool {
@@ -3022,8 +3326,8 @@ func (p *ListWorkflowsRequest) IsSetPage() bool {
 	return p.Page != nil
 }
 
-func (p *ListWorkflowsRequest) IsSetPageSize() bool {
-	return p.PageSize != nil
+func (p *ListWorkflowsRequest) IsSetSize() bool {
+	return p.Size != nil
 }
 
 func (p *ListWorkflowsRequest) Read(iprot thrift.TProtocol) (err error) {
@@ -3155,7 +3459,7 @@ func (p *ListWorkflowsRequest) ReadField4(iprot thrift.TProtocol) error {
 	} else {
 		_field = &v
 	}
-	p.PageSize = _field
+	p.Size = _field
 	return nil
 }
 
@@ -3255,11 +3559,11 @@ WriteFieldEndError:
 }
 
 func (p *ListWorkflowsRequest) writeField4(oprot thrift.TProtocol) (err error) {
-	if p.IsSetPageSize() {
-		if err = oprot.WriteFieldBegin("page_size", thrift.I32, 4); err != nil {
+	if p.IsSetSize() {
+		if err = oprot.WriteFieldBegin("size", thrift.I32, 4); err != nil {
 			goto WriteFieldBeginError
 		}
-		if err := oprot.WriteI32(*p.PageSize); err != nil {
+		if err := oprot.WriteI32(*p.Size); err != nil {
 			return err
 		}
 		if err = oprot.WriteFieldEnd(); err != nil {
@@ -3281,32 +3585,32 @@ func (p *ListWorkflowsRequest) String() string {
 
 }
 
-type ListWorkflowsResponse struct {
+type WorkflowListData struct {
 	Items []*WorkflowMeta `thrift:"items,1,required,list<WorkflowMeta>" form:"items,required" json:"items,required" query:"items,required"`
 	Total int64           `thrift:"total,2,required" form:"total,required" json:"total,required" query:"total,required"`
 }
 
-func NewListWorkflowsResponse() *ListWorkflowsResponse {
-	return &ListWorkflowsResponse{}
+func NewWorkflowListData() *WorkflowListData {
+	return &WorkflowListData{}
 }
 
-func (p *ListWorkflowsResponse) InitDefault() {
+func (p *WorkflowListData) InitDefault() {
 }
 
-func (p *ListWorkflowsResponse) GetItems() (v []*WorkflowMeta) {
+func (p *WorkflowListData) GetItems() (v []*WorkflowMeta) {
 	return p.Items
 }
 
-func (p *ListWorkflowsResponse) GetTotal() (v int64) {
+func (p *WorkflowListData) GetTotal() (v int64) {
 	return p.Total
 }
 
-var fieldIDToName_ListWorkflowsResponse = map[int16]string{
+var fieldIDToName_WorkflowListData = map[int16]string{
 	1: "items",
 	2: "total",
 }
 
-func (p *ListWorkflowsResponse) Read(iprot thrift.TProtocol) (err error) {
+func (p *WorkflowListData) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
 	var fieldId int16
@@ -3373,7 +3677,7 @@ ReadStructBeginError:
 ReadFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
 ReadFieldError:
-	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_ListWorkflowsResponse[fieldId]), err)
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_WorkflowListData[fieldId]), err)
 SkipFieldError:
 	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
 
@@ -3382,10 +3686,10 @@ ReadFieldEndError:
 ReadStructEndError:
 	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
 RequiredFieldNotSetError:
-	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_ListWorkflowsResponse[fieldId]))
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_WorkflowListData[fieldId]))
 }
 
-func (p *ListWorkflowsResponse) ReadField1(iprot thrift.TProtocol) error {
+func (p *WorkflowListData) ReadField1(iprot thrift.TProtocol) error {
 	_, size, err := iprot.ReadListBegin()
 	if err != nil {
 		return err
@@ -3408,7 +3712,7 @@ func (p *ListWorkflowsResponse) ReadField1(iprot thrift.TProtocol) error {
 	p.Items = _field
 	return nil
 }
-func (p *ListWorkflowsResponse) ReadField2(iprot thrift.TProtocol) error {
+func (p *WorkflowListData) ReadField2(iprot thrift.TProtocol) error {
 
 	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
@@ -3420,9 +3724,9 @@ func (p *ListWorkflowsResponse) ReadField2(iprot thrift.TProtocol) error {
 	return nil
 }
 
-func (p *ListWorkflowsResponse) Write(oprot thrift.TProtocol) (err error) {
+func (p *WorkflowListData) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
-	if err = oprot.WriteStructBegin("ListWorkflowsResponse"); err != nil {
+	if err = oprot.WriteStructBegin("WorkflowListData"); err != nil {
 		goto WriteStructBeginError
 	}
 	if p != nil {
@@ -3452,7 +3756,7 @@ WriteStructEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
 }
 
-func (p *ListWorkflowsResponse) writeField1(oprot thrift.TProtocol) (err error) {
+func (p *WorkflowListData) writeField1(oprot thrift.TProtocol) (err error) {
 	if err = oprot.WriteFieldBegin("items", thrift.LIST, 1); err != nil {
 		goto WriteFieldBeginError
 	}
@@ -3477,7 +3781,7 @@ WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
 }
 
-func (p *ListWorkflowsResponse) writeField2(oprot thrift.TProtocol) (err error) {
+func (p *WorkflowListData) writeField2(oprot thrift.TProtocol) (err error) {
 	if err = oprot.WriteFieldBegin("total", thrift.I64, 2); err != nil {
 		goto WriteFieldBeginError
 	}
@@ -3492,6 +3796,266 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *WorkflowListData) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("WorkflowListData(%+v)", *p)
+
+}
+
+type ListWorkflowsResponse struct {
+	Code int32             `thrift:"code,1,required" form:"code,required" json:"code,required" query:"code,required"`
+	Msg  string            `thrift:"msg,2,required" form:"msg,required" json:"msg,required" query:"msg,required"`
+	Data *WorkflowListData `thrift:"data,3,required" form:"data,required" json:"data,required" query:"data,required"`
+}
+
+func NewListWorkflowsResponse() *ListWorkflowsResponse {
+	return &ListWorkflowsResponse{}
+}
+
+func (p *ListWorkflowsResponse) InitDefault() {
+}
+
+func (p *ListWorkflowsResponse) GetCode() (v int32) {
+	return p.Code
+}
+
+func (p *ListWorkflowsResponse) GetMsg() (v string) {
+	return p.Msg
+}
+
+var ListWorkflowsResponse_Data_DEFAULT *WorkflowListData
+
+func (p *ListWorkflowsResponse) GetData() (v *WorkflowListData) {
+	if !p.IsSetData() {
+		return ListWorkflowsResponse_Data_DEFAULT
+	}
+	return p.Data
+}
+
+var fieldIDToName_ListWorkflowsResponse = map[int16]string{
+	1: "code",
+	2: "msg",
+	3: "data",
+}
+
+func (p *ListWorkflowsResponse) IsSetData() bool {
+	return p.Data != nil
+}
+
+func (p *ListWorkflowsResponse) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+	var issetCode bool = false
+	var issetMsg bool = false
+	var issetData bool = false
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetCode = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetMsg = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetData = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	if !issetCode {
+		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetMsg {
+		fieldId = 2
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetData {
+		fieldId = 3
+		goto RequiredFieldNotSetError
+	}
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_ListWorkflowsResponse[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+RequiredFieldNotSetError:
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_ListWorkflowsResponse[fieldId]))
+}
+
+func (p *ListWorkflowsResponse) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Code = _field
+	return nil
+}
+func (p *ListWorkflowsResponse) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Msg = _field
+	return nil
+}
+func (p *ListWorkflowsResponse) ReadField3(iprot thrift.TProtocol) error {
+	_field := NewWorkflowListData()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Data = _field
+	return nil
+}
+
+func (p *ListWorkflowsResponse) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("ListWorkflowsResponse"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *ListWorkflowsResponse) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("code", thrift.I32, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI32(p.Code); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *ListWorkflowsResponse) writeField2(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("msg", thrift.STRING, 2); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.Msg); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *ListWorkflowsResponse) writeField3(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("data", thrift.STRUCT, 3); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := p.Data.Write(oprot); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
 }
 
 func (p *ListWorkflowsResponse) String() string {
@@ -3651,6 +4215,8 @@ func (p *DeleteWorkflowRequest) String() string {
 }
 
 type DeleteWorkflowResponse struct {
+	Code int32  `thrift:"code,1,required" form:"code,required" json:"code,required" query:"code,required"`
+	Msg  string `thrift:"msg,2,required" form:"msg,required" json:"msg,required" query:"msg,required"`
 }
 
 func NewDeleteWorkflowResponse() *DeleteWorkflowResponse {
@@ -3660,12 +4226,25 @@ func NewDeleteWorkflowResponse() *DeleteWorkflowResponse {
 func (p *DeleteWorkflowResponse) InitDefault() {
 }
 
-var fieldIDToName_DeleteWorkflowResponse = map[int16]string{}
+func (p *DeleteWorkflowResponse) GetCode() (v int32) {
+	return p.Code
+}
+
+func (p *DeleteWorkflowResponse) GetMsg() (v string) {
+	return p.Msg
+}
+
+var fieldIDToName_DeleteWorkflowResponse = map[int16]string{
+	1: "code",
+	2: "msg",
+}
 
 func (p *DeleteWorkflowResponse) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
 	var fieldId int16
+	var issetCode bool = false
+	var issetMsg bool = false
 
 	if _, err = iprot.ReadStructBegin(); err != nil {
 		goto ReadStructBeginError
@@ -3679,8 +4258,30 @@ func (p *DeleteWorkflowResponse) Read(iprot thrift.TProtocol) (err error) {
 		if fieldTypeId == thrift.STOP {
 			break
 		}
-		if err = iprot.Skip(fieldTypeId); err != nil {
-			goto SkipFieldTypeError
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetCode = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetMsg = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
 		}
 		if err = iprot.ReadFieldEnd(); err != nil {
 			goto ReadFieldEndError
@@ -3690,25 +4291,70 @@ func (p *DeleteWorkflowResponse) Read(iprot thrift.TProtocol) (err error) {
 		goto ReadStructEndError
 	}
 
+	if !issetCode {
+		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetMsg {
+		fieldId = 2
+		goto RequiredFieldNotSetError
+	}
 	return nil
 ReadStructBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
 ReadFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
-SkipFieldTypeError:
-	return thrift.PrependError(fmt.Sprintf("%T skip field type %d error", p, fieldTypeId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_DeleteWorkflowResponse[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
 
 ReadFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
 ReadStructEndError:
 	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+RequiredFieldNotSetError:
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_DeleteWorkflowResponse[fieldId]))
+}
+
+func (p *DeleteWorkflowResponse) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Code = _field
+	return nil
+}
+func (p *DeleteWorkflowResponse) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Msg = _field
+	return nil
 }
 
 func (p *DeleteWorkflowResponse) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
 	if err = oprot.WriteStructBegin("DeleteWorkflowResponse"); err != nil {
 		goto WriteStructBeginError
 	}
 	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
 	}
 	if err = oprot.WriteFieldStop(); err != nil {
 		goto WriteFieldStopError
@@ -3719,10 +4365,46 @@ func (p *DeleteWorkflowResponse) Write(oprot thrift.TProtocol) (err error) {
 	return nil
 WriteStructBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
 WriteFieldStopError:
 	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
 WriteStructEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *DeleteWorkflowResponse) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("code", thrift.I32, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI32(p.Code); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *DeleteWorkflowResponse) writeField2(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("msg", thrift.STRING, 2); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.Msg); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
 }
 
 func (p *DeleteWorkflowResponse) String() string {
@@ -4051,26 +4733,26 @@ func (p *SaveDraftRequest) String() string {
 
 }
 
-type SaveDraftResponse struct {
+type SaveDraftData struct {
 	CommitID int64 `thrift:"commit_id,1,required" form:"commit_id,required" json:"commit_id,string,required" query:"commit_id,required"`
 }
 
-func NewSaveDraftResponse() *SaveDraftResponse {
-	return &SaveDraftResponse{}
+func NewSaveDraftData() *SaveDraftData {
+	return &SaveDraftData{}
 }
 
-func (p *SaveDraftResponse) InitDefault() {
+func (p *SaveDraftData) InitDefault() {
 }
 
-func (p *SaveDraftResponse) GetCommitID() (v int64) {
+func (p *SaveDraftData) GetCommitID() (v int64) {
 	return p.CommitID
 }
 
-var fieldIDToName_SaveDraftResponse = map[int16]string{
+var fieldIDToName_SaveDraftData = map[int16]string{
 	1: "commit_id",
 }
 
-func (p *SaveDraftResponse) Read(iprot thrift.TProtocol) (err error) {
+func (p *SaveDraftData) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
 	var fieldId int16
@@ -4122,7 +4804,7 @@ ReadStructBeginError:
 ReadFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
 ReadFieldError:
-	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_SaveDraftResponse[fieldId]), err)
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_SaveDraftData[fieldId]), err)
 SkipFieldError:
 	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
 
@@ -4131,10 +4813,10 @@ ReadFieldEndError:
 ReadStructEndError:
 	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
 RequiredFieldNotSetError:
-	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_SaveDraftResponse[fieldId]))
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_SaveDraftData[fieldId]))
 }
 
-func (p *SaveDraftResponse) ReadField1(iprot thrift.TProtocol) error {
+func (p *SaveDraftData) ReadField1(iprot thrift.TProtocol) error {
 
 	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
@@ -4146,9 +4828,9 @@ func (p *SaveDraftResponse) ReadField1(iprot thrift.TProtocol) error {
 	return nil
 }
 
-func (p *SaveDraftResponse) Write(oprot thrift.TProtocol) (err error) {
+func (p *SaveDraftData) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
-	if err = oprot.WriteStructBegin("SaveDraftResponse"); err != nil {
+	if err = oprot.WriteStructBegin("SaveDraftData"); err != nil {
 		goto WriteStructBeginError
 	}
 	if p != nil {
@@ -4174,7 +4856,7 @@ WriteStructEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
 }
 
-func (p *SaveDraftResponse) writeField1(oprot thrift.TProtocol) (err error) {
+func (p *SaveDraftData) writeField1(oprot thrift.TProtocol) (err error) {
 	if err = oprot.WriteFieldBegin("commit_id", thrift.I64, 1); err != nil {
 		goto WriteFieldBeginError
 	}
@@ -4189,6 +4871,266 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *SaveDraftData) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("SaveDraftData(%+v)", *p)
+
+}
+
+type SaveDraftResponse struct {
+	Code int32          `thrift:"code,1,required" form:"code,required" json:"code,required" query:"code,required"`
+	Msg  string         `thrift:"msg,2,required" form:"msg,required" json:"msg,required" query:"msg,required"`
+	Data *SaveDraftData `thrift:"data,3,required" form:"data,required" json:"data,required" query:"data,required"`
+}
+
+func NewSaveDraftResponse() *SaveDraftResponse {
+	return &SaveDraftResponse{}
+}
+
+func (p *SaveDraftResponse) InitDefault() {
+}
+
+func (p *SaveDraftResponse) GetCode() (v int32) {
+	return p.Code
+}
+
+func (p *SaveDraftResponse) GetMsg() (v string) {
+	return p.Msg
+}
+
+var SaveDraftResponse_Data_DEFAULT *SaveDraftData
+
+func (p *SaveDraftResponse) GetData() (v *SaveDraftData) {
+	if !p.IsSetData() {
+		return SaveDraftResponse_Data_DEFAULT
+	}
+	return p.Data
+}
+
+var fieldIDToName_SaveDraftResponse = map[int16]string{
+	1: "code",
+	2: "msg",
+	3: "data",
+}
+
+func (p *SaveDraftResponse) IsSetData() bool {
+	return p.Data != nil
+}
+
+func (p *SaveDraftResponse) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+	var issetCode bool = false
+	var issetMsg bool = false
+	var issetData bool = false
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetCode = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetMsg = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetData = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	if !issetCode {
+		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetMsg {
+		fieldId = 2
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetData {
+		fieldId = 3
+		goto RequiredFieldNotSetError
+	}
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_SaveDraftResponse[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+RequiredFieldNotSetError:
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_SaveDraftResponse[fieldId]))
+}
+
+func (p *SaveDraftResponse) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Code = _field
+	return nil
+}
+func (p *SaveDraftResponse) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Msg = _field
+	return nil
+}
+func (p *SaveDraftResponse) ReadField3(iprot thrift.TProtocol) error {
+	_field := NewSaveDraftData()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Data = _field
+	return nil
+}
+
+func (p *SaveDraftResponse) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("SaveDraftResponse"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *SaveDraftResponse) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("code", thrift.I32, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI32(p.Code); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *SaveDraftResponse) writeField2(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("msg", thrift.STRING, 2); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.Msg); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *SaveDraftResponse) writeField3(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("data", thrift.STRUCT, 3); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := p.Data.Write(oprot); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
 }
 
 func (p *SaveDraftResponse) String() string {
@@ -4462,41 +5404,41 @@ func (p *PublishWorkflowRequest) String() string {
 
 }
 
-type PublishWorkflowResponse struct {
+type PublishWorkflowData struct {
 	Version  *WorkflowVersion `thrift:"version,1,required" form:"version,required" json:"version,required" query:"version,required"`
 	CommitID int64            `thrift:"commit_id,2,required" form:"commit_id,required" json:"commit_id,string,required" query:"commit_id,required"`
 }
 
-func NewPublishWorkflowResponse() *PublishWorkflowResponse {
-	return &PublishWorkflowResponse{}
+func NewPublishWorkflowData() *PublishWorkflowData {
+	return &PublishWorkflowData{}
 }
 
-func (p *PublishWorkflowResponse) InitDefault() {
+func (p *PublishWorkflowData) InitDefault() {
 }
 
-var PublishWorkflowResponse_Version_DEFAULT *WorkflowVersion
+var PublishWorkflowData_Version_DEFAULT *WorkflowVersion
 
-func (p *PublishWorkflowResponse) GetVersion() (v *WorkflowVersion) {
+func (p *PublishWorkflowData) GetVersion() (v *WorkflowVersion) {
 	if !p.IsSetVersion() {
-		return PublishWorkflowResponse_Version_DEFAULT
+		return PublishWorkflowData_Version_DEFAULT
 	}
 	return p.Version
 }
 
-func (p *PublishWorkflowResponse) GetCommitID() (v int64) {
+func (p *PublishWorkflowData) GetCommitID() (v int64) {
 	return p.CommitID
 }
 
-var fieldIDToName_PublishWorkflowResponse = map[int16]string{
+var fieldIDToName_PublishWorkflowData = map[int16]string{
 	1: "version",
 	2: "commit_id",
 }
 
-func (p *PublishWorkflowResponse) IsSetVersion() bool {
+func (p *PublishWorkflowData) IsSetVersion() bool {
 	return p.Version != nil
 }
 
-func (p *PublishWorkflowResponse) Read(iprot thrift.TProtocol) (err error) {
+func (p *PublishWorkflowData) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
 	var fieldId int16
@@ -4563,7 +5505,7 @@ ReadStructBeginError:
 ReadFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
 ReadFieldError:
-	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_PublishWorkflowResponse[fieldId]), err)
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_PublishWorkflowData[fieldId]), err)
 SkipFieldError:
 	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
 
@@ -4572,10 +5514,10 @@ ReadFieldEndError:
 ReadStructEndError:
 	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
 RequiredFieldNotSetError:
-	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_PublishWorkflowResponse[fieldId]))
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_PublishWorkflowData[fieldId]))
 }
 
-func (p *PublishWorkflowResponse) ReadField1(iprot thrift.TProtocol) error {
+func (p *PublishWorkflowData) ReadField1(iprot thrift.TProtocol) error {
 	_field := NewWorkflowVersion()
 	if err := _field.Read(iprot); err != nil {
 		return err
@@ -4583,7 +5525,7 @@ func (p *PublishWorkflowResponse) ReadField1(iprot thrift.TProtocol) error {
 	p.Version = _field
 	return nil
 }
-func (p *PublishWorkflowResponse) ReadField2(iprot thrift.TProtocol) error {
+func (p *PublishWorkflowData) ReadField2(iprot thrift.TProtocol) error {
 
 	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
@@ -4595,9 +5537,9 @@ func (p *PublishWorkflowResponse) ReadField2(iprot thrift.TProtocol) error {
 	return nil
 }
 
-func (p *PublishWorkflowResponse) Write(oprot thrift.TProtocol) (err error) {
+func (p *PublishWorkflowData) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
-	if err = oprot.WriteStructBegin("PublishWorkflowResponse"); err != nil {
+	if err = oprot.WriteStructBegin("PublishWorkflowData"); err != nil {
 		goto WriteStructBeginError
 	}
 	if p != nil {
@@ -4627,7 +5569,7 @@ WriteStructEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
 }
 
-func (p *PublishWorkflowResponse) writeField1(oprot thrift.TProtocol) (err error) {
+func (p *PublishWorkflowData) writeField1(oprot thrift.TProtocol) (err error) {
 	if err = oprot.WriteFieldBegin("version", thrift.STRUCT, 1); err != nil {
 		goto WriteFieldBeginError
 	}
@@ -4644,7 +5586,7 @@ WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
 }
 
-func (p *PublishWorkflowResponse) writeField2(oprot thrift.TProtocol) (err error) {
+func (p *PublishWorkflowData) writeField2(oprot thrift.TProtocol) (err error) {
 	if err = oprot.WriteFieldBegin("commit_id", thrift.I64, 2); err != nil {
 		goto WriteFieldBeginError
 	}
@@ -4659,6 +5601,266 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *PublishWorkflowData) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("PublishWorkflowData(%+v)", *p)
+
+}
+
+type PublishWorkflowResponse struct {
+	Code int32                `thrift:"code,1,required" form:"code,required" json:"code,required" query:"code,required"`
+	Msg  string               `thrift:"msg,2,required" form:"msg,required" json:"msg,required" query:"msg,required"`
+	Data *PublishWorkflowData `thrift:"data,3,required" form:"data,required" json:"data,required" query:"data,required"`
+}
+
+func NewPublishWorkflowResponse() *PublishWorkflowResponse {
+	return &PublishWorkflowResponse{}
+}
+
+func (p *PublishWorkflowResponse) InitDefault() {
+}
+
+func (p *PublishWorkflowResponse) GetCode() (v int32) {
+	return p.Code
+}
+
+func (p *PublishWorkflowResponse) GetMsg() (v string) {
+	return p.Msg
+}
+
+var PublishWorkflowResponse_Data_DEFAULT *PublishWorkflowData
+
+func (p *PublishWorkflowResponse) GetData() (v *PublishWorkflowData) {
+	if !p.IsSetData() {
+		return PublishWorkflowResponse_Data_DEFAULT
+	}
+	return p.Data
+}
+
+var fieldIDToName_PublishWorkflowResponse = map[int16]string{
+	1: "code",
+	2: "msg",
+	3: "data",
+}
+
+func (p *PublishWorkflowResponse) IsSetData() bool {
+	return p.Data != nil
+}
+
+func (p *PublishWorkflowResponse) Read(iprot thrift.TProtocol) (err error) {
+
+	var fieldTypeId thrift.TType
+	var fieldId int16
+	var issetCode bool = false
+	var issetMsg bool = false
+	var issetData bool = false
+
+	if _, err = iprot.ReadStructBegin(); err != nil {
+		goto ReadStructBeginError
+	}
+
+	for {
+		_, fieldTypeId, fieldId, err = iprot.ReadFieldBegin()
+		if err != nil {
+			goto ReadFieldBeginError
+		}
+		if fieldTypeId == thrift.STOP {
+			break
+		}
+
+		switch fieldId {
+		case 1:
+			if fieldTypeId == thrift.I32 {
+				if err = p.ReadField1(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetCode = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetMsg = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.STRUCT {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetData = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		default:
+			if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		}
+		if err = iprot.ReadFieldEnd(); err != nil {
+			goto ReadFieldEndError
+		}
+	}
+	if err = iprot.ReadStructEnd(); err != nil {
+		goto ReadStructEndError
+	}
+
+	if !issetCode {
+		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetMsg {
+		fieldId = 2
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetData {
+		fieldId = 3
+		goto RequiredFieldNotSetError
+	}
+	return nil
+ReadStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct begin error: ", p), err)
+ReadFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d begin error: ", p, fieldId), err)
+ReadFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T read field %d '%s' error: ", p, fieldId, fieldIDToName_PublishWorkflowResponse[fieldId]), err)
+SkipFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T field %d skip type %d error: ", p, fieldId, fieldTypeId), err)
+
+ReadFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read field end error", p), err)
+ReadStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T read struct end error: ", p), err)
+RequiredFieldNotSetError:
+	return thrift.NewTProtocolExceptionWithType(thrift.INVALID_DATA, fmt.Errorf("required field %s is not set", fieldIDToName_PublishWorkflowResponse[fieldId]))
+}
+
+func (p *PublishWorkflowResponse) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Code = _field
+	return nil
+}
+func (p *PublishWorkflowResponse) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Msg = _field
+	return nil
+}
+func (p *PublishWorkflowResponse) ReadField3(iprot thrift.TProtocol) error {
+	_field := NewPublishWorkflowData()
+	if err := _field.Read(iprot); err != nil {
+		return err
+	}
+	p.Data = _field
+	return nil
+}
+
+func (p *PublishWorkflowResponse) Write(oprot thrift.TProtocol) (err error) {
+	var fieldId int16
+	if err = oprot.WriteStructBegin("PublishWorkflowResponse"); err != nil {
+		goto WriteStructBeginError
+	}
+	if p != nil {
+		if err = p.writeField1(oprot); err != nil {
+			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
+			goto WriteFieldError
+		}
+	}
+	if err = oprot.WriteFieldStop(); err != nil {
+		goto WriteFieldStopError
+	}
+	if err = oprot.WriteStructEnd(); err != nil {
+		goto WriteStructEndError
+	}
+	return nil
+WriteStructBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct begin error: ", p), err)
+WriteFieldError:
+	return thrift.PrependError(fmt.Sprintf("%T write field %d error: ", p, fieldId), err)
+WriteFieldStopError:
+	return thrift.PrependError(fmt.Sprintf("%T write field stop error: ", p), err)
+WriteStructEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write struct end error: ", p), err)
+}
+
+func (p *PublishWorkflowResponse) writeField1(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("code", thrift.I32, 1); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI32(p.Code); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *PublishWorkflowResponse) writeField2(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("msg", thrift.STRING, 2); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.Msg); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *PublishWorkflowResponse) writeField3(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("data", thrift.STRUCT, 3); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := p.Data.Write(oprot); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
 }
 
 func (p *PublishWorkflowResponse) String() string {
@@ -4818,7 +6020,9 @@ func (p *ListVersionsRequest) String() string {
 }
 
 type ListVersionsResponse struct {
-	Items []*WorkflowVersion `thrift:"items,1,required,list<WorkflowVersion>" form:"items,required" json:"items,required" query:"items,required"`
+	Code int32              `thrift:"code,1,required" form:"code,required" json:"code,required" query:"code,required"`
+	Msg  string             `thrift:"msg,2,required" form:"msg,required" json:"msg,required" query:"msg,required"`
+	Data []*WorkflowVersion `thrift:"data,3,required,list<WorkflowVersion>" form:"data,required" json:"data,required" query:"data,required"`
 }
 
 func NewListVersionsResponse() *ListVersionsResponse {
@@ -4828,19 +6032,31 @@ func NewListVersionsResponse() *ListVersionsResponse {
 func (p *ListVersionsResponse) InitDefault() {
 }
 
-func (p *ListVersionsResponse) GetItems() (v []*WorkflowVersion) {
-	return p.Items
+func (p *ListVersionsResponse) GetCode() (v int32) {
+	return p.Code
+}
+
+func (p *ListVersionsResponse) GetMsg() (v string) {
+	return p.Msg
+}
+
+func (p *ListVersionsResponse) GetData() (v []*WorkflowVersion) {
+	return p.Data
 }
 
 var fieldIDToName_ListVersionsResponse = map[int16]string{
-	1: "items",
+	1: "code",
+	2: "msg",
+	3: "data",
 }
 
 func (p *ListVersionsResponse) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
 	var fieldId int16
-	var issetItems bool = false
+	var issetCode bool = false
+	var issetMsg bool = false
+	var issetData bool = false
 
 	if _, err = iprot.ReadStructBegin(); err != nil {
 		goto ReadStructBeginError
@@ -4857,11 +6073,29 @@ func (p *ListVersionsResponse) Read(iprot thrift.TProtocol) (err error) {
 
 		switch fieldId {
 		case 1:
-			if fieldTypeId == thrift.LIST {
+			if fieldTypeId == thrift.I32 {
 				if err = p.ReadField1(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetItems = true
+				issetCode = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetMsg = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.LIST {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetData = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -4878,8 +6112,18 @@ func (p *ListVersionsResponse) Read(iprot thrift.TProtocol) (err error) {
 		goto ReadStructEndError
 	}
 
-	if !issetItems {
+	if !issetCode {
 		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetMsg {
+		fieldId = 2
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetData {
+		fieldId = 3
 		goto RequiredFieldNotSetError
 	}
 	return nil
@@ -4901,6 +6145,28 @@ RequiredFieldNotSetError:
 }
 
 func (p *ListVersionsResponse) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Code = _field
+	return nil
+}
+func (p *ListVersionsResponse) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Msg = _field
+	return nil
+}
+func (p *ListVersionsResponse) ReadField3(iprot thrift.TProtocol) error {
 	_, size, err := iprot.ReadListBegin()
 	if err != nil {
 		return err
@@ -4920,7 +6186,7 @@ func (p *ListVersionsResponse) ReadField1(iprot thrift.TProtocol) error {
 	if err := iprot.ReadListEnd(); err != nil {
 		return err
 	}
-	p.Items = _field
+	p.Data = _field
 	return nil
 }
 
@@ -4932,6 +6198,14 @@ func (p *ListVersionsResponse) Write(oprot thrift.TProtocol) (err error) {
 	if p != nil {
 		if err = p.writeField1(oprot); err != nil {
 			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
 			goto WriteFieldError
 		}
 	}
@@ -4953,18 +6227,10 @@ WriteStructEndError:
 }
 
 func (p *ListVersionsResponse) writeField1(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("items", thrift.LIST, 1); err != nil {
+	if err = oprot.WriteFieldBegin("code", thrift.I32, 1); err != nil {
 		goto WriteFieldBeginError
 	}
-	if err := oprot.WriteListBegin(thrift.STRUCT, len(p.Items)); err != nil {
-		return err
-	}
-	for _, v := range p.Items {
-		if err := v.Write(oprot); err != nil {
-			return err
-		}
-	}
-	if err := oprot.WriteListEnd(); err != nil {
+	if err := oprot.WriteI32(p.Code); err != nil {
 		return err
 	}
 	if err = oprot.WriteFieldEnd(); err != nil {
@@ -4977,6 +6243,48 @@ WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
 }
 
+func (p *ListVersionsResponse) writeField2(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("msg", thrift.STRING, 2); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.Msg); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *ListVersionsResponse) writeField3(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("data", thrift.LIST, 3); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteListBegin(thrift.STRUCT, len(p.Data)); err != nil {
+		return err
+	}
+	for _, v := range p.Data {
+		if err := v.Write(oprot); err != nil {
+			return err
+		}
+	}
+	if err := oprot.WriteListEnd(); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
+}
+
 func (p *ListVersionsResponse) String() string {
 	if p == nil {
 		return "<nil>"
@@ -4987,7 +6295,7 @@ func (p *ListVersionsResponse) String() string {
 
 type ListSnapshotsRequest struct {
 	WorkflowID int64  `thrift:"workflow_id,1,required" form:"workflow_id,required" json:"workflow_id,string,required" query:"workflow_id,required"`
-	Limit      *int32 `thrift:"pagination,2,optional" form:"pagination" json:"pagination,omitempty" query:"pagination"`
+	Limit      *int32 `thrift:"limit,2,optional" form:"limit" json:"limit,omitempty" query:"limit"`
 }
 
 func NewListSnapshotsRequest() *ListSnapshotsRequest {
@@ -5012,7 +6320,7 @@ func (p *ListSnapshotsRequest) GetLimit() (v int32) {
 
 var fieldIDToName_ListSnapshotsRequest = map[int16]string{
 	1: "workflow_id",
-	2: "pagination",
+	2: "limit",
 }
 
 func (p *ListSnapshotsRequest) IsSetLimit() bool {
@@ -5165,7 +6473,7 @@ WriteFieldEndError:
 
 func (p *ListSnapshotsRequest) writeField2(oprot thrift.TProtocol) (err error) {
 	if p.IsSetLimit() {
-		if err = oprot.WriteFieldBegin("pagination", thrift.I32, 2); err != nil {
+		if err = oprot.WriteFieldBegin("limit", thrift.I32, 2); err != nil {
 			goto WriteFieldBeginError
 		}
 		if err := oprot.WriteI32(*p.Limit); err != nil {
@@ -5191,7 +6499,9 @@ func (p *ListSnapshotsRequest) String() string {
 }
 
 type ListSnapshotsResponse struct {
-	Items []*WorkflowSnapshot `thrift:"items,1,required,list<WorkflowSnapshot>" form:"items,required" json:"items,required" query:"items,required"`
+	Code int32               `thrift:"code,1,required" form:"code,required" json:"code,required" query:"code,required"`
+	Msg  string              `thrift:"msg,2,required" form:"msg,required" json:"msg,required" query:"msg,required"`
+	Data []*WorkflowSnapshot `thrift:"data,3,required,list<WorkflowSnapshot>" form:"data,required" json:"data,required" query:"data,required"`
 }
 
 func NewListSnapshotsResponse() *ListSnapshotsResponse {
@@ -5201,19 +6511,31 @@ func NewListSnapshotsResponse() *ListSnapshotsResponse {
 func (p *ListSnapshotsResponse) InitDefault() {
 }
 
-func (p *ListSnapshotsResponse) GetItems() (v []*WorkflowSnapshot) {
-	return p.Items
+func (p *ListSnapshotsResponse) GetCode() (v int32) {
+	return p.Code
+}
+
+func (p *ListSnapshotsResponse) GetMsg() (v string) {
+	return p.Msg
+}
+
+func (p *ListSnapshotsResponse) GetData() (v []*WorkflowSnapshot) {
+	return p.Data
 }
 
 var fieldIDToName_ListSnapshotsResponse = map[int16]string{
-	1: "items",
+	1: "code",
+	2: "msg",
+	3: "data",
 }
 
 func (p *ListSnapshotsResponse) Read(iprot thrift.TProtocol) (err error) {
 
 	var fieldTypeId thrift.TType
 	var fieldId int16
-	var issetItems bool = false
+	var issetCode bool = false
+	var issetMsg bool = false
+	var issetData bool = false
 
 	if _, err = iprot.ReadStructBegin(); err != nil {
 		goto ReadStructBeginError
@@ -5230,11 +6552,29 @@ func (p *ListSnapshotsResponse) Read(iprot thrift.TProtocol) (err error) {
 
 		switch fieldId {
 		case 1:
-			if fieldTypeId == thrift.LIST {
+			if fieldTypeId == thrift.I32 {
 				if err = p.ReadField1(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetItems = true
+				issetCode = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 2:
+			if fieldTypeId == thrift.STRING {
+				if err = p.ReadField2(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetMsg = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 3:
+			if fieldTypeId == thrift.LIST {
+				if err = p.ReadField3(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetData = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
@@ -5251,8 +6591,18 @@ func (p *ListSnapshotsResponse) Read(iprot thrift.TProtocol) (err error) {
 		goto ReadStructEndError
 	}
 
-	if !issetItems {
+	if !issetCode {
 		fieldId = 1
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetMsg {
+		fieldId = 2
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetData {
+		fieldId = 3
 		goto RequiredFieldNotSetError
 	}
 	return nil
@@ -5274,6 +6624,28 @@ RequiredFieldNotSetError:
 }
 
 func (p *ListSnapshotsResponse) ReadField1(iprot thrift.TProtocol) error {
+
+	var _field int32
+	if v, err := iprot.ReadI32(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Code = _field
+	return nil
+}
+func (p *ListSnapshotsResponse) ReadField2(iprot thrift.TProtocol) error {
+
+	var _field string
+	if v, err := iprot.ReadString(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Msg = _field
+	return nil
+}
+func (p *ListSnapshotsResponse) ReadField3(iprot thrift.TProtocol) error {
 	_, size, err := iprot.ReadListBegin()
 	if err != nil {
 		return err
@@ -5293,7 +6665,7 @@ func (p *ListSnapshotsResponse) ReadField1(iprot thrift.TProtocol) error {
 	if err := iprot.ReadListEnd(); err != nil {
 		return err
 	}
-	p.Items = _field
+	p.Data = _field
 	return nil
 }
 
@@ -5305,6 +6677,14 @@ func (p *ListSnapshotsResponse) Write(oprot thrift.TProtocol) (err error) {
 	if p != nil {
 		if err = p.writeField1(oprot); err != nil {
 			fieldId = 1
+			goto WriteFieldError
+		}
+		if err = p.writeField2(oprot); err != nil {
+			fieldId = 2
+			goto WriteFieldError
+		}
+		if err = p.writeField3(oprot); err != nil {
+			fieldId = 3
 			goto WriteFieldError
 		}
 	}
@@ -5326,13 +6706,47 @@ WriteStructEndError:
 }
 
 func (p *ListSnapshotsResponse) writeField1(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("items", thrift.LIST, 1); err != nil {
+	if err = oprot.WriteFieldBegin("code", thrift.I32, 1); err != nil {
 		goto WriteFieldBeginError
 	}
-	if err := oprot.WriteListBegin(thrift.STRUCT, len(p.Items)); err != nil {
+	if err := oprot.WriteI32(p.Code); err != nil {
 		return err
 	}
-	for _, v := range p.Items {
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+}
+
+func (p *ListSnapshotsResponse) writeField2(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("msg", thrift.STRING, 2); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteString(p.Msg); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 2 end error: ", p), err)
+}
+
+func (p *ListSnapshotsResponse) writeField3(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("data", thrift.LIST, 3); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteListBegin(thrift.STRUCT, len(p.Data)); err != nil {
+		return err
+	}
+	for _, v := range p.Data {
 		if err := v.Write(oprot); err != nil {
 			return err
 		}
@@ -5345,9 +6759,9 @@ func (p *ListSnapshotsResponse) writeField1(oprot thrift.TProtocol) (err error) 
 	}
 	return nil
 WriteFieldBeginError:
-	return thrift.PrependError(fmt.Sprintf("%T write field 1 begin error: ", p), err)
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 begin error: ", p), err)
 WriteFieldEndError:
-	return thrift.PrependError(fmt.Sprintf("%T write field 1 end error: ", p), err)
+	return thrift.PrependError(fmt.Sprintf("%T write field 3 end error: ", p), err)
 }
 
 func (p *ListSnapshotsResponse) String() string {

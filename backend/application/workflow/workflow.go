@@ -1,0 +1,234 @@
+package workflow
+
+import (
+	"context"
+
+	"github.com/KurobaKaitou/minicoze/backend/api/model/workflow"
+	"github.com/KurobaKaitou/minicoze/backend/application/base/ctxutil"
+	userService "github.com/KurobaKaitou/minicoze/backend/domain/user/service"
+	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/entity"
+	workflowService "github.com/KurobaKaitou/minicoze/backend/domain/workflow/service"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/cloudwego/hertz/pkg/common/json"
+)
+
+var ApplicationSVC = &ApplicationService{}
+
+type ApplicationService struct {
+	DomainSVC workflowService.WorkflowService
+	UserSVC   userService.UserService
+}
+
+func (s *ApplicationService) CreateWorkflow(ctx context.Context, req *workflow.CreateWorkflowRequest) (resp *workflow.CreateWorkflowResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	if err := s.UserSVC.CheckSpaceMembership(ctx, req.GetSpaceID(), uid); err != nil {
+		return nil, err
+	}
+	metaDO, err := s.DomainSVC.CreateWorkflow(ctx, workflowService.CreateWorkflowParams{
+		SpaceID:     req.GetSpaceID(),
+		CreatorID:   uid,
+		Name:        req.GetName(),
+		Description: req.GetDescription(),
+		IconURI:     req.GetIconURI(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &workflow.CreateWorkflowResponse{
+		Code: 0,
+		Data: metaDo2To(metaDO),
+	}, err
+}
+
+func (s *ApplicationService) GetWorkflow(ctx context.Context, req *workflow.GetWorkflowRequest) (resp *workflow.GetWorkflowResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	metaDO, draftDO, err := s.DomainSVC.GetWorkflow(ctx, req.GetWorkflowID())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, metaDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	return &workflow.GetWorkflowResponse{
+		Code: 0,
+		Data: &workflow.WorkflowDetail{
+			Meta:  metaDo2To(metaDO),
+			Draft: draftDo2To(draftDO),
+		},
+	}, nil
+}
+
+func (s *ApplicationService) ListWorkflows(ctx context.Context, req *workflow.ListWorkflowsRequest) (resp *workflow.ListWorkflowsResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	if err := s.UserSVC.CheckSpaceMembership(ctx, req.GetSpaceID(), uid); err != nil {
+		return nil, err
+	}
+	metaDOs, total, err := s.DomainSVC.ListWorkflows(ctx, workflowService.ListWorkflowsParams{
+		SpaceID: req.GetSpaceID(),
+		Keyword: req.GetKeyword(),
+		Page:    int(req.GetPage()),
+		Size:    int(req.GetSize()),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &workflow.ListWorkflowsResponse{
+		Code: 0,
+		Data: &workflow.WorkflowListData{
+			Items: slices.Transform(metaDOs, metaDo2To),
+			Total: total,
+		},
+	}, nil
+}
+
+func (s *ApplicationService) DeleteWorkflow(ctx context.Context, req *workflow.DeleteWorkflowRequest) (resp *workflow.DeleteWorkflowResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	if err := s.checkWorkflowAccess(ctx, req.GetWorkflowID(), uid); err != nil {
+		return nil, err
+	}
+	if err := s.DomainSVC.DeleteWorkflow(ctx, req.GetWorkflowID()); err != nil {
+		return nil, err
+	}
+	return &workflow.DeleteWorkflowResponse{
+		Code: 0,
+	}, nil
+}
+
+func (s *ApplicationService) SaveDraft(ctx context.Context, req *workflow.SaveDraftRequest) (resp *workflow.SaveDraftResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	if err := s.checkWorkflowAccess(ctx, req.GetWorkflowID(), uid); err != nil {
+		return nil, err
+	}
+	draftDO, err := s.DomainSVC.SaveDraft(ctx, workflowService.SaveDraftParams{
+		WorkflowID:   req.GetWorkflowID(),
+		CreatorID:    uid,
+		SchemaJSON:   req.GetSchemaJSON(),
+		Message:      req.GetMessage(),
+		BaseCommitID: req.GetBaseCommitID(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &workflow.SaveDraftResponse{
+		Code: 0,
+		Data: &workflow.SaveDraftData{
+			CommitID: draftDO.CommitID,
+		},
+	}, nil
+}
+
+func (s *ApplicationService) checkWorkflowAccess(ctx context.Context, workflowID int64, userID int64) error {
+	metaDO, _, err := s.DomainSVC.GetWorkflow(ctx, workflowID)
+	if err != nil {
+		return err
+	}
+	return s.UserSVC.CheckSpaceMembership(ctx, metaDO.SpaceID, userID)
+}
+
+func (s *ApplicationService) PublishWorkflow(ctx context.Context, req *workflow.PublishWorkflowRequest) (resp *workflow.PublishWorkflowResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	if err := s.checkWorkflowAccess(ctx, req.GetWorkflowID(), uid); err != nil {
+		return nil, err
+	}
+	versionDO, commitID, err := s.DomainSVC.PublishWorkflow(ctx, workflowService.PublishWorkflowParams{
+		WorkflowID:  req.GetWorkflowID(),
+		CreatorID:   uid,
+		CommitID:    req.GetCommitID(),
+		Description: req.GetDescription(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &workflow.PublishWorkflowResponse{
+		Code: 0,
+		Data: &workflow.PublishWorkflowData{
+			Version:  versionDo2To(versionDO),
+			CommitID: commitID,
+		},
+	}, nil
+}
+
+func (s *ApplicationService) ListVersions(ctx context.Context, req *workflow.ListVersionsRequest) (resp *workflow.ListVersionsResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	if err := s.checkWorkflowAccess(ctx, req.GetWorkflowID(), uid); err != nil {
+		return nil, err
+	}
+	versionDOs, err := s.DomainSVC.ListVersions(ctx, req.GetWorkflowID())
+	if err != nil {
+		return nil, err
+	}
+	return &workflow.ListVersionsResponse{
+		Code: 0,
+		Data: slices.Transform(versionDOs, versionDo2To),
+	}, nil
+}
+
+func (s *ApplicationService) ListSnapshots(ctx context.Context, req *workflow.ListSnapshotsRequest) (resp *workflow.ListSnapshotsResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	if err := s.checkWorkflowAccess(ctx, req.GetWorkflowID(), uid); err != nil {
+		return nil, err
+	}
+	snapshotDOs, err := s.DomainSVC.ListSnapshots(ctx, req.GetWorkflowID(), req.GetLimit())
+	if err != nil {
+		return nil, err
+	}
+	return &workflow.ListSnapshotsResponse{
+		Code: 0,
+		Data: slices.Transform(snapshotDOs, snapshotDo2To),
+	}, nil
+}
+
+func metaDo2To(metaDO *entity.Meta) *workflow.WorkflowMeta {
+	metaTO := &workflow.WorkflowMeta{
+		ID:            metaDO.ID,
+		SpaceID:       metaDO.SpaceID,
+		CreatorID:     metaDO.CreatorID,
+		Name:          metaDO.Name,
+		IconURI:       metaDO.IconURI,
+		Description:   &metaDO.Description,
+		LatestVersion: metaDO.LatestVersion,
+		CreatedAt:     metaDO.CreatedAt,
+		UpdatedAt:     metaDO.UpdatedAt,
+	}
+	return metaTO
+}
+
+func draftDo2To(draftDO *entity.Draft) *workflow.WorkflowDraft {
+	schemaJSON, _ := json.Marshal(draftDO.Schema)
+	return &workflow.WorkflowDraft{
+		WorkflowID: draftDO.WorkflowID,
+		CommitID:   draftDO.CommitID,
+		SchemaJSON: string(schemaJSON),
+		CreatedAt:  draftDO.CreatedAt,
+		UpdatedAt:  draftDO.UpdatedAt,
+	}
+}
+
+func versionDo2To(versionDO *entity.Version) *workflow.WorkflowVersion {
+	schemaJSON, _ := json.Marshal(versionDO.Schema)
+	return &workflow.WorkflowVersion{
+		ID:          versionDO.ID,
+		WorkflowID:  versionDO.WorkflowID,
+		Version:     versionDO.Version,
+		CommitID:    versionDO.CommitID,
+		Description: &versionDO.Description,
+		CreatorID:   versionDO.CreatorID,
+		CreatedAt:   versionDO.CreatedAt,
+		SchemaJSON:  string(schemaJSON),
+	}
+}
+
+func snapshotDo2To(snapshotDO *entity.Snapshot) *workflow.WorkflowSnapshot {
+	schemaJSON, _ := json.Marshal(snapshotDO.Schema)
+	return &workflow.WorkflowSnapshot{
+		ID:           snapshotDO.ID,
+		WorkflowID:   snapshotDO.WorkflowID,
+		CommitID:     snapshotDO.CommitID,
+		BaseCommitID: snapshotDO.BaseCommitID,
+		SchemaJSON:   string(schemaJSON),
+		Message:      snapshotDO.Message,
+		Kind:         int32(snapshotDO.Kind),
+		CreatorID:    snapshotDO.CreatorID,
+		CreatedAt:    snapshotDO.CreatedAt,
+	}
+}

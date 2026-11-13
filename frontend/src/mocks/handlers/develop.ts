@@ -13,7 +13,7 @@ db.apps.push({
   space_id: 1,
   name: '智能周报助手',
   description: '以周报生成工作流为核心的业务应用',
-  workflow_ids: [2],
+  workflow_ids: ['2'],
   status: 'draft',
   created_at: now - 2 * DAY,
   updated_at: now - 1 * DAY,
@@ -106,13 +106,13 @@ function searchAll(keyword: string): SearchItem[] {
     }
   }
   for (const w of db.workflows) {
-    if (match(w.name) || match(w.description)) {
+    if (match(w.name) || match(w.description ?? '')) {
       items.push({
         type: 'workflow',
-        id: w.workflow_id,
+        id: w.id,
         name: w.name,
-        description: w.description,
-        path: `/workflow/${w.workflow_id}`,
+        description: w.description ?? '',
+        path: `/workflow/${w.id}`,
       });
     }
   }
@@ -158,7 +158,7 @@ export const developHandlers = [
       space_id?: number;
       name?: string;
       description?: string;
-      workflow_ids?: number[];
+      workflow_ids?: Array<number | string>;
     };
     const name = (body.name ?? '').trim();
     if (!name) return fail(40001, '应用名称不能为空');

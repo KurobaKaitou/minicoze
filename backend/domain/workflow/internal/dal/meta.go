@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/entity"
@@ -51,9 +52,9 @@ func (dao *MetaDAO) GetByID(ctx context.Context, workflowID int64) (*entity.Meta
 func (dao *MetaDAO) List(ctx context.Context, spaceID int64, keyword string, offset, limit int) ([]*entity.Meta, int64, error) {
 	q := dao.query.WorkflowMeta.WithContext(ctx).Where(dao.query.WorkflowMeta.SpaceID.Eq(spaceID))
 	if keyword != "" {
-		q.Where(dao.query.WorkflowMeta.Name.Like("%" + keyword + "%"))
+		q = q.Where(dao.query.WorkflowMeta.Name.Like("%" + keyword + "%"))
 	}
-	metaPOs, total, err := q.Order(dao.query.WorkflowMeta.ID.Asc()).FindByPage(offset, limit)
+	metaPOs, total, err := q.Order(dao.query.WorkflowMeta.UpdatedAt.Desc()).FindByPage(offset, limit)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list workflow meta: %w", err)
 	}
@@ -84,6 +85,46 @@ func (dao *MetaDAO) Delete(ctx context.Context, workflowID int64) error {
 		return fmt.Errorf("delete workflow meta %d: %w", workflowID, err)
 	}
 	return nil
+}
+
+func (dao *MetaDAO) CascadeDelete(ctx context.Context, workflowID int64) error {
+	return dao.query.Transaction(func(tx *query.Query) error {
+		r := tx.WorkflowReference
+		count, err := r.WithContext(ctx).Where(r.ReferWorkflowID.Eq(workflowID)).Count()
+		if err != nil {
+			return fmt.Errorf("count workflow reference %d: %w", workflowID, err)
+		}
+
+		if count > 0 {
+			return errorx.New(errno.ErrWorkflowReferencedCode, errorx.KV("count", strconv.FormatInt(count, 10)))
+		}
+
+		m := tx.WorkflowMeta
+		if _, err := m.WithContext(ctx).Where(m.ID.Eq(workflowID)).Updates(map[string]interface{}{
+			"deleted_at": time.Now().UnixMilli(),
+		}); err != nil {
+			return fmt.Errorf("delete workflow meta %d: %w", workflowID, err)
+		}
+
+		d := tx.WorkflowDraft
+		if _, err := d.WithContext(ctx).Where(d.WorkflowID.Eq(workflowID)).Updates(map[string]interface{}{
+			"deleted_at": time.Now().UnixMilli(),
+		}); err != nil {
+			return fmt.Errorf("delete workflow draft %d: %w", workflowID, err)
+		}
+
+		v := tx.WorkflowVersion
+		if _, err := v.WithContext(ctx).Where(v.WorkflowID.Eq(workflowID)).Updates(map[string]interface{}{
+			"deleted_at": time.Now().UnixMilli(),
+		}); err != nil {
+			return fmt.Errorf("delete workflow version %d: %w", workflowID, err)
+		}
+
+		if _, err := r.WithContext(ctx).Where(r.WorkflowID.Eq(workflowID)).Delete(); err != nil {
+			return fmt.Errorf("clear workflow references %d: %w", workflowID, err)
+		}
+		return nil
+	})
 }
 
 func metaDo2Po(metaDO *entity.Meta) *model.WorkflowMeta {

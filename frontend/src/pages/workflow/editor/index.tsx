@@ -36,9 +36,14 @@ import {
 } from './canvas-context-menu';
 import { openNodeDetail } from './node-events';
 import '@flowgram.ai/free-layout-editor/index.css';
-import { validateGraph, workflowApi } from '@/service/workflow';
+import {
+  parseGraphSchema,
+  validateGraph,
+  wfStatusOf,
+  workflowApi,
+} from '@/service/workflow';
+import type { WorkflowVersionInfo } from '@/service/workflow';
 import { formatTime } from '@/utils/format';
-import type { WorkflowPublishRecord } from '@/service/types';
 import { NODE_KIND_META, ADDABLE_NODE_TYPES } from './nodes/constants';
 import { NODE_GROUPS } from './node-groups';
 import { useEditorProps } from './editor-props';
@@ -60,9 +65,10 @@ export function WorkflowEditorPage() {
   const queryClient = useQueryClient();
   const { message } = App.useApp();
 
+  // M1a 契约：detail = { meta, draft }，画布在 draft.schema_json（JSON 文本）
   const wfQuery = useQuery({
     queryKey: ['workflow', workflowId],
-    queryFn: () => workflowApi.detail(Number(workflowId)),
+    queryFn: () => workflowApi.get(workflowId ?? ''),
     enabled: !!workflowId,
     retry: false,
   });
@@ -78,16 +84,24 @@ export function WorkflowEditorPage() {
     { nodeId: string; nodeTitle: string; message: string }[] | null
   >(null);
   const [historyVisible, setHistoryVisible] = useState(false);
-  const [historyRecords, setHistoryRecords] = useState<WorkflowPublishRecord[]>(
+  const [historyRecords, setHistoryRecords] = useState<WorkflowVersionInfo[]>(
     [],
   );
 
+  /** 草稿当前 commit_id：saveDraft 的乐观锁基准，保存成功后跟着返回值走 */
+  const commitRef = useRef<string>('');
+
   // 切换工作流时同步文档数据（渲染期重置模式）
-  const [syncedId, setSyncedId] = useState<number | null>(null);
-  if (wfQuery.data && wfQuery.data.workflow_id !== syncedId) {
-    setSyncedId(wfQuery.data.workflow_id);
-    setInitialData(wfQuery.data.graph);
+  const [syncedId, setSyncedId] = useState<string | null>(null);
+  if (wfQuery.data && wfQuery.data.meta.id !== syncedId) {
+    setSyncedId(wfQuery.data.meta.id);
+    setInitialData(parseGraphSchema(wfQuery.data.draft.schema_json));
   }
+
+  // commit 基准在 detail 每次到手后对齐（含发布后的重拉）；ref 不能在渲染期赋值
+  useEffect(() => {
+    if (wfQuery.data) commitRef.current = wfQuery.data.draft.commit_id;
+  }, [wfQuery.data]);
 
   const latestGraphRef = useRef<WorkflowGraphJSON | null>(null);
   const handleSave = useCallback(
@@ -95,7 +109,13 @@ export function WorkflowEditorPage() {
       latestGraphRef.current = graph;
       setSaveState('saving');
       try {
-        await workflowApi.update({ workflow_id: Number(workflowId), graph });
+        // 乐观锁：base_commit_id 与后端当前不一致会报冲突（另一个标签页改过）
+        const { commit_id } = await workflowApi.saveDraft({
+          workflow_id: workflowId ?? '',
+          schema_json: JSON.stringify(graph),
+          base_commit_id: commitRef.current,
+        });
+        commitRef.current = commit_id;
         setSaveState('saved');
       } catch (e) {
         setSaveState('idle');
@@ -107,7 +127,7 @@ export function WorkflowEditorPage() {
   );
 
   const historyMutation = useMutation({
-    mutationFn: () => workflowApi.publishHistory(Number(workflowId)),
+    mutationFn: () => workflowApi.listVersions(workflowId ?? ''),
     onSuccess: (records) => {
       setHistoryRecords(records);
       setHistoryVisible(true);
@@ -116,11 +136,14 @@ export function WorkflowEditorPage() {
   });
 
   const publishMutation = useMutation({
-    mutationFn: () => workflowApi.publish(Number(workflowId)),
-    onSuccess: (wf) => {
-      queryClient.setQueryData(['workflow', workflowId], wf);
+    mutationFn: () =>
+      // commit_id 缺省：后端先落一条 kind=3 快照再以草稿当前内容生成 v{n}
+      workflowApi.publish({ workflow_id: workflowId ?? '' }),
+    onSuccess: ({ version }) => {
+      // 发布后 meta.latest_version 变化，重拉 detail 同步状态标签
+      queryClient.invalidateQueries({ queryKey: ['workflow', workflowId] });
       queryClient.invalidateQueries({ queryKey: ['workflows'] });
-      message.success('发布成功，可在智能体技能中挂载');
+      message.success(`已发布 ${version.version}，可在智能体技能中挂载`);
     },
     onError: (e) => message.error(e.message),
   });
@@ -154,6 +177,7 @@ export function WorkflowEditorPage() {
   }
 
   const wf = wfQuery.data;
+  const status = wfStatusOf(wf.meta);
   const saveText =
     saveState === 'saving'
       ? '保存中…'
@@ -168,9 +192,11 @@ export function WorkflowEditorPage() {
           <ArrowLeftOutlined />
         </Link>
         <div className="ide-header-title">
-          <span className="ide-header-name">{wf.name}</span>
-          <StatusTag tone={wf.status === 'published' ? 'success' : 'warning'}>
-            {wf.status === 'published' ? '已发布' : '草稿'}
+          <span className="ide-header-name">{wf.meta.name}</span>
+          <StatusTag tone={status === 'published' ? 'success' : 'warning'}>
+            {status === 'published'
+              ? `已发布 ${wf.meta.latest_version}`
+              : '草稿'}
           </StatusTag>
         </div>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -269,7 +295,7 @@ export function WorkflowEditorPage() {
               >
                 {historyRecords.map((r) => (
                   <div
-                    key={r.record_id}
+                    key={r.id}
                     style={{
                       border: '1px solid var(--mc-border)',
                       borderRadius: 4,
@@ -284,7 +310,7 @@ export function WorkflowEditorPage() {
                           color: 'var(--mc-text-tertiary)',
                         }}
                       >
-                        {formatTime(r.published_at)}
+                        {formatTime(r.created_at)}
                       </span>
                     </Flex>
                     <div
@@ -293,7 +319,7 @@ export function WorkflowEditorPage() {
                         color: 'var(--mc-text-secondary)',
                       }}
                     >
-                      {r.operator} · {r.remark}
+                      {r.description || '—'}
                     </div>
                   </div>
                 ))}

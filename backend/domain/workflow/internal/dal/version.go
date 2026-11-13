@@ -46,7 +46,7 @@ func (dao *VersionDAO) CreateAndPublish(ctx context.Context, versionDO *entity.V
 
 func (dao *VersionDAO) GetLatest(ctx context.Context, workflowID int64) (*entity.Version, error) {
 	v := dao.query.WorkflowVersion
-	versionPO, err := v.WithContext(ctx).Where(v.WorkflowID.Eq(workflowID)).Order(v.CreatedAt.Desc()).First()
+	versionPO, err := v.WithContext(ctx).Where(v.WorkflowID.Eq(workflowID)).Order(v.ID.Desc()).First()
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errorx.New(errno.ErrWorkflowVersionNotFoundCode)

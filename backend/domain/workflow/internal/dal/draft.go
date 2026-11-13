@@ -46,34 +46,33 @@ func (dao *DraftDAO) GetByWorkflowID(ctx context.Context, workflowID int64) (*en
 	return draftPo2Do(draftPO), nil
 }
 
-func (dao *DraftDAO) SaveWithSnapshot(ctx context.Context, snapshot *entity.Snapshot) error {
-	schemaPO := canvasDo2Po(snapshot.Schema)
+func (dao *DraftDAO) SaveWithSnapshot(ctx context.Context, snapshotDO *entity.Snapshot) error {
+	schemaPO := canvasDo2Po(snapshotDO.Schema)
 
 	return dao.query.Transaction(func(tx *query.Query) error {
 		if err := tx.WorkflowSnapshot.WithContext(ctx).Create(&model.WorkflowSnapshot{
-			WorkflowID:   snapshot.WorkflowID,
-			CommitID:     snapshot.CommitID,
-			BaseCommitID: snapshot.BaseCommitID,
+			WorkflowID:   snapshotDO.WorkflowID,
+			CommitID:     snapshotDO.CommitID,
+			BaseCommitID: snapshotDO.BaseCommitID,
 			SchemaJSON:   schemaPO,
-			Message:      snapshot.Message,
-			Kind:         int16(snapshot.Kind),
-			CreatorID:    snapshot.CreatorID,
-			CreatedAt:    snapshot.CreatedAt,
+			Message:      snapshotDO.Message,
+			Kind:         int16(snapshotDO.Kind),
+			CreatorID:    snapshotDO.CreatorID,
+			CreatedAt:    snapshotDO.CreatedAt,
 		}); err != nil {
-			return fmt.Errorf("create workflow snapshot %d: %w", snapshot.CommitID, err)
+			return fmt.Errorf("create workflow snapshot %d: %w", snapshotDO.CommitID, err)
 		}
-
 		d := tx.WorkflowDraft
-		res, err := d.WithContext(ctx).Where(d.WorkflowID.Eq(snapshot.WorkflowID), d.CommitID.Eq(snapshot.BaseCommitID)).Updates(map[string]interface{}{
-			"commit_id":   snapshot.CommitID,
+		res, err := d.WithContext(ctx).Where(d.WorkflowID.Eq(snapshotDO.WorkflowID), d.CommitID.Eq(snapshotDO.BaseCommitID)).Updates(map[string]interface{}{
+			"commit_id":   snapshotDO.CommitID,
 			"schema_json": schemaPO,
 			"updated_at":  time.Now().UnixMilli(),
 		})
 		if err != nil {
-			return fmt.Errorf("bump workflow draft %d: %w", snapshot.WorkflowID, err)
+			return fmt.Errorf("bump workflow draft %d: %w", snapshotDO.WorkflowID, err)
 		}
 		if res.RowsAffected == 0 {
-			return errorx.New(errno.ErrWorkflowCommitIDConflictCode)
+			return errorx.New(errno.ErrWorkflowCommitConflictCode)
 		}
 		return nil
 	})

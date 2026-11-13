@@ -33,14 +33,17 @@ export function AppsPage() {
     queryFn: () => appApi.list(spaceId),
     enabled: !!spaceId,
   });
-  const { data: workflows = [] } = useQuery({
+  // M1a 契约：workflow list 是 { items, total } 分页壳
+  const { data: workflowList } = useQuery({
     queryKey: ['workflows', spaceId],
     queryFn: () => workflowApi.list(spaceId),
     enabled: !!spaceId,
   });
+  const workflows = workflowList?.items ?? [];
 
-  const workflowName = (id: number) =>
-    workflows.find((w) => w.workflow_id === id)?.name ?? `#${id}`;
+  // app.workflow_ids 还是 mock 时代的 number；工作流 id 已字符串化，按文本比较
+  const workflowName = (id: number | string) =>
+    workflows.find((w) => String(w.id) === String(id))?.name ?? `#${id}`;
 
   const createMutation = useMutation({
     mutationFn: appApi.create,
@@ -203,7 +206,7 @@ export function AppsPage() {
               mode="multiple"
               placeholder="选择一个或多个工作流"
               options={workflows.map((w) => ({
-                value: w.workflow_id,
+                value: w.id,
                 label: w.name,
               }))}
             />

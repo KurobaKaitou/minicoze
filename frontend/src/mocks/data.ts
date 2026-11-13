@@ -10,8 +10,8 @@ import type {
   Prompt,
   Space,
   User,
-  Workflow,
 } from '@/service/types';
+import type { WorkflowMeta } from '@/service/workflow';
 
 /*
  * mock 专用类型：真实 Bot 已切到后端 agent 域（agent_id 字符串 / 仅草稿态），
@@ -114,7 +114,7 @@ export const db = {
   bots: [] as MockBot[],
   modelProviders: [] as ModelProviderInfo[],
   models: [] as ModelInfo[],
-  workflows: [] as Workflow[],
+  workflows: [] as WorkflowMeta[],
   plugins: [] as Plugin[],
   databases: [] as DatabaseTable[],
   prompts: [] as Prompt[],
@@ -268,7 +268,7 @@ const weeklyReportConfig: BotConfig = {
     '你是周报生成器。用户会给你本周的工作片段，你需要整理成结构清晰的周报，包含「本周完成」「下周计划」「风险与求助」三部分。',
   model_id: 'deepseek-reasoner',
   plugin_ids: [1],
-  workflow_ids: [1],
+  workflow_ids: ['1'],
   opening_statement: '把本周做的事情丢给我，我来帮你生成周报 📝',
   suggested_questions: ['帮我把这些工作记录整理成周报'],
 };

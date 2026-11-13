@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { Button, Empty, Flex, Spin, Typography } from 'antd';
 import { CloseOutlined, PlusOutlined } from '@ant-design/icons';
-import { workflowApi } from '@/service/workflow';
+import { wfStatusOf, workflowApi } from '@/service/workflow';
 import { knowledgeApi } from '@/service/knowledge';
 import { pluginApi } from '@/service/plugin';
 import { databaseApi } from '@/service/database';
@@ -82,9 +82,14 @@ export function SkillTab({ config, onChange }: Props) {
     ],
   });
   const isLoading = results.some((r) => r.isLoading);
+  // M1a 契约：workflow list 是 { items, total } 分页壳，status 由 latest_version 派生
+  const workflows = (results[1].data?.items ?? []).map((w) => ({
+    ...w,
+    status: wfStatusOf(w),
+  }));
   const resources = mapResources(
     results[0].data,
-    results[1].data,
+    workflows,
     results[2].data,
     results[3].data,
   );
@@ -94,7 +99,7 @@ export function SkillTab({ config, onChange }: Props) {
     openedAt: number;
   } | null>(null);
 
-  const nameOf = (section: SectionKey, id: number) =>
+  const nameOf = (section: SectionKey, id: number | string) =>
     resources?.[section].find((r) => r.id === id)?.name ?? `#${id}`;
 
   if (isLoading) {
@@ -206,9 +211,9 @@ function mapResources(
     | undefined,
   workflows:
     | {
-        workflow_id: number;
+        id: string;
         name: string;
-        description: string;
+        description?: string;
         status: string;
       }[]
     | undefined,
@@ -237,9 +242,9 @@ function mapResources(
       meta: `${p.tools.length} 个工具`,
     })),
     workflow: (workflows ?? []).map((w) => ({
-      id: w.workflow_id,
+      id: w.id,
       name: w.name,
-      description: w.description,
+      description: w.description ?? '',
       meta: w.status === 'published' ? '已发布' : '草稿',
     })),
     knowledge: (knowledges ?? []).map((k) => ({

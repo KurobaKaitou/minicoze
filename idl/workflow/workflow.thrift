@@ -10,6 +10,9 @@ namespace go workflow
 //     发布态不设 status 位，由 latest_version 的空 / 非空表示。
 //   * 执行追踪（workflow_execution / node_execution）与试运行留到 M1b / M5。
 //   * 所有暴露给前端的 i64 按项目约定 (agw.js_conv = "str", api.js_conv = "true")
+//   * 响应统一 {code, msg, data} 壳（全仓约定，前端 http 层解壳）；删除类无 data
+//   * required/optional 对齐 DDL 可空性（13-workflow.sql）：not null 列一律 required，
+//     仅真可空的 text 列（description）与请求侧「客户端可不传」字段为 optional
 // ============================================================
 
 // 工作流元信息
@@ -18,32 +21,33 @@ struct WorkflowMeta {
     2: required i64 space_id (agw.js_conv = "str", api.js_conv = "true")
     3: required i64 creator_id (agw.js_conv = "str", api.js_conv = "true")
     4: required string name
-    5: optional string description
-    6: optional string icon_uri
-    8: optional string latest_version       // 空 = 从未发布
-    9: optional i64 created_at
-    10: optional i64 updated_at
+    5: optional string description          // DDL: text 可空
+    6: required string icon_uri
+    8: required string latest_version       // '' = 从未发布（DDL not null default ''）
+    9: required i64 created_at
+    10: required i64 updated_at
 }
 
 // 工作区（可变）：一个工作流一行
 struct WorkflowDraft {
     1: required i64 workflow_id (agw.js_conv = "str", api.js_conv = "true")
-    2: optional i64 commit_id (agw.js_conv = "str", api.js_conv = "true") // 最近一次保存对应的快照
-    3: optional string schema_json          // 整张图
-    4: optional i64 updated_at
+    2: required i64 commit_id (agw.js_conv = "str", api.js_conv = "true")  // 最近一次保存对应的快照
+    3: required string schema_json          // 整张图
+    4: required i64 created_at
+    5: required i64 updated_at
 }
 
-// 不可变快照（类 git commit）
+// 不可变快照（类 git commit；表无 deleted_at，永不更新）
 struct WorkflowSnapshot {
     1: required i64 id (agw.js_conv = "str", api.js_conv = "true")
     2: required i64 workflow_id (agw.js_conv = "str", api.js_conv = "true")
     3: required i64 commit_id (agw.js_conv = "str", api.js_conv = "true")
-    4: optional i64 base_commit_id (agw.js_conv = "str", api.js_conv = "true") // 0 = 首个提交
-    5: optional string schema_json
-    6: optional string message
-    7: optional i32 kind                    // 1 保存 2 试运行 3 发布
-    8: optional i64 creator_id (agw.js_conv = "str", api.js_conv = "true")
-    9: optional i64 created_at
+    4: required i64 base_commit_id (agw.js_conv = "str", api.js_conv = "true") // 0 = 首个提交
+    5: required string schema_json
+    6: required string message
+    7: required i32 kind                    // 1 保存 2 试运行 3 发布
+    8: required i64 creator_id (agw.js_conv = "str", api.js_conv = "true")
+    9: required i64 created_at
 }
 
 // 已发布版本
@@ -52,10 +56,10 @@ struct WorkflowVersion {
     2: required i64 workflow_id (agw.js_conv = "str", api.js_conv = "true")
     3: required string version              // v1 / v2 …
     4: required i64 commit_id (agw.js_conv = "str", api.js_conv = "true")
-    5: optional string description
-    6: optional i64 creator_id (agw.js_conv = "str", api.js_conv = "true")
-    7: optional i64 created_at
-    8: optional string schema_json          // 发布时的画布全文（与 single_agent_version 对齐）
+    5: optional string description          // DDL: text 可空
+    6: required i64 creator_id (agw.js_conv = "str", api.js_conv = "true")
+    7: required i64 created_at
+    8: required string schema_json          // 发布时的画布全文（与 single_agent_version 对齐）
 }
 
 // ---------------- 工作流 CRUD ----------------
@@ -68,28 +72,42 @@ struct CreateWorkflowRequest {
 }
 
 struct CreateWorkflowResponse {
-    1: required WorkflowMeta meta
+    1: required i32 code
+    2: required string msg
+    3: required WorkflowMeta data
 }
 
 struct GetWorkflowRequest {
     1: required i64 workflow_id (agw.js_conv = "str", api.js_conv = "true")
 }
 
-struct GetWorkflowResponse {
+struct WorkflowDetail {
     1: required WorkflowMeta meta
     2: required WorkflowDraft draft
+}
+
+struct GetWorkflowResponse {
+    1: required i32 code
+    2: required string msg
+    3: required WorkflowDetail data
 }
 
 struct ListWorkflowsRequest {
     1: required i64 space_id (agw.js_conv = "str", api.js_conv = "true")
     2: optional string keyword
-    3: optional i32 page
-    4: optional i32 page_size
+    3: optional i32 page          // 从 1 开始,默认 1
+    4: optional i32 size          // 默认 20
+}
+
+struct WorkflowListData {
+    1: required list<WorkflowMeta> items
+    2: required i64 total
 }
 
 struct ListWorkflowsResponse {
-    1: required list<WorkflowMeta> items
-    2: required i64 total
+    1: required i32 code
+    2: required string msg
+    3: required WorkflowListData data
 }
 
 struct DeleteWorkflowRequest {
@@ -97,6 +115,8 @@ struct DeleteWorkflowRequest {
 }
 
 struct DeleteWorkflowResponse {
+    1: required i32 code
+    2: required string msg
 }
 
 // ---------------- 草稿 / 快照 / 发布 ----------------
@@ -109,8 +129,14 @@ struct SaveDraftRequest {
     4: optional i64 base_commit_id (agw.js_conv = "str", api.js_conv = "true") // 乐观锁；与当前不一致则冲突
 }
 
-struct SaveDraftResponse {
+struct SaveDraftData {
     1: required i64 commit_id (agw.js_conv = "str", api.js_conv = "true")
+}
+
+struct SaveDraftResponse {
+    1: required i32 code
+    2: required string msg
+    3: required SaveDraftData data
 }
 
 // 发布：以某个 commit 为内容生成 v{n}；commit_id 缺省则先落一条 kind=3 快照
@@ -120,9 +146,15 @@ struct PublishWorkflowRequest {
     3: optional string description
 }
 
-struct PublishWorkflowResponse {
+struct PublishWorkflowData {
     1: required WorkflowVersion version
     2: required i64 commit_id (agw.js_conv = "str", api.js_conv = "true")
+}
+
+struct PublishWorkflowResponse {
+    1: required i32 code
+    2: required string msg
+    3: required PublishWorkflowData data
 }
 
 struct ListVersionsRequest {
@@ -130,7 +162,9 @@ struct ListVersionsRequest {
 }
 
 struct ListVersionsResponse {
-    1: required list<WorkflowVersion> items
+    1: required i32 code
+    2: required string msg
+    3: required list<WorkflowVersion> data
 }
 
 struct ListSnapshotsRequest {
@@ -139,7 +173,9 @@ struct ListSnapshotsRequest {
 }
 
 struct ListSnapshotsResponse {
-    1: required list<WorkflowSnapshot> items
+    1: required i32 code
+    2: required string msg
+    3: required list<WorkflowSnapshot> data
 }
 
 service WorkflowService {

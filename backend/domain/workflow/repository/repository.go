@@ -34,6 +34,7 @@ type MetaRepository interface {
 	List(ctx context.Context, spaceID int64, keyword string, offset, limit int) ([]*entity.Meta, int64, error)
 	UpdateInfo(ctx context.Context, workflowID int64, name, description, iconURI string) error
 	Delete(ctx context.Context, workflowID int64) error
+	CascadeDelete(ctx context.Context, workflowID int64) error
 }
 
 type DraftRepository interface {

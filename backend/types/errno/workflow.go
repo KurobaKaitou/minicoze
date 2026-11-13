@@ -3,19 +3,25 @@ package errno
 import "github.com/KurobaKaitou/minicoze/backend/pkg/errorx/code"
 
 const (
-	ErrWorkflowNotFound         = 1100000001
-	ErrWorkflowCommitConflict   = 1100000002
-	ErrWorkflowInvalidCanvas    = 1100000003
-	ErrWorkflowReferenced       = 1100000004
-	ErrWorkflowEmptyCanvas      = 1100000005
-	ErrWorkflowVersionDuplicate = 1100000006
+	ErrWorkflowNotFoundCode         = 1100000001
+	ErrWorkflowCommitConflictCode   = 1100000002
+	ErrWorkflowInvalidCanvasCode    = 1100000003
+	ErrWorkflowReferencedCode       = 1100000004
+	ErrWorkflowEmptyCanvasCode      = 1100000005
+	ErrWorkflowVersionDuplicateCode = 1100000006
+	ErrWorkflowVersionNotFoundCode  = 1100000007
+	ErrWorkflowInvalidParamsCode    = 1100000008
+	ErrWorkflowSnapshotNotFoundCode = 1100000009
 )
 
 func init() {
-	code.Register(ErrWorkflowNotFound, "The workflow is not found", code.WithAffectStability(false))
-	code.Register(ErrWorkflowCommitConflict, "The workflow draft has been modified by another session", code.WithAffectStability(false))
-	code.Register(ErrWorkflowInvalidCanvas, "Invalid workflow canvas JSON", code.WithAffectStability(false))
-	code.Register(ErrWorkflowReferenced, "The workflow is referenced by {count} other workflows", code.WithAffectStability(false))
-	code.Register(ErrWorkflowEmptyCanvas, "The workflow has no saved canvas yet", code.WithAffectStability(false))
-	code.Register(ErrWorkflowVersionDuplicate, "The workflow version {version} already exists", code.WithAffectStability(false))
+	code.Register(ErrWorkflowNotFoundCode, "The workflow is not found", code.WithAffectStability(false))
+	code.Register(ErrWorkflowCommitConflictCode, "The workflow draft has been modified by another session", code.WithAffectStability(false))
+	code.Register(ErrWorkflowInvalidCanvasCode, "Invalid workflow canvas JSON", code.WithAffectStability(false))
+	code.Register(ErrWorkflowReferencedCode, "The workflow is referenced by {count} other workflows", code.WithAffectStability(false))
+	code.Register(ErrWorkflowEmptyCanvasCode, "The workflow has no saved canvas yet", code.WithAffectStability(false))
+	code.Register(ErrWorkflowVersionDuplicateCode, "The workflow version {version} already exists", code.WithAffectStability(false))
+	code.Register(ErrWorkflowVersionNotFoundCode, "The workflow version is not found", code.WithAffectStability(false))
+	code.Register(ErrWorkflowInvalidParamsCode, "invalid parameter : {msg}", code.WithAffectStability(false))
+	code.Register(ErrWorkflowSnapshotNotFoundCode, "The workflow snapshot is not found", code.WithAffectStability(false))
 }
