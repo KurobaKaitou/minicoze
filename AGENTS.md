@@ -10,11 +10,16 @@
 | 2 | `ROADMAP.md` | 14 个阶段（0~13）的划分、依赖与进度（**阶段状态的唯一事实来源**，2026-10-30 升级 v2） |
 | 3 | **`PROJECT_OVERVIEW.md` §5 / §6 · `ROADMAP.md` §5（阶段 8）** | 表清单与进度；原阶段 6 交接文档 `docs/knowledge/PLAN.md` 已从工作区删除，要点已并入 §5 |
 
-## 当前状态（2026-11-09）
+## 当前状态（2026-11-12）
 
 - 阶段 0~8 **全部完成**；**阶段 8（评测体系）M1~M5 已验收**（M3 `probe/e8e2e` 20 OK / 0 FAIL / 0 SKIP；
-  M4 对比接口真实数据对账；M5 检索层评测 2026-11-10 用真实语料对账，hit@5 / MRR@k / recall@k / nDCG@k 与手算一致），
-  下一步 **阶段 9 · 统一图引擎**
+  M4 对比接口真实数据对账；M5 检索层评测 2026-11-10 用真实语料对账，hit@5 / MRR@k / recall@k / nDCG@k 与手算一致）
+- **阶段 9（统一图引擎）M0 已落地**（2026-11-12）：`runReActLoop` → `application/chat/orchestrator`
+  （`react` / `passthrough` / `plan-execute` 三策略 + `Sink` / `Tracer` 接口 + `Registry`），
+  `chat.go` 882 → 588 行、编排层 535 行；真实链路 run 119 对账通过（SSE 事件顺序 / usage 220·167 与 llm span 一致 /
+  trace_span 2 条 / message 2 条）。余账：`chat` 包单测未补、工具路径无真实 plugin 未跑通、评测套件前后对账未做
+- 引擎路线 **C（混合）**：M0 先抽接口 → M1 建表/快照（与引擎无关）→ M2 前用 eino compose 冒烟验证再定底层；
+  模型多 provider 接入（eino-ext ark 等）**暂缓**，单独小阶段由用户自己接
 - **路线图 v2**：定位「**可版本化、可观测、可评测的 Agent 架构平台**」；v1 的 7~11 重排为 7~13，
   新增可观测性（7）/ 评测（8）/ 架构即快照（10），NL2SQL 降级为 13 内按需项（映射见 ROADMAP §1）
 - 知识库核心链路：解析（builtin / **MinerU**）→ 切片 → BGE-M3 dense+sparse 写 Milvus ∥ BM25 写 ES →
@@ -39,9 +44,9 @@
   `{input, output, cache_read}`（同步自 `models.json` 的 `cost`）；验收脚本 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
 - 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
   （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、最多 3 条并排对比
-- 下一步：**阶段 9 · 统一图引擎**（M0 先把 `runReActLoop` 抽成 `Orchestrator` 接口、**行为不变**，
-  用阶段 8 的评测套件做回归验收）；阶段 8 余账：`scoring_test.go` 未补、m8e2e 脚本待写
-  （跨数据集 / 单边缺失 / 非成员空间三条路径尚未运行时覆盖）
+- 下一步：**阶段 9 · M1a**（`docker/init/13-workflow.sql` 5 张表 + `idl/workflow/workflow.thrift` 已就绪，
+  等后端 DAL/domain 实现）；M1b（`workflow_execution` / `node_execution`）留到 M2 解释器定形后；
+  阶段 8 余账：`scoring_test.go` 未补、`m5e2e` 脚本待写
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +
   给补丁；`docker/`、`frontend/`、`docs/`、`ROADMAP.md`、`AGENTS.md` 由 assistant 维护
 

@@ -22,7 +22,7 @@ type ModelEntry struct {
 	Limit            struct {
 		Context int64 `json:"context"`
 		Output  int64 `json:"output"`
-	} `json:"limit"`
+	} `json:"pagination"`
 	Cost struct {
 		Input     float64 `json:"input"`
 		Output    float64 `json:"output"`

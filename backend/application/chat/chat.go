@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -27,7 +28,6 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 	"github.com/cloudwego/eino/schema"
-	"github.com/cloudwego/hertz/pkg/common/json"
 )
 
 var ApplicationSVC = &ApplicationService{}
@@ -354,12 +354,6 @@ func (s *ApplicationService) resolveTarget(ctx context.Context, userID, conversa
 	return s.resolveConversationTarget(ctx, conversationID, userID, draftMode)
 }
 
-func serialize2ModelContent(roleType schema.RoleType, content string) (string, error) {
-	messageRaw := &schema.Message{Role: roleType, Content: content}
-	serializedModelContent, err := json.Marshal(messageRaw)
-	return string(serializedModelContent), err
-}
-
 func resolveAgentPrompt(prompt string) string {
 	if strings.TrimSpace(prompt) == "" {
 		return systemPrompt
@@ -373,96 +367,6 @@ func resolveHistoryRounds(rounds int64) int {
 		return 0
 	}
 	return int(rounds)
-}
-
-func toSchemaMessage(systemPrompt string, history []*conversationEntity.Message, content string) []*schema.Message {
-	messages := make([]*schema.Message, 0, len(history)+2)
-	messages = append(messages, &schema.Message{Role: schema.System, Content: systemPrompt})
-
-	for _, message := range historyPairs(history) {
-		if message.ModelContent != "" {
-			var restored schema.Message
-			if err := json.Unmarshal([]byte(message.ModelContent), &restored); err == nil {
-				restored.ReasoningContent = "" // 历史不带思考过程，省 token
-				messages = append(messages, &restored)
-				continue
-			}
-			// 解析失败不 skip —— 落到下面的纯文本兜底，别把上下文整条丢了
-		}
-		if message.Content == "" {
-			continue
-		}
-		messages = append(messages, &schema.Message{
-			Role:    schema.RoleType(message.Role),
-			Content: message.Content,
-		})
-	}
-
-	messages = append(messages, &schema.Message{Role: schema.User, Content: content})
-	return messages
-}
-
-func historyPairs(history []*conversationEntity.Message) []*conversationEntity.Message {
-	need := make(map[string]struct{}, len(history)) // fc 声明要调的
-	have := make(map[string]struct{}, len(history)) // tr 实际回了的
-	for _, m := range history {
-		switch m.MessageType {
-		case conversationEntity.MessageTypeFunctionCall:
-			for _, id := range callIDsOf(m) {
-				need[id] = struct{}{}
-			}
-		case conversationEntity.MessageTypeToolResponse:
-			if id := callIDOf(m); id != "" {
-				have[id] = struct{}{}
-			}
-		}
-	}
-
-	out := make([]*conversationEntity.Message, 0, len(history))
-	for _, m := range history {
-		switch m.MessageType {
-		case conversationEntity.MessageTypeFunctionCall:
-			ids := callIDsOf(m)
-			if len(ids) == 0 {
-				continue // 连自己声明了啥都读不出来，不敢用
-			}
-			complete := true
-			for _, id := range ids {
-				if _, hit := have[id]; !hit {
-					complete = false
-					break
-				}
-			}
-			if !complete {
-				continue // 有 call 没回 → 整条丢弃
-			}
-			out = append(out, m)
-		case conversationEntity.MessageTypeToolResponse:
-			if _, hit := need[callIDOf(m)]; !hit {
-				continue // 没有对应的 function_call → 丢弃
-			}
-			out = append(out, m)
-		default:
-			out = append(out, m)
-		}
-	}
-	return out
-}
-
-func callIDsOf(m *conversationEntity.Message) []string {
-	var ext struct {
-		CallIDs []string `json:"call_ids"`
-	}
-	_ = json.Unmarshal([]byte(m.Ext), &ext)
-	return ext.CallIDs
-}
-
-func callIDOf(m *conversationEntity.Message) string {
-	var ext struct {
-		CallID string `json:"call_id"`
-	}
-	_ = json.Unmarshal([]byte(m.Ext), &ext)
-	return ext.CallID
 }
 
 func (s *ApplicationService) streamFailed(ctx context.Context, send SendFunc, runID int64, cause error) error {

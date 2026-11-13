@@ -54,7 +54,7 @@
 | 6.5 | 提示词库 + 快捷指令 | ✅ 完成（2026-10-30：`prompt_resource` 表 + 资源库提示词 Tab 对接真后端） |
 | 7 | 可观测性基座（token/成本面板 + trace span） | ✅ 完成（2026-11-04，验收 14 OK / 0 FAIL / 1 SKIP） |
 | 8 | 评测体系 | ✅ 完成（M1 数据集/用例 + M2 执行器 + M3 评分器 + M4 报告对比 + M5 检索层评测，2026-11-10） |
-| 9 | 统一图引擎（工作流执行器） | ⬜ 未开始 |
+| 9 | 统一图引擎（工作流执行器） | 🔄 M0 已落地 · M1a 建表/IDL 就绪 |
 | 10 | 架构即快照（编排图 + 架构编辑器） | ⬜ 未开始 |
 | 11 | 应用与发布 + 触发器 | ⬜ 未开始 |
 | 12 | 记忆与变量 | ⬜ 未开始 |
@@ -384,7 +384,7 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
 
 ---
 
-### 阶段 9：统一图引擎（工作流执行器）⬜
+### 阶段 9：统一图引擎（工作流执行器）🔄
 
 > v1 阶段 8（工作流）全量保留，定位升格：这是「架构即快照」的执行基底——工作流（数据管线）与
 > 编排图（控制拓扑，阶段 10）共用同一套执行器、快照、trace 与评测。**引擎只做一套。**
@@ -408,8 +408,12 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
 
 **里程碑**：
 
-- **M0 · 编排策略抽象（新增，先于一切）**——把 `runReActLoop` 抽成 `Orchestrator` 接口
-  （react / plan-execute / passthrough），**行为不变**，用阶段 8 的评测套件做回归验收。
+- **M0 · 编排策略抽象 ✅（2026-11-12）**——`runReActLoop` 已抽成 `application/chat/orchestrator`：
+  `Orchestrator` 接口 + `Sink`（SSE 语义化出口）/ `Tracer`（span 出口）+ `Registry`；
+  `react`（现行为，逐行搬迁）/ `passthrough`（无工具快路径）/ `plan-execute`（骨架）；**行为不变**，
+  `chat.go` 882 → 588 行、编排层 535 行，历史→`schema.Message` 组装另拆 `chat/context.go`。
+  实测：真实链路 run 119 对账（SSE 顺序 170 事件 / usage 220·167 = llm span / trace_span 2 条 / message 2 条）。
+  余账：`chat` 包单测未补、工具路径无真实 plugin 未跑通、评测套件前后对账未做
 - M1 表 + 快照 → M2 DAG 解释器（线性 + 分支）→ M3 节点类型第一批（LLM / 代码 / HTTP / 知识检索 / 条件）→
   M4 节点级 trace 落 span + SSE `workflow.node.*`（还 v1 的"轨迹里中间步骤不可见"欠账）→
   M5 试运行 + FlowGram 画布对接真后端（画布前端已存在）。

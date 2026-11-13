@@ -10517,7 +10517,7 @@ func (p *CreateEvalRunResponse) String() string {
 type ListEvalRunsRequest struct {
 	DatasetID int64 `thrift:"dataset_id,1,required" form:"dataset_id,required" json:"dataset_id,string,required" query:"dataset_id,required"`
 	// 默认 20
-	Limit *int32 `thrift:"limit,2,optional" form:"limit" json:"limit,omitempty" query:"limit"`
+	Limit *int32 `thrift:"pagination,2,optional" form:"pagination" json:"pagination,omitempty" query:"pagination"`
 }
 
 func NewListEvalRunsRequest() *ListEvalRunsRequest {
@@ -10542,7 +10542,7 @@ func (p *ListEvalRunsRequest) GetLimit() (v int32) {
 
 var fieldIDToName_ListEvalRunsRequest = map[int16]string{
 	1: "dataset_id",
-	2: "limit",
+	2: "pagination",
 }
 
 func (p *ListEvalRunsRequest) IsSetLimit() bool {
@@ -10695,7 +10695,7 @@ WriteFieldEndError:
 
 func (p *ListEvalRunsRequest) writeField2(oprot thrift.TProtocol) (err error) {
 	if p.IsSetLimit() {
-		if err = oprot.WriteFieldBegin("limit", thrift.I32, 2); err != nil {
+		if err = oprot.WriteFieldBegin("pagination", thrift.I32, 2); err != nil {
 			goto WriteFieldBeginError
 		}
 		if err := oprot.WriteI32(*p.Limit); err != nil {

@@ -2269,7 +2269,7 @@ func (p *TrajectoryRun) String() string {
 type ListTrajectoryRequest struct {
 	ConversationID int64 `thrift:"conversation_id,1,required" form:"conversation_id,required" json:"conversation_id,string,required" query:"conversation_id,required"`
 	// 不传由后端兜底(默认 50),按 run_id 升序
-	Limit *int32 `thrift:"limit,2,optional" form:"limit" json:"limit,omitempty" query:"limit"`
+	Limit *int32 `thrift:"pagination,2,optional" form:"pagination" json:"pagination,omitempty" query:"pagination"`
 	// true=只看当前 section(清空上下文后隔离);默认 false=全部历史
 	CurrentSectionOnly *bool `thrift:"current_section_only,3,optional" form:"current_section_only" json:"current_section_only,omitempty" query:"current_section_only"`
 }
@@ -2305,7 +2305,7 @@ func (p *ListTrajectoryRequest) GetCurrentSectionOnly() (v bool) {
 
 var fieldIDToName_ListTrajectoryRequest = map[int16]string{
 	1: "conversation_id",
-	2: "limit",
+	2: "pagination",
 	3: "current_section_only",
 }
 
@@ -2486,7 +2486,7 @@ WriteFieldEndError:
 
 func (p *ListTrajectoryRequest) writeField2(oprot thrift.TProtocol) (err error) {
 	if p.IsSetLimit() {
-		if err = oprot.WriteFieldBegin("limit", thrift.I32, 2); err != nil {
+		if err = oprot.WriteFieldBegin("pagination", thrift.I32, 2); err != nil {
 			goto WriteFieldBeginError
 		}
 		if err := oprot.WriteI32(*p.Limit); err != nil {
@@ -3560,7 +3560,7 @@ func (p *SpanInfo) String() string {
 type ListTrajectorySpansRequest struct {
 	RunID int64 `thrift:"run_id,1,required" form:"run_id,required" json:"run_id,string,required" query:"run_id,required"`
 	// 不传由后端兜底(默认 100),按 start_at 升序
-	Limit *int32 `thrift:"limit,2,optional" form:"limit" json:"limit,omitempty" query:"limit"`
+	Limit *int32 `thrift:"pagination,2,optional" form:"pagination" json:"pagination,omitempty" query:"pagination"`
 }
 
 func NewListTrajectorySpansRequest() *ListTrajectorySpansRequest {
@@ -3585,7 +3585,7 @@ func (p *ListTrajectorySpansRequest) GetLimit() (v int32) {
 
 var fieldIDToName_ListTrajectorySpansRequest = map[int16]string{
 	1: "run_id",
-	2: "limit",
+	2: "pagination",
 }
 
 func (p *ListTrajectorySpansRequest) IsSetLimit() bool {
@@ -3738,7 +3738,7 @@ WriteFieldEndError:
 
 func (p *ListTrajectorySpansRequest) writeField2(oprot thrift.TProtocol) (err error) {
 	if p.IsSetLimit() {
-		if err = oprot.WriteFieldBegin("limit", thrift.I32, 2); err != nil {
+		if err = oprot.WriteFieldBegin("pagination", thrift.I32, 2); err != nil {
 			goto WriteFieldBeginError
 		}
 		if err := oprot.WriteI32(*p.Limit); err != nil {

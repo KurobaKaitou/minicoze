@@ -1741,7 +1741,7 @@ paths:
       - 对话
   /api/conversation/messages:
     get:
-      description: 返回指定会话的历史消息,按创建时间升序;不传 limit 时后端兜底为 100 条。
+      description: 返回指定会话的历史消息,按创建时间升序;不传 pagination 时后端兜底为 100 条。
       parameters:
       - description: 会话 ID
         in: query

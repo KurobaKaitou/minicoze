@@ -19,6 +19,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/infra/storage"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/pagination"
 	"github.com/KurobaKaitou/minicoze/backend/types/consts"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 	"github.com/cloudwego/hertz/pkg/common/json"
@@ -389,7 +390,7 @@ func (s *serviceImpl) ListDocument(ctx context.Context, knowledgeID int64, keywo
 	if knowledgeID <= 0 {
 		return nil, 0, errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "knowledge id is required"))
 	}
-	offset, limit := pageToOffsetLimit(page, size)
+	offset, limit := pagination.Offset(page, size)
 	return s.DocumentRepo.ListByKnowledge(ctx, knowledgeID, keyword, offset, limit)
 }
 
@@ -462,7 +463,7 @@ func (s *serviceImpl) ListSlice(ctx context.Context, documentID int64, page, siz
 	if documentID <= 0 {
 		return nil, 0, errorx.New(errno.ErrKnowledgeInvalidParamCode, errorx.KV("msg", "document id is required"))
 	}
-	offset, limit := pageToOffsetLimit(page, size)
+	offset, limit := pagination.Offset(page, size)
 	return s.SliceRepo.ListByDocument(ctx, documentID, offset, limit)
 }
 
@@ -500,24 +501,6 @@ func (s *serviceImpl) emit(ctx context.Context, event *entity.Event) error {
 		return errorx.WrapByCode(err, errno.ErrKnowledgeMQSendFailCode, errorx.KV("msg", "send index event failed"))
 	}
 	return nil
-}
-
-const (
-	defaultPageSize = 20
-	maxPageSize     = 200
-)
-
-func pageToOffsetLimit(page, size int) (int, int) {
-	if page <= 0 {
-		page = 1
-	}
-	if size <= 0 {
-		size = defaultPageSize
-	}
-	if size > maxPageSize {
-		size = maxPageSize
-	}
-	return (page - 1) * size, size
 }
 
 func contentTypeOf(ext string) string {

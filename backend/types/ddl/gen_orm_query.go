@@ -31,6 +31,7 @@ import (
 	knowledgeEntity "github.com/KurobaKaitou/minicoze/backend/domain/knowledge/entity"
 	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	pluginEntity "github.com/KurobaKaitou/minicoze/backend/domain/plugin/entity"
+	workflowEntity "github.com/KurobaKaitou/minicoze/backend/domain/workflow/entity"
 	"github.com/joho/godotenv"
 	"gorm.io/driver/postgres"
 	"gorm.io/gen"
@@ -110,6 +111,19 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 		"eval_result": {
 			"retrieved": &[]evalEntity.RetrievalHit{},
 		},
+	},
+	"domain/workflow/internal/dal/query": {
+		"workflow_meta": {},
+		"workflow_draft": {
+			"schema_json": &workflowEntity.Canvas{},
+		},
+		"workflow_snapshot": {
+			"schema_json": &workflowEntity.Canvas{},
+		},
+		"workflow_version": {
+			"schema_json": &workflowEntity.Canvas{},
+		},
+		"workflow_reference": {},
 	},
 }
 
