@@ -49,10 +49,11 @@
   `{input, output, cache_read}`（同步自 `models.json` 的 `cost`）；验收脚本 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
 - 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
   （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、最多 3 条并排对比
-- 下一步：**阶段 9 · M1b**（`workflow_execution` / `node_execution` 建表，列形状等 M2 解释器定形，
-  建议 M2 设计时一起定）→ **M2 · DAG 解释器**（线性 + 分支；开工前用 eino compose 冒烟验证底层选型，
-  并补 `chat` 包单测 + `scoring_test.go` 当回归网）；
-  阶段 8 余账：`scoring_test.go` 未补、`m5e2e` 脚本待写
+- 下一步：**阶段 9 · M2**（DAG 解释器，线性 + 分支）。M2 前置技术验证已做完（2026-11-14）：
+  同一张图 `plan →(分支)→ retrieve → answer` 分别用 eino `compose` 与自研解释器实现，
+  结论 = **执行内核用 eino compose**，自研只保留「画布 JSON → Graph 编译」适配层 + 节点实现；
+  先定 `Executor` 接口再落实现（与 M0 抽 `Orchestrator` 同一手法），细节见 ROADMAP 阶段 9 M2 前置验证条。
+  M1b 两张执行表等 M2 解释器定形后一起设计；阶段 8 余账：`scoring_test.go` 未补、`m5e2e` 脚本待写
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +
   给补丁；`docker/`、`frontend/`、`docs/`、`ROADMAP.md`、`AGENTS.md` 由 assistant 维护
 

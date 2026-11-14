@@ -36,17 +36,17 @@ func BuildBindings(pluginDO *pluginEntity.Plugin, exec oparser.Executor) (bindin
 		return nil
 	}
 	bindings = make([]*Binding, 0, len(pluginDO.Tool))
-	for _, tool := range pluginDO.Tool {
-		if tool == nil || tool.Name == "" {
+	for _, bindTool := range pluginDO.Tool {
+		if bindTool == nil || bindTool.Name == "" {
 			continue
 		}
 		binding := &Binding{
 			PluginName: pluginDO.Name,
 			PluginDO:   pluginDO,
-			ToolDO:     tool,
+			ToolDO:     bindTool,
 			exec:       exec,
 		}
-		binding.CallName = buildCallName(pluginDO.ID, tool.Name)
+		binding.CallName = buildCallName(pluginDO.ID, bindTool.Name)
 		binding.ToolInfo = buildToolInfo(binding)
 		bindings = append(bindings, binding)
 	}
@@ -164,9 +164,9 @@ func toDataType(t string) schema.DataType {
 func formatResult(res *oparser.Result) string {
 	var b strings.Builder
 	if res.Status == 0 {
-		fmt.Fprintf(&b, "请求未送达 (%dms)", res.CostMS)
+		_, _ = fmt.Fprintf(&b, "请求未送达 (%dms)", res.CostMS)
 	} else {
-		fmt.Fprintf(&b, "HTTP %d (%dms)", res.Status, res.CostMS)
+		_, _ = fmt.Fprintf(&b, "HTTP %d (%dms)", res.Status, res.CostMS)
 	}
 	if res.ErrMsg != "" {
 		b.WriteString(" | " + res.ErrMsg)

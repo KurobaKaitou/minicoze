@@ -58,7 +58,7 @@ func (dao *VersionDAO) GetLatest(ctx context.Context, workflowID int64) (*entity
 
 func (dao *VersionDAO) ListByWorkflowID(ctx context.Context, workflowID int64) ([]*entity.Version, error) {
 	v := dao.query.WorkflowVersion
-	versionPOs, err := v.WithContext(ctx).Where(v.WorkflowID.Eq(workflowID)).Find()
+	versionPOs, err := v.WithContext(ctx).Where(v.WorkflowID.Eq(workflowID)).Order(v.CreatedAt.Desc()).Find()
 	if err != nil {
 		return nil, fmt.Errorf("list workflow version %d: %w", workflowID, err)
 	}

@@ -426,9 +426,19 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
   仅真可空 text 列 optional）。
   余账：`service_impl.go:210` 的 `return nil, 0, err` 应为 `getErr`（分支不可达，顺手修）；
   `SaveDraft` 尚未按画布重算 `workflow_reference` 出边（M3 节点引用落地时一起）
-- M1b 执行表（列形状等 M2 解释器定形）→ M2 DAG 解释器（线性 + 分支）→ M3 节点类型第一批（LLM / 代码 / HTTP / 知识检索 / 条件）→
-  M4 节点级 trace 落 span + SSE `workflow.node.*`（还 v1 的"轨迹里中间步骤不可见"欠账）→
-  M5 试运行 + FlowGram 画布对接真后端（画布前端已存在）。
+- **M2 前置技术验证 ✅（2026-11-14，同一张图两个实现对比）**——结论：**执行内核用 eino `compose`**，
+  自研只保留「画布 JSON → Graph 编译」适配层 + 节点实现。依据（图：`plan →(条件分支)→ retrieve → answer`）：
+  eino 132 行 / 自研 154 行，但自研那 154 行**全是引擎本体**（`Run` + skip/汇合判定 ~60 行，只覆盖线性 + 分支），
+  而且第一版就错 2 处（`START` 未标完成、条件边不参与可达性），修完两边的节点顺序与错误行为才对齐；
+  eino 的引擎本体是 0 行。白送的能力：节点级错误定位（`[NodeRunError] llm timeout / node path: [answer]`，
+  正好喂 `trace_span` 的节点维度）、`Stream`（invoke 节点自动降级为单 chunk）、checkpoint / interrupt / resume。
+  代价与限制：`Graph[I,O]` 入出类型固定 → 所有节点读写同一个 `map[string]any` state（「全局变量」语义），
+  失去 coze 那种节点级 field mapping / IO schema 校验；M3 若要做节点级 IO 校验，得在节点适配层自己包。
+  落地方向：**先定 `Executor` 接口**（`Compile(canvas) → Runnable` / `Run(ctx, execID, commitID, input)`），
+  eino 实现为第一版、自研解释器留作备选（与 M0 抽 `Orchestrator` 同一手法）。
+- M1b 执行表（列形状等 M2 解释器定形）→ M2 DAG 解释器（线性 + 分支，底座 = eino compose）→ M3 节点类型第一批
+  （LLM / 代码 / HTTP / 知识检索 / 条件）→ M4 节点级 trace 落 span + SSE `workflow.node.*`
+  （还 v1 的"轨迹里中间步骤不可见"欠账）→ M5 试运行 + FlowGram 画布对接真后端（画布前端已存在）。
 
 **验收标准**：原验收保留——编排「LLM → 知识检索 → LLM」三节点流，试运行、发布、对话中作为
 智能体的工作流能力被调用，全程执行轨迹可查；**新增**——能对画布工作流跑一次阶段 8 的评测套件，
