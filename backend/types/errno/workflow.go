@@ -12,10 +12,9 @@ const (
 	ErrWorkflowVersionNotFoundCode   = 1100000007
 	ErrWorkflowInvalidParamsCode     = 1100000008
 	ErrWorkflowSnapshotNotFoundCode  = 1100000009
-	ErrWorkflowCanvasInvalidCode     = 1100000008
-	ErrWorkflowNodeUnknownCode       = 1100000009
 	ErrWorkflowCanvasCycleCode       = 1100000010
 	ErrWorkflowExecutionNotFoundCode = 1100000011
+	ErrWorkflowNodeUnknownCode       = 1100000012
 )
 
 func init() {
@@ -28,8 +27,7 @@ func init() {
 	code.Register(ErrWorkflowVersionNotFoundCode, "The workflow version is not found", code.WithAffectStability(false))
 	code.Register(ErrWorkflowInvalidParamsCode, "invalid parameter : {msg}", code.WithAffectStability(false))
 	code.Register(ErrWorkflowSnapshotNotFoundCode, "The workflow snapshot is not found", code.WithAffectStability(false))
-	code.Register(ErrWorkflowCanvasInvalidCode, "Invalid workflow canvas: {msg}", code.WithAffectStability(false))
-	code.Register(ErrWorkflowNodeUnknownCode, "Unknown workflow node type {type} at node {node}", code.WithAffectStability(false))
 	code.Register(ErrWorkflowCanvasCycleCode, "The workflow canvas has a cycle", code.WithAffectStability(false))
-	code.Register(ErrWorkflowExecutionNotFoundCode, "The workflow execution is not found", code.WithAffectStability(false))
+	code.Register(ErrWorkflowInvalidCanvasCode, "Invalid workflow canvas: {msg}", code.WithAffectStability(false))
+	code.Register(ErrWorkflowNodeUnknownCode, "Unknown workflow node type {type} at node {node}", code.WithAffectStability(false))
 }

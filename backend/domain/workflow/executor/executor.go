@@ -1,0 +1,76 @@
+package executor
+
+import "context"
+
+type NodeType string
+
+const (
+	NodeTypeStart     NodeType = "start"
+	NodeTypeEnd       NodeType = "end"
+	NodeTypeEcho      NodeType = "echo"
+	NodeTypeCondition NodeType = "condition"
+)
+
+func (t NodeType) validate() bool {
+	switch t {
+	case NodeTypeStart, NodeTypeEnd, NodeTypeEcho, NodeTypeCondition:
+		return true
+	default:
+		return false
+	}
+}
+
+type Canvas struct {
+	Nodes []*Node `json:"nodes"`
+	Edges []*Edge `json:"edges"`
+}
+
+type Node struct {
+	ID     string         `json:"id"`
+	Type   NodeType       `json:"type"`
+	Config map[string]any `json:"config,omitempty"`
+}
+
+type Edge struct {
+	Source    string `json:"source"`
+	Target    string `json:"target"`
+	Condition string `json:"condition,omitempty"`
+}
+
+type ConditionConfig struct {
+	Branches []Branch `json:"branches,omitempty"`
+	Expr     string   `json:"expr,omitempty"`
+}
+
+type Branch struct {
+	Group      string      `json:"group,omitempty"`
+	Conditions []Condition `json:"conditions"`
+	Target     string      `json:"target"`
+}
+
+type Condition struct {
+	Left  string `json:"left"`
+	Op    string `json:"op"`
+	Right any    `json:"right"`
+}
+
+type Executor interface {
+	Compile(ctx context.Context, canvas *Canvas) (Runnable, error)
+}
+
+type Runnable interface {
+	Run(ctx context.Context, input map[string]any, sink NodeSink) (map[string]any, error)
+}
+
+type NodeSink interface {
+	NodeStart(nodeID string, nodeType NodeType, seq int, input map[string]any)
+	NodeEnd(nodeID string, nodeType NodeType, seq int, status NodeStatus, output map[string]any, err error)
+}
+
+type NodeStatus string
+
+const (
+	NodeStatusSuccess NodeStatus = "success"
+	NodeStatusFailure NodeStatus = "failure"
+	NodeStatusSkipped NodeStatus = "skipped"
+)
