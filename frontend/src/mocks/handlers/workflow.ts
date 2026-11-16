@@ -309,4 +309,66 @@ export const workflowHandlers = [
     drafts.delete(body.workflow_id ?? '');
     return ok(null);
   }),
+
+  // M2 试运行（mock）：按画布节点生成确定性执行结果（节点 seq = 下标，end 节点标 skipped 外全 ok）
+  http.post('/api/workflow/run', async ({ request }) => {
+    const body = (await request.json()) as {
+      workflow_id?: string;
+      input_json?: string;
+    };
+    const draft = drafts.get(body.workflow_id ?? '');
+    if (!draft) return fail(40410, '工作流不存在');
+    const graph = JSON.parse(draft.schema_json) as {
+      nodes: { id: string; type: string }[];
+    };
+    const node_runs = graph.nodes.map((n, i) => ({
+      id: `${Date.now()}-${i}`,
+      execution_id: `${Date.now()}`,
+      node_id: n.id,
+      node_type: n.type,
+      seq: i,
+      status: 2,
+      input_json: body.input_json ?? '{}',
+      output_json: JSON.stringify({ node: n.id }),
+      started_at: Date.now(),
+      finished_at: Date.now() + 10,
+    }));
+    return ok({
+      execution: {
+        id: `${Date.now()}`,
+        workflow_id: body.workflow_id ?? '',
+        commit_id: draft.commit_id,
+        kind: 1,
+        status: 2,
+        input_json: body.input_json ?? '{}',
+        output_json: JSON.stringify({ output: 'mock output' }),
+        creator_id: '0',
+        started_at: Date.now(),
+        finished_at: Date.now() + 10,
+      },
+      output_json: JSON.stringify({ output: 'mock output' }),
+      node_total: graph.nodes.length,
+      node_skipped: node_runs.filter((n) => n.status !== 2).length,
+    });
+  }),
+
+  http.get('/api/workflow/execution/detail', ({ request }) => {
+    const url = new URL(request.url);
+    const execution_id = url.searchParams.get('execution_id') ?? '';
+    return ok({
+      execution: {
+        id: execution_id,
+        workflow_id: '0',
+        commit_id: '0',
+        kind: 1,
+        status: 2,
+        input_json: '{}',
+        output_json: JSON.stringify({ output: 'mock output' }),
+        creator_id: '0',
+        started_at: Date.now(),
+        finished_at: Date.now() + 10,
+      },
+      nodes: [],
+    });
+  }),
 ];

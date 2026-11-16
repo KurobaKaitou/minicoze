@@ -9,6 +9,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/entity"
 	workflowService "github.com/KurobaKaitou/minicoze/backend/domain/workflow/service"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/ptr"
 	"github.com/cloudwego/hertz/pkg/common/json"
 )
 
@@ -178,6 +179,60 @@ func (s *ApplicationService) ListSnapshots(ctx context.Context, req *workflow.Li
 	}, nil
 }
 
+func (s *ApplicationService) RunWorkflow(ctx context.Context, req *workflow.RunWorkflowRequest) (resp *workflow.RunWorkflowResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	if err := s.checkWorkflowAccess(ctx, req.GetWorkflowID(), uid); err != nil {
+		return nil, err
+	}
+	result, err := s.DomainSVC.RunWorkflow(ctx, workflowService.RunWorkflowParams{
+		WorkflowID: req.GetWorkflowID(),
+		CreatorID:  uid,
+		CommitID:   req.GetCommitID(),
+		InputJSON:  req.GetInputJSON(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &workflow.RunWorkflowResponse{
+		Code: 0,
+		Data: &workflow.RunWorkflowData{
+			Execution:   executionDo2To(result.Execution),
+			OutputJSON:  jsonString(result.Output),
+			NodeTotal:   result.NodeTotal,
+			NodeSkipped: result.NodeSkipped,
+		},
+	}, nil
+}
+
+func (s *ApplicationService) GetExecution(ctx context.Context, req *workflow.GetExecutionRequest) (resp *workflow.GetExecutionResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	executionDO, nodes, err := s.DomainSVC.GetExecution(ctx, req.GetExecutionID())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, executionDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	return &workflow.GetExecutionResponse{
+		Code: 0,
+		Data: &workflow.ExecutionDetail{
+			Execution: executionDo2To(executionDO),
+			Nodes:     slices.Transform(nodes, nodeExecutionDo2To),
+		},
+	}, nil
+}
+
+func jsonString(value any) string {
+	if value == nil {
+		return "{}"
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return "{}"
+	}
+	return string(raw)
+}
+
 func metaDo2To(metaDO *entity.Meta) *workflow.WorkflowMeta {
 	metaTO := &workflow.WorkflowMeta{
 		ID:            metaDO.ID,
@@ -230,5 +285,37 @@ func snapshotDo2To(snapshotDO *entity.Snapshot) *workflow.WorkflowSnapshot {
 		Kind:         int32(snapshotDO.Kind),
 		CreatorID:    snapshotDO.CreatorID,
 		CreatedAt:    snapshotDO.CreatedAt,
+	}
+}
+
+func executionDo2To(executionDO *entity.Execution) *workflow.WorkflowExecution {
+	return &workflow.WorkflowExecution{
+		ID:         executionDO.ID,
+		WorkflowID: executionDO.WorkflowID,
+		CommitID:   executionDO.CommitID,
+		Kind:       int32(executionDO.Kind),
+		Status:     int32(executionDO.Status),
+		InputJSON:  jsonString(executionDO.Input),
+		OutputJSON: jsonString(executionDO.Output),
+		Error:      ptr.Of(executionDO.Error),
+		CreatorID:  executionDO.CreatorID,
+		StartedAt:  executionDO.StartedAt,
+		FinishedAt: executionDO.FinishedAt,
+	}
+}
+
+func nodeExecutionDo2To(nodeExecutionDO *entity.NodeExecution) *workflow.NodeExecution {
+	return &workflow.NodeExecution{
+		ID:          nodeExecutionDO.ID,
+		ExecutionID: nodeExecutionDO.ExecutionID,
+		NodeID:      nodeExecutionDO.NodeID,
+		NodeType:    string(nodeExecutionDO.NodeType),
+		Seq:         nodeExecutionDO.Seq,
+		Status:      int32(nodeExecutionDO.Status),
+		InputJSON:   jsonString(nodeExecutionDO.Input),
+		OutputJSON:  jsonString(nodeExecutionDO.Output),
+		Error:       ptr.Of(nodeExecutionDO.Error),
+		StartedAt:   nodeExecutionDO.StartedAt,
+		FinishedAt:  nodeExecutionDO.FinishedAt,
 	}
 }

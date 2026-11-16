@@ -37,6 +37,7 @@ import {
 import { openNodeDetail } from './node-events';
 import '@flowgram.ai/free-layout-editor/index.css';
 import {
+  buildWorkflowDoc,
   parseGraphSchema,
   validateGraph,
   wfStatusOf,
@@ -110,9 +111,10 @@ export function WorkflowEditorPage() {
       setSaveState('saving');
       try {
         // 乐观锁：base_commit_id 与后端当前不一致会报冲突（另一个标签页改过）
+        // 保存的是「包络双表示」：editor 原样保真 + executor 画布供试运行（service.buildWorkflowDoc）
         const { commit_id } = await workflowApi.saveDraft({
           workflow_id: workflowId ?? '',
-          schema_json: JSON.stringify(graph),
+          schema_json: buildWorkflowDoc(graph),
           base_commit_id: commitRef.current,
         });
         commitRef.current = commit_id;
@@ -241,6 +243,8 @@ export function WorkflowEditorPage() {
             <TestRunDrawer
               open={testRunOpen}
               onClose={() => setTestRunOpen(false)}
+              workflowId={workflowId ?? ''}
+              commitRef={commitRef}
             />
           </div>
 

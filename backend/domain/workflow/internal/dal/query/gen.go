@@ -17,7 +17,9 @@ import (
 
 var (
 	Q                 = new(Query)
+	NodeExecution     *nodeExecution
 	WorkflowDraft     *workflowDraft
+	WorkflowExecution *workflowExecution
 	WorkflowMeta      *workflowMeta
 	WorkflowReference *workflowReference
 	WorkflowSnapshot  *workflowSnapshot
@@ -26,7 +28,9 @@ var (
 
 func SetDefault(db *gorm.DB, opts ...gen.DOOption) {
 	*Q = *Use(db, opts...)
+	NodeExecution = &Q.NodeExecution
 	WorkflowDraft = &Q.WorkflowDraft
+	WorkflowExecution = &Q.WorkflowExecution
 	WorkflowMeta = &Q.WorkflowMeta
 	WorkflowReference = &Q.WorkflowReference
 	WorkflowSnapshot = &Q.WorkflowSnapshot
@@ -36,7 +40,9 @@ func SetDefault(db *gorm.DB, opts ...gen.DOOption) {
 func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 	return &Query{
 		db:                db,
+		NodeExecution:     newNodeExecution(db, opts...),
 		WorkflowDraft:     newWorkflowDraft(db, opts...),
+		WorkflowExecution: newWorkflowExecution(db, opts...),
 		WorkflowMeta:      newWorkflowMeta(db, opts...),
 		WorkflowReference: newWorkflowReference(db, opts...),
 		WorkflowSnapshot:  newWorkflowSnapshot(db, opts...),
@@ -47,7 +53,9 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 type Query struct {
 	db *gorm.DB
 
+	NodeExecution     nodeExecution
 	WorkflowDraft     workflowDraft
+	WorkflowExecution workflowExecution
 	WorkflowMeta      workflowMeta
 	WorkflowReference workflowReference
 	WorkflowSnapshot  workflowSnapshot
@@ -61,7 +69,9 @@ func (q *Query) UnderlyingDB() *gorm.DB { return q.db }
 func (q *Query) clone(db *gorm.DB) *Query {
 	return &Query{
 		db:                db,
+		NodeExecution:     q.NodeExecution.clone(db),
 		WorkflowDraft:     q.WorkflowDraft.clone(db),
+		WorkflowExecution: q.WorkflowExecution.clone(db),
 		WorkflowMeta:      q.WorkflowMeta.clone(db),
 		WorkflowReference: q.WorkflowReference.clone(db),
 		WorkflowSnapshot:  q.WorkflowSnapshot.clone(db),
@@ -80,7 +90,9 @@ func (q *Query) WriteDB() *Query {
 func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 	return &Query{
 		db:                db,
+		NodeExecution:     q.NodeExecution.replaceDB(db),
 		WorkflowDraft:     q.WorkflowDraft.replaceDB(db),
+		WorkflowExecution: q.WorkflowExecution.replaceDB(db),
 		WorkflowMeta:      q.WorkflowMeta.replaceDB(db),
 		WorkflowReference: q.WorkflowReference.replaceDB(db),
 		WorkflowSnapshot:  q.WorkflowSnapshot.replaceDB(db),
@@ -89,7 +101,9 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 }
 
 type queryCtx struct {
+	NodeExecution     INodeExecutionDo
 	WorkflowDraft     IWorkflowDraftDo
+	WorkflowExecution IWorkflowExecutionDo
 	WorkflowMeta      IWorkflowMetaDo
 	WorkflowReference IWorkflowReferenceDo
 	WorkflowSnapshot  IWorkflowSnapshotDo
@@ -98,7 +112,9 @@ type queryCtx struct {
 
 func (q *Query) WithContext(ctx context.Context) *queryCtx {
 	return &queryCtx{
+		NodeExecution:     q.NodeExecution.WithContext(ctx),
 		WorkflowDraft:     q.WorkflowDraft.WithContext(ctx),
+		WorkflowExecution: q.WorkflowExecution.WithContext(ctx),
 		WorkflowMeta:      q.WorkflowMeta.WithContext(ctx),
 		WorkflowReference: q.WorkflowReference.WithContext(ctx),
 		WorkflowSnapshot:  q.WorkflowSnapshot.WithContext(ctx),

@@ -22,6 +22,12 @@ func ParseCanvas(schemaJSON string) (*Canvas, error) {
 	if schemaJSON == "" {
 		return nil, errorx.New(errno.ErrWorkflowEmptyCanvasCode)
 	}
+	var envelope map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(schemaJSON), &envelope); err == nil {
+		if inner, ok := envelope["executor"]; ok && len(inner) > 0 {
+			schemaJSON = string(inner)
+		}
+	}
 	if len(schemaJSON) > maxCanvasBytes {
 		return nil, invalidParams("canvas json too large")
 	}

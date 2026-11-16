@@ -169,3 +169,42 @@ func ListSnapshots(ctx context.Context, c *app.RequestContext) {
 
 	c.JSON(http.StatusOK, resp)
 }
+
+// RunWorkflow .
+// @router /api/workflow/run [POST]
+func RunWorkflow(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req workflow.RunWorkflowRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+	resp, err := application.ApplicationSVC.RunWorkflow(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+// GetExecution .
+// @router /api/workflow/execution/detail [GET]
+func GetExecution(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req workflow.GetExecutionRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := application.ApplicationSVC.GetExecution(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}

@@ -124,6 +124,14 @@ var path2Table2Columns2Model = map[string]map[string]map[string]any{
 			"schema_json": &workflowEntity.Canvas{},
 		},
 		"workflow_reference": {},
+		"workflow_execution": {
+			"input":  &workflowEntity.JSONObject{},
+			"output": &workflowEntity.JSONObject{},
+		},
+		"node_execution": {
+			"input":  &workflowEntity.JSONObject{},
+			"output": &workflowEntity.JSONObject{},
+		},
 	},
 }
 

@@ -49,11 +49,18 @@
   `{input, output, cache_read}`（同步自 `models.json` 的 `cost`）；验收脚本 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
 - 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
   （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、最多 3 条并排对比
-- 下一步：**阶段 9 · M2**（DAG 解释器，线性 + 分支）。M2 前置技术验证已做完（2026-11-14）：
-  同一张图 `plan →(分支)→ retrieve → answer` 分别用 eino `compose` 与自研解释器实现，
-  结论 = **执行内核用 eino compose**，自研只保留「画布 JSON → Graph 编译」适配层 + 节点实现；
-  先定 `Executor` 接口再落实现（与 M0 抽 `Orchestrator` 同一手法），细节见 ROADMAP 阶段 9 M2 前置验证条。
-  M1b 两张执行表等 M2 解释器定形后一起设计；阶段 8 余账：`scoring_test.go` 未补、`m5e2e` 脚本待写
+- 下一步：**阶段 9 · M3**（节点类型第一批：LLM / 知识检索 / 插件，接真实现替换 echo 占位）
+  → M4 节点级 trace + SSE → M5 试运行画布对接；M2 前置验证结论（eino compose 定案）与
+  M1b 执行表设计已并入 ROADMAP 阶段 9；阶段 8 余账：`scoring_test.go` 未补、`m5e2e` 脚本待写
+- **阶段 9 M2 已验收**（2026-11-16）：DAG 执行器落在 `domain/workflow/executor`（`ParseCanvas` 编译校验层
+  + eino compose 内核 + `builtin` 节点 start/end/echo/condition + `NodeSink`→`Recorder` 渐进落库），
+  M1b 两张执行表随 M2 定形入库；IDL 加 `POST /api/workflow/run` + `GET /api/workflow/execution/detail`。
+  实测 `probe/w2e2e` **11 OK / 0 FAIL / 0 SKIP**（条件分支两路 + skipped 对账 + seq 时间线 + 环/未知类型/
+  缺 else 负向 + 按 commit 执行不可变快照）。前端对接 ⬜（画布契约转换 + 试运行 UI，见下）
+- **前端对接清单（M2 遗留，frontend 归 assistant）**：①画布契约转换——编辑器存的是 FlowGram 原生 graph
+  （`nodes[].data` / `edges[].sourceNodeID`），executor 契约是 `nodes[].config` / `edges[].source/target`
+  且 type 集合不同（start/end/echo/condition，echo↔text 节点映射），保存/加载需双向转换；
+  ②`service/workflow.ts` 加 run + execution/detail；③编辑器加「试运行」按钮 + 节点时间线结果面板
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +
   给补丁；`docker/`、`frontend/`、`docs/`、`ROADMAP.md`、`AGENTS.md` 由 assistant 维护
 

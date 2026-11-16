@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/entity"
+	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/executor"
 	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/internal/dal"
 	"gorm.io/gorm"
 )
@@ -26,6 +27,14 @@ func NewReferenceRepo(db *gorm.DB) ReferenceRepository {
 
 func NewVersionRepo(db *gorm.DB) VersionRepository {
 	return dal.NewVersionDAO(db)
+}
+
+func NewExecutionRepo(db *gorm.DB) ExecutionRepository {
+	return dal.NewExecutionDAO(db)
+}
+
+func NewNodeExecutionRepo(db *gorm.DB) NodeExecutionRepository {
+	return dal.NewNodeExecutionDAO(db)
 }
 
 type MetaRepository interface {
@@ -66,4 +75,15 @@ type ReferenceRepository interface {
 	ListByWorkflowID(ctx context.Context, workflowID int64) ([]*entity.Reference, error)
 	// CountInbound 有多少工作流引用了它（删除前的引用检查）
 	CountInbound(ctx context.Context, referWorkflowID int64) (int64, error)
+}
+
+type ExecutionRepository interface {
+	Create(ctx context.Context, execution *entity.Execution) error
+	Finish(ctx context.Context, executionID int64, status entity.ExecutionStatus, output *entity.JSONObject, errMsg string) error
+	GetByID(ctx context.Context, executionID int64) (*entity.Execution, error)
+}
+
+type NodeExecutionRepository interface {
+	NewRecorder(ctx context.Context, execution *entity.Execution) executor.NodeSink
+	ListByExecutionID(ctx context.Context, executionID int64) ([]*entity.NodeExecution, error)
 }

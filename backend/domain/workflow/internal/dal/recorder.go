@@ -1,0 +1,94 @@
+package dal
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/entity"
+	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/executor"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
+)
+
+type Recorder struct {
+	nodeExecDao *NodeExecutionDAO
+	ctx         context.Context
+
+	executionID     int64
+	rootExecutionID int64
+	workflowID      int64
+
+	startedAt sync.Map
+}
+
+var _ executor.NodeSink = (*Recorder)(nil)
+
+func (dao *NodeExecutionDAO) NewRecorder(ctx context.Context, execution *entity.Execution) executor.NodeSink {
+	return &Recorder{
+		nodeExecDao:     dao,
+		ctx:             context.WithoutCancel(ctx),
+		executionID:     execution.ID,
+		rootExecutionID: execution.RootExecutionID,
+		workflowID:      execution.WorkflowID,
+	}
+}
+
+func (r *Recorder) NodeStart(nodeID string, nodeType executor.NodeType, seq int, input map[string]any) {
+	now := time.Now().UnixMilli()
+	r.startedAt.Store(seq, now)
+	r.upsert(&entity.NodeExecution{
+		ExecutionID:     r.executionID,
+		RootExecutionID: r.rootExecutionID,
+		WorkflowID:      r.workflowID,
+		NodeID:          nodeID,
+		NodeType:        nodeType,
+		Seq:             int32(seq),
+		Status:          entity.NodeExecRunning,
+		Input:           input,
+		StartedAt:       now,
+	})
+}
+
+func (r *Recorder) NodeEnd(nodeID string, nodeType executor.NodeType, seq int, status executor.NodeStatus, output map[string]any, err error) {
+	now := time.Now().UnixMilli()
+	startedAt := now
+	if value, loaded := r.startedAt.LoadAndDelete(seq); loaded {
+		startedAt = value.(int64)
+	}
+	errMsg := ""
+	if err != nil {
+		errMsg = err.Error()
+	}
+	r.upsert(&entity.NodeExecution{
+		ExecutionID:     r.executionID,
+		RootExecutionID: r.rootExecutionID,
+		WorkflowID:      r.workflowID,
+		NodeID:          nodeID,
+		NodeType:        nodeType,
+		Seq:             int32(seq),
+		Status:          nodeStatus(status),
+		Output:          output,
+		Error:           errMsg,
+		StartedAt:       startedAt,
+		FinishedAt:      now,
+	})
+}
+
+func (r *Recorder) upsert(node *entity.NodeExecution) {
+	if err := r.nodeExecDao.Upsert(r.ctx, node); err != nil {
+		logs.CtxErrorf(r.ctx, "[workflow] persist node execution %s#%d failed: %v", node.NodeID, node.Seq, err)
+	}
+}
+
+func nodeStatus(status executor.NodeStatus) entity.NodeExec {
+	switch status {
+	case executor.NodeStatusSuccess:
+		return entity.NodeExecSuccess
+	case executor.NodeStatusFailure:
+		return entity.NodeExecFailed
+	case executor.NodeStatusSkipped:
+		return entity.NodeExecSkipped
+	default:
+		return entity.NodeExecRunning
+	}
+}

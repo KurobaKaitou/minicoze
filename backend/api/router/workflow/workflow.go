@@ -26,9 +26,14 @@ func Register(r *server.Hertz) {
 			_workflow.GET("/get", append(_getworkflowMw(), workflow.GetWorkflow)...)
 			_workflow.GET("/list", append(_listworkflowsMw(), workflow.ListWorkflows)...)
 			_workflow.POST("/publish", append(_publishworkflowMw(), workflow.PublishWorkflow)...)
+			_workflow.POST("/run", append(_runworkflowMw(), workflow.RunWorkflow)...)
 			{
 				_draft := _workflow.Group("/draft", _draftMw()...)
 				_draft.POST("/save", append(_savedraftMw(), workflow.SaveDraft)...)
+			}
+			{
+				_execution := _workflow.Group("/execution", _executionMw()...)
+				_execution.GET("/detail", append(_getexecutionMw(), workflow.GetExecution)...)
 			}
 			{
 				_snapshot := _workflow.Group("/snapshot", _snapshotMw()...)

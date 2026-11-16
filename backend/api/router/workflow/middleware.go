@@ -75,3 +75,18 @@ func _listversionsMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _runworkflowMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _executionMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _getexecutionMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}

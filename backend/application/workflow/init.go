@@ -4,7 +4,8 @@ import (
 	"context"
 
 	userService "github.com/KurobaKaitou/minicoze/backend/domain/user/service"
-	workflowRepository "github.com/KurobaKaitou/minicoze/backend/domain/workflow/repository"
+	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/executor"
+	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/repository"
 	workflowService "github.com/KurobaKaitou/minicoze/backend/domain/workflow/service"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen"
 	"gorm.io/gorm"
@@ -12,12 +13,15 @@ import (
 
 func InitService(ctx context.Context, db *gorm.DB, idGen idgen.IDGenerator, userSVC userService.UserService) *ApplicationService {
 	ApplicationSVC.DomainSVC = workflowService.NewWorkflowDomain(ctx, &workflowService.Components{
-		DraftRepo:     workflowRepository.NewDraftRepo(db),
-		MetaRepo:      workflowRepository.NewMetaRepo(db),
-		ReferenceRepo: workflowRepository.NewReferenceRepo(db),
-		SnapshotRepo:  workflowRepository.NewSnapshotRepo(db),
-		VersionRepo:   workflowRepository.NewVersionRepo(db),
-		IDGen:         idGen,
+		DraftRepo:         repository.NewDraftRepo(db),
+		MetaRepo:          repository.NewMetaRepo(db),
+		ReferenceRepo:     repository.NewReferenceRepo(db),
+		SnapshotRepo:      repository.NewSnapshotRepo(db),
+		VersionRepo:       repository.NewVersionRepo(db),
+		ExecutionRepo:     repository.NewExecutionRepo(db),
+		NodeExecutionRepo: repository.NewNodeExecutionRepo(db),
+		Executor:          executor.NewEinoExecutor(),
+		IDGen:             idGen,
 	})
 	ApplicationSVC.UserSVC = userSVC
 	return ApplicationSVC

@@ -36,6 +36,20 @@ type PublishWorkflowParams struct {
 	Description string
 }
 
+type RunWorkflowParams struct {
+	WorkflowID int64
+	CreatorID  int64
+	CommitID   int64
+	InputJSON  string
+}
+
+type RunWorkflowResult struct {
+	Execution   *entity.Execution
+	Output      map[string]any
+	NodeTotal   int32
+	NodeSkipped int32
+}
+
 type WorkflowService interface {
 	CreateWorkflow(ctx context.Context, params CreateWorkflowParams) (*entity.Meta, error)
 	GetWorkflow(ctx context.Context, workflowID int64) (*entity.Meta, *entity.Draft, error)
@@ -47,4 +61,7 @@ type WorkflowService interface {
 	PublishWorkflow(ctx context.Context, params PublishWorkflowParams) (*entity.Version, int64, error)
 	ListVersions(ctx context.Context, workflowID int64) ([]*entity.Version, error)
 	ListSnapshots(ctx context.Context, workflowID int64, limit int32) ([]*entity.Snapshot, error)
+
+	RunWorkflow(ctx context.Context, params RunWorkflowParams) (*RunWorkflowResult, error)
+	GetExecution(ctx context.Context, executionID int64) (*entity.Execution, []*entity.NodeExecution, error)
 }

@@ -177,7 +177,75 @@ struct ListSnapshotsResponse {
     2: required string msg
     3: required list<WorkflowSnapshot> data
 }
+// ---------------- 试运行 / 执行追踪（M1b + M2）----------------
+//
+// status 与库里一致：workflow_execution 1 running / 2 success / 3 failed / 4 cancelled；
+// node_execution 1 running / 2 success / 3 failed / 4 skipped（executor 侧是字符串，落库时映射）。
 
+// 一次执行
+struct WorkflowExecution {
+    1: required i64 id (agw.js_conv = "str", api.js_conv = "true")
+    2: required i64 workflow_id (agw.js_conv = "str", api.js_conv = "true")
+    3: required i64 commit_id (agw.js_conv = "str", api.js_conv = "true") // 执行的是哪份不可变快照
+    4: required i32 kind             // 1 试运行 2 正式 3 评测
+    5: required i32 status
+    6: required string input_json
+    7: required string output_json
+    8: optional string error         // DDL: text 可空
+    9: required i64 creator_id (agw.js_conv = "str", api.js_conv = "true")
+    10: required i64 started_at
+    11: required i64 finished_at
+}
+
+// 单个节点的执行记录
+struct NodeExecution {
+    1: required i64 id (agw.js_conv = "str", api.js_conv = "true")
+    2: required i64 execution_id (agw.js_conv = "str", api.js_conv = "true")
+    3: required string node_id
+    4: required string node_type
+    5: required i32 seq              // 时间线排序键（= 编译期拓扑序下标）
+    6: required i32 status
+    7: required string input_json
+    8: required string output_json
+    9: optional string error
+    10: required i64 started_at
+    11: required i64 finished_at
+}
+
+// 试运行：commit_id 缺省 = 用当前草稿最近一次保存的快照
+struct RunWorkflowRequest {
+    1: required i64 workflow_id (agw.js_conv = "str", api.js_conv = "true")
+    2: optional i64 commit_id (agw.js_conv = "str", api.js_conv = "true")
+    3: optional string input_json    // 调试入参（"{}" 表示空）
+}
+
+struct RunWorkflowData {
+    1: required WorkflowExecution execution
+    2: required string output_json
+    3: required i32 node_total       // = 画布节点数
+    4: required i32 node_skipped     // 分支没走到的节点数
+}
+
+struct RunWorkflowResponse {
+    1: required i32 code
+    2: required string msg
+    3: required RunWorkflowData data
+}
+
+struct GetExecutionRequest {
+    1: required i64 execution_id (agw.js_conv = "str", api.js_conv = "true")
+}
+
+struct ExecutionDetail {
+    1: required WorkflowExecution execution
+    2: required list<NodeExecution> nodes // 按 seq 升序
+}
+
+struct GetExecutionResponse {
+    1: required i32 code
+    2: required string msg
+    3: required ExecutionDetail data
+}
 service WorkflowService {
     CreateWorkflowResponse CreateWorkflow(1: CreateWorkflowRequest request) (api.post = "/api/workflow/create")
     GetWorkflowResponse GetWorkflow(1: GetWorkflowRequest request) (api.get = "/api/workflow/get")
@@ -188,4 +256,7 @@ service WorkflowService {
     PublishWorkflowResponse PublishWorkflow(1: PublishWorkflowRequest request) (api.post = "/api/workflow/publish")
     ListVersionsResponse ListVersions(1: ListVersionsRequest request) (api.get = "/api/workflow/version/list")
     ListSnapshotsResponse ListSnapshots(1: ListSnapshotsRequest request) (api.get = "/api/workflow/snapshot/list")
+
+    RunWorkflowResponse RunWorkflow(1: RunWorkflowRequest request) (api.post = "/api/workflow/run")
+    GetExecutionResponse GetExecution(1: GetExecutionRequest request) (api.get = "/api/workflow/execution/detail")
 }

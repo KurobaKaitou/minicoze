@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/entity"
+	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/executor"
 	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/repository"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
@@ -16,12 +18,15 @@ import (
 )
 
 type Components struct {
-	DraftRepo     repository.DraftRepository
-	MetaRepo      repository.MetaRepository
-	ReferenceRepo repository.ReferenceRepository
-	SnapshotRepo  repository.SnapshotRepository
-	VersionRepo   repository.VersionRepository
-	IDGen         idgen.IDGenerator
+	DraftRepo         repository.DraftRepository
+	MetaRepo          repository.MetaRepository
+	ReferenceRepo     repository.ReferenceRepository
+	SnapshotRepo      repository.SnapshotRepository
+	VersionRepo       repository.VersionRepository
+	ExecutionRepo     repository.ExecutionRepository
+	NodeExecutionRepo repository.NodeExecutionRepository
+	Executor          executor.Executor
+	IDGen             idgen.IDGenerator
 }
 
 func NewWorkflowDomain(ctx context.Context, c *Components) WorkflowService {
@@ -235,6 +240,140 @@ func (s *serviceImpl) ListSnapshots(ctx context.Context, workflowID int64, limit
 		return nil, errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "workflow id is required"))
 	}
 	return s.SnapshotRepo.ListByWorkflowID(ctx, workflowID, limit)
+}
+
+func (s *serviceImpl) RunWorkflow(ctx context.Context, params RunWorkflowParams) (*RunWorkflowResult, error) {
+	if params.WorkflowID <= 0 {
+		return nil, errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "workflow id is required"))
+	}
+	metaDO, err := s.MetaRepo.GetByID(ctx, params.WorkflowID)
+	if err != nil {
+		return nil, err
+	}
+	commitID := params.CommitID
+	if commitID == 0 {
+		draftDO, getErr := s.DraftRepo.GetByWorkflowID(ctx, params.WorkflowID)
+		if getErr != nil {
+			return nil, getErr
+		}
+		commitID = draftDO.CommitID
+	}
+	if commitID == 0 {
+		return nil, errorx.New(errno.ErrWorkflowEmptyCanvasCode)
+	}
+	snapshotDO, err := s.SnapshotRepo.GetByCommitID(ctx, params.WorkflowID, commitID)
+	if err != nil {
+		return nil, err
+	}
+	canvas, err := executor.ParseCanvas(marshalCanvas(snapshotDO.Schema))
+	if err != nil {
+		return nil, err
+	}
+	runnable, err := s.Executor.Compile(ctx, canvas)
+	if err != nil {
+		return nil, err
+	}
+
+	input, err := parseRunInput(params.InputJSON)
+	if err != nil {
+		return nil, err
+	}
+	executionDO := &entity.Execution{
+		SpaceID:    metaDO.SpaceID,
+		WorkflowID: metaDO.ID,
+		CommitID:   commitID,
+		Kind:       entity.ExecutionKindTrial,
+		Status:     entity.ExecutionStatusRunning,
+		Input:      input,
+		CreatorID:  params.CreatorID,
+		StartedAt:  time.Now().UnixMilli(),
+	}
+	if err := s.ExecutionRepo.Create(ctx, executionDO); err != nil {
+		return nil, err
+	}
+
+	recorder := s.NodeExecutionRepo.NewRecorder(ctx, executionDO)
+	state, runErr := runnable.Run(ctx, input, recorder)
+
+	result := &RunWorkflowResult{
+		Execution: executionDO,
+		NodeTotal: int32(len(canvas.Nodes)),
+	}
+
+	if runErr != nil {
+		_ = s.ExecutionRepo.Finish(ctx, executionDO.ID, entity.ExecutionStatusFailed, nil, runErr.Error())
+		executionDO.Status = entity.ExecutionStatusFailed
+		executionDO.Error = runErr.Error()
+		result.NodeSkipped = s.countSkipped(ctx, executionDO.ID)
+		return result, nil
+	}
+
+	output := executor.OutputOf(state)
+	if output == nil {
+		output = map[string]any{}
+	}
+	outputJSON := entity.JSONObject(output)
+	if err := s.ExecutionRepo.Finish(ctx, executionDO.ID, entity.ExecutionStatusSuccess, &outputJSON, ""); err != nil {
+		return nil, err
+	}
+	executionDO.Status = entity.ExecutionStatusSuccess
+	executionDO.Output = outputJSON
+
+	result.Output = output
+	result.NodeSkipped = s.countSkipped(ctx, executionDO.ID)
+	return result, nil
+}
+
+func (s *serviceImpl) GetExecution(ctx context.Context, executionID int64) (*entity.Execution, []*entity.NodeExecution, error) {
+	if executionID <= 0 {
+		return nil, nil, errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "workflow id is required"))
+	}
+	executionDO, err := s.ExecutionRepo.GetByID(ctx, executionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	nodes, err := s.NodeExecutionRepo.ListByExecutionID(ctx, executionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return executionDO, nodes, nil
+}
+
+func (s *serviceImpl) countSkipped(ctx context.Context, executionID int64) int32 {
+	nodes, err := s.NodeExecutionRepo.ListByExecutionID(ctx, executionID)
+	if err != nil {
+		return 0
+	}
+	var skipped int32
+	for _, node := range nodes {
+		if node.Status == entity.NodeExecSkipped {
+			skipped++
+		}
+	}
+	return skipped
+}
+
+func marshalCanvas(canvas entity.Canvas) string {
+	if len(canvas) == 0 {
+		return ""
+	}
+	raw, err := json.Marshal(canvas)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}
+
+func parseRunInput(raw string) (map[string]any, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "null" {
+		return map[string]any{}, nil
+	}
+	var input map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &input); err != nil {
+		return nil, errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "input json: "+err.Error()))
+	}
+	return input, nil
 }
 
 func nextVersionLabel(latest string) (int, error) {

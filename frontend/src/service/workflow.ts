@@ -82,16 +82,156 @@ export function wfStatusOf(meta: WorkflowMeta): 'draft' | 'published' {
 /**
  * 画布 JSON → WorkflowGraphJSON，解析失败按空画布处理。
  * schema_json 是手编 JSON 文本，脏数据不能崩编辑器。
+ *
+ * M2 起是「包络双表示」：{ editor: FlowGram 原生 graph, executor: 执行器画布 }——
+ * editor 保真（14 种节点全保留），executor 供执行器试运行（仅 start/end/echo/condition）。
+ * 旧画布（根即 FlowGram graph，无 executor）兼容读取。
  */
 export function parseGraphSchema(schema: string): WorkflowGraphJSON {
   try {
-    const graph = JSON.parse(schema) as WorkflowGraphJSON;
-    if (Array.isArray(graph?.nodes) && Array.isArray(graph?.edges))
-      return graph;
+    const doc = JSON.parse(schema) as Record<string, unknown>;
+    // 包络：editor 键优先（编辑器内容原样保真）
+    const editor = doc?.editor as WorkflowGraphJSON | undefined;
+    if (Array.isArray(editor?.nodes) && Array.isArray(editor?.edges)) {
+      return editor;
+    }
+    // 旧画布：根即 FlowGram graph（节点带 position 是编辑器形态的标志）
+    const root = doc as unknown as WorkflowGraphJSON;
+    if (
+      Array.isArray(root?.nodes) &&
+      Array.isArray(root?.edges) &&
+      root.nodes.every((n) => 'position' in n)
+    ) {
+      return root;
+    }
   } catch {
     // 落到兜底
   }
   return { nodes: [], edges: [] };
+}
+
+// ---------------- M2：画布契约转换（FlowGram graph ↔ executor Canvas） ----------------
+
+/**
+ * 执行器画布（对齐 domain/workflow/executor 的 Canvas 契约）：
+ * M2 支持的节点类型 = start / end / condition / echo。
+ * FlowGram 的 text 节点映射为 echo（config.value ← data.content）。
+ */
+export interface ExecutorCanvasNode {
+  id: string;
+  type: string;
+  config: Record<string, unknown>;
+}
+
+export interface ExecutorCanvas {
+  nodes: ExecutorCanvasNode[];
+  edges: { source: string; target: string }[];
+}
+
+/** 编辑器节点类型 → 执行器节点类型映射；不在表内的类型 M2 试运行不支持 */
+const EXECUTOR_TYPE_MAP: Record<string, string> = {
+  start: 'start',
+  end: 'end',
+  condition: 'condition',
+  text: 'echo',
+};
+
+/** FlowGram graph → 执行器画布：不支持的节点与其连线被剔除（试运行会据此报错，M3 补齐后放开） */
+export function toExecutorCanvas(graph: WorkflowGraphJSON): ExecutorCanvas {
+  const supported = new Set(Object.keys(EXECUTOR_TYPE_MAP));
+  const kept = graph.nodes.filter((n) => supported.has(n.type));
+  const keptIds = new Set(kept.map((n) => n.id));
+  const nodes = kept.map((n) => ({
+    id: n.id,
+    type: EXECUTOR_TYPE_MAP[n.type],
+    config: (n.data ?? {}) as Record<string, unknown>,
+  }));
+  const edges = graph.edges
+    .filter((e) => keptIds.has(e.sourceNodeID) && keptIds.has(e.targetNodeID))
+    .map((e) => ({ source: e.sourceNodeID, target: e.targetNodeID }));
+  return { nodes, edges };
+}
+
+/** 保存时的 schema_json 包络：editor 原样保真 + executor 供试运行 */
+export function buildWorkflowDoc(graph: WorkflowGraphJSON): string {
+  return JSON.stringify({ editor: graph, executor: toExecutorCanvas(graph) });
+}
+
+/** 被剔除的（M2 暂不支持试运行的）节点清单，用于试运行前的提示 */
+export function unsupportedNodesOf(graph: WorkflowGraphJSON): {
+  id: string;
+  type: string;
+  title: string;
+}[] {
+  const supported = new Set(Object.keys(EXECUTOR_TYPE_MAP));
+  return graph.nodes
+    .filter((n) => !supported.has(n.type))
+    .map((n) => ({
+      id: n.id,
+      type: n.type,
+      title: String(n.data?.title ?? n.type),
+    }));
+}
+
+// ---------------- M2：试运行与执行追踪（POST /workflow/run + GET /workflow/execution/detail） ----------------
+
+/** 执行状态（DDL：1 running 2 success 3 failed 4 cancelled） */
+export const EXECUTION_STATUS = {
+  RUNNING: 1,
+  SUCCESS: 2,
+  FAILED: 3,
+  CANCELLED: 4,
+} as const;
+
+/** 节点状态（DDL：1 running 2 ok 3 failed 4 skipped） */
+export const NODE_RUN_STATUS = {
+  RUNNING: 1,
+  OK: 2,
+  FAILED: 3,
+  SKIPPED: 4,
+} as const;
+
+export interface WorkflowExecutionInfo {
+  id: string;
+  workflow_id: string;
+  commit_id: string;
+  /** 1 试运行 2 正式 3 评测 */
+  kind: number;
+  status: number;
+  input_json: string;
+  output_json: string;
+  error?: string;
+  creator_id: string;
+  started_at: number;
+  finished_at: number;
+}
+
+export interface NodeExecutionInfo {
+  id: string;
+  execution_id: string;
+  node_id: string;
+  node_type: string;
+  seq: number;
+  status: number;
+  input_json: string;
+  output_json: string;
+  error?: string;
+  started_at: number;
+  finished_at: number;
+}
+
+export interface WorkflowExecutionDetail {
+  execution: WorkflowExecutionInfo;
+  nodes: NodeExecutionInfo[];
+}
+
+export interface RunWorkflowResult {
+  execution: WorkflowExecutionInfo;
+  output_json: string;
+  /** = 画布节点数 */
+  node_total: number;
+  /** 分支没走到的节点数 */
+  node_skipped: number;
 }
 
 export const workflowApi = {
@@ -140,6 +280,19 @@ export const workflowApi = {
       `/workflow/snapshot/list?${query.toString()}`,
     );
   },
+
+  /** 试运行（M2 同步执行）：commit_id 缺省 = 草稿当前画布；input_json 是 start 节点入参 */
+  run: (payload: {
+    workflow_id: string;
+    commit_id?: string;
+    input_json?: string;
+  }) => post<RunWorkflowResult>('/workflow/run', payload),
+
+  /** 执行详情（含节点时间线，按 seq 升序） */
+  getExecution: (executionId: string) =>
+    get<WorkflowExecutionDetail>(
+      `/workflow/execution/detail?execution_id=${encodeURIComponent(executionId)}`,
+    ),
 };
 
 /** 发布前画布校验：返回错误清单（空数组 = 通过） */
