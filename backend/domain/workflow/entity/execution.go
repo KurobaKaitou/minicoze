@@ -37,19 +37,19 @@ const (
 type ExecutionStatus int16
 
 const (
-	ExecutionStatusRunning   ExecutionStatus = 1
-	ExecutionStatusSuccess   ExecutionStatus = 2
-	ExecutionStatusFailed    ExecutionStatus = 3
-	ExecutionStatusCancelled ExecutionStatus = 4
+	ExecutionStatusRunning   ExecutionStatus = 0
+	ExecutionStatusSuccess   ExecutionStatus = 1
+	ExecutionStatusFailed    ExecutionStatus = 2
+	ExecutionStatusCancelled ExecutionStatus = 3
 )
 
 type NodeExec int16
 
 const (
-	NodeExecRunning NodeExec = 1
-	NodeExecSuccess NodeExec = 2
-	NodeExecFailed  NodeExec = 3
-	NodeExecSkipped NodeExec = 4
+	NodeExecRunning NodeExec = 0
+	NodeExecSuccess NodeExec = 1
+	NodeExecFailed  NodeExec = 2
+	NodeExecSkipped NodeExec = 3
 )
 
 type Execution struct {

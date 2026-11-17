@@ -19,7 +19,7 @@ type NodeExecution struct {
 	Seq                int32              `gorm:"column:seq;not null" json:"seq"`
 	ParentNodeID       string             `gorm:"column:parent_node_id;not null" json:"parent_node_id"`
 	CompositeNodeIndex int32              `gorm:"column:composite_node_index;not null" json:"composite_node_index"`
-	Status             int16              `gorm:"column:status;not null;default:1" json:"status"`
+	Status             int16              `gorm:"column:status;not null" json:"status"`
 	Input              *entity.JSONObject `gorm:"column:input;not null;default:{};serializer:json" json:"input"`
 	Output             *entity.JSONObject `gorm:"column:output;not null;default:{};serializer:json" json:"output"`
 	Error              string             `gorm:"column:error" json:"error"`

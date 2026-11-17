@@ -10,24 +10,24 @@ const TableNameEvalResult = "eval_result"
 
 // EvalResult mapped from table <eval_result>
 type EvalResult struct {
-	ID               int64                  `gorm:"column:id;primaryKey;autoIncrement:true;comment:Primary Key ID" json:"id"`                                                                    // Primary Key ID
-	RunID            int64                  `gorm:"column:run_id;not null;comment:Owner Eval Run ID (eval_run.id)" json:"run_id"`                                                                // Owner Eval Run ID (eval_run.id)
-	CaseID           int64                  `gorm:"column:case_id;not null;comment:Case ID (eval_case.id)" json:"case_id"`                                                                       // Case ID (eval_case.id)
-	Status           int16                  `gorm:"column:status;not null;default:1;comment:Status: 1 passed / 2 failed / 3 error / 4 skipped" json:"status"`                                    // Status: 1 passed / 2 failed / 3 error / 4 skipped
-	Score            int16                  `gorm:"column:score;not null;comment:Score 0-100" json:"score"`                                                                                      // Score 0-100
-	Reason           string                 `gorm:"column:reason;not null;comment:Scoring Basis: keyword hits / judge rationale" json:"reason"`                                                  // Scoring Basis: keyword hits / judge rationale
-	Output           string                 `gorm:"column:output;not null;comment:Agent Answer Under Test" json:"output"`                                                                        // Agent Answer Under Test
-	ChatRunID        int64                  `gorm:"column:chat_run_id;not null;comment:Chat Run ID (run_record.id) for drilling into trace_span; 0 = not executed" json:"chat_run_id"`           // Chat Run ID (run_record.id) for drilling into trace_span; 0 = not executed
-	LatencyMs        int64                  `gorm:"column:latency_ms;not null;comment:End-to-End Latency (Milliseconds)" json:"latency_ms"`                                                      // End-to-End Latency (Milliseconds)
-	PromptTokens     int64                  `gorm:"column:prompt_tokens;not null;comment:Prompt Tokens of the Chat Run" json:"prompt_tokens"`                                                    // Prompt Tokens of the Chat Run
-	CompletionTokens int64                  `gorm:"column:completion_tokens;not null;comment:Completion Tokens of the Chat Run" json:"completion_tokens"`                                        // Completion Tokens of the Chat Run
-	Cost             int64                  `gorm:"column:cost;not null;comment:Cost in micro-USD (chat run + judge calls)" json:"cost"`                                                         // Cost in micro-USD (chat run + judge calls)
-	CreatedAt        int64                  `gorm:"column:created_at;not null;autoCreateTime:milli;comment:Creation Time (Milliseconds)" json:"created_at"`                                      // Creation Time (Milliseconds)
-	HitRank          int16                  `gorm:"column:hit_rank;not null;default:-1;comment:Rank of First Relevant Chunk in top-k; -1 = not evaluated / unlabeled, 0 = miss" json:"hit_rank"` // Rank of First Relevant Chunk in top-k; -1 = not evaluated / unlabeled, 0 = miss
-	Ndcg             int32                  `gorm:"column:ndcg;not null;default:-1;comment:Per-case nDCG@k in 1e-4 units (0..10000); -1 = not applicable" json:"ndcg"`                           // Per-case nDCG@k in 1e-4 units (0..10000); -1 = not applicable
-	Retrieved        []*entity.RetrievalHit `gorm:"column:retrieved;comment:Top-k Retrieval Snapshot: [{slice_id, document_id, score, grade}];serializer:json" json:"retrieved"`                 // Top-k Retrieval Snapshot: [{slice_id, document_id, score, grade}]
-	RecallHits       int32                  `gorm:"column:recall_hits;not null;comment:Relevant Chunks Hit Within top-k (per case)" json:"recall_hits"`                                          // Relevant Chunks Hit Within top-k (per case)
-	RecallTotal      int32                  `gorm:"column:recall_total;not null;comment:Labeled Relevant Chunks of This Case; 0 = unlabeled / not applicable" json:"recall_total"`               // Labeled Relevant Chunks of This Case; 0 = unlabeled / not applicable
+	ID               int64                  `gorm:"column:id;primaryKey;autoIncrement:true;comment:Primary Key ID" json:"id"`                                                          // Primary Key ID
+	RunID            int64                  `gorm:"column:run_id;not null;comment:Owner Eval Run ID (eval_run.id)" json:"run_id"`                                                      // Owner Eval Run ID (eval_run.id)
+	CaseID           int64                  `gorm:"column:case_id;not null;comment:Case ID (eval_case.id)" json:"case_id"`                                                             // Case ID (eval_case.id)
+	Status           int16                  `gorm:"column:status;not null;default:1;comment:Status: 1 passed / 2 failed / 3 error / 4 skipped" json:"status"`                          // Status: 1 passed / 2 failed / 3 error / 4 skipped
+	Score            int16                  `gorm:"column:score;not null;comment:Score 0-100" json:"score"`                                                                            // Score 0-100
+	Reason           string                 `gorm:"column:reason;not null;comment:Scoring Basis: keyword hits / judge rationale" json:"reason"`                                        // Scoring Basis: keyword hits / judge rationale
+	Output           string                 `gorm:"column:output;not null;comment:Agent Answer Under Test" json:"output"`                                                              // Agent Answer Under Test
+	ChatRunID        int64                  `gorm:"column:chat_run_id;not null;comment:Chat Run ID (run_record.id) for drilling into trace_span; 0 = not executed" json:"chat_run_id"` // Chat Run ID (run_record.id) for drilling into trace_span; 0 = not executed
+	LatencyMs        int64                  `gorm:"column:latency_ms;not null;comment:End-to-End Latency (Milliseconds)" json:"latency_ms"`                                            // End-to-End Latency (Milliseconds)
+	PromptTokens     int64                  `gorm:"column:prompt_tokens;not null;comment:Prompt Tokens of the Chat Run" json:"prompt_tokens"`                                          // Prompt Tokens of the Chat Run
+	CompletionTokens int64                  `gorm:"column:completion_tokens;not null;comment:Completion Tokens of the Chat Run" json:"completion_tokens"`                              // Completion Tokens of the Chat Run
+	Cost             int64                  `gorm:"column:cost;not null;comment:Cost in micro-USD (chat run + judge calls)" json:"cost"`                                               // Cost in micro-USD (chat run + judge calls)
+	CreatedAt        int64                  `gorm:"column:created_at;not null;autoCreateTime:milli;comment:Creation Time (Milliseconds)" json:"created_at"`                            // Creation Time (Milliseconds)
+	HitRank          int16                  `gorm:"column:hit_rank;not null;comment:Rank of First Relevant Chunk in top-k; -1 = not evaluated / unlabeled, 0 = miss" json:"hit_rank"`  // Rank of First Relevant Chunk in top-k; -1 = not evaluated / unlabeled, 0 = miss
+	Ndcg             int32                  `gorm:"column:ndcg;not null;comment:Per-case nDCG@k in 1e-4 units (0..10000); -1 = not applicable" json:"ndcg"`                            // Per-case nDCG@k in 1e-4 units (0..10000); -1 = not applicable
+	Retrieved        []*entity.RetrievalHit `gorm:"column:retrieved;comment:Top-k Retrieval Snapshot: [{slice_id, document_id, score, grade}];serializer:json" json:"retrieved"`       // Top-k Retrieval Snapshot: [{slice_id, document_id, score, grade}]
+	RecallHits       int32                  `gorm:"column:recall_hits;not null;comment:Relevant Chunks Hit Within top-k (per case)" json:"recall_hits"`                                // Relevant Chunks Hit Within top-k (per case)
+	RecallTotal      int32                  `gorm:"column:recall_total;not null;comment:Labeled Relevant Chunks of This Case; 0 = unlabeled / not applicable" json:"recall_total"`     // Labeled Relevant Chunks of This Case; 0 = unlabeled / not applicable
 }
 
 // TableName EvalResult's table name

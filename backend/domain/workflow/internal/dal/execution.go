@@ -35,11 +35,12 @@ func (dao *ExecutionDAO) Create(ctx context.Context, execution *entity.Execution
 	return nil
 }
 
-func (dao *ExecutionDAO) Finish(ctx context.Context, executionID int64, status entity.ExecutionStatus, output *entity.JSONObject, errMsg string) error {
+func (dao *ExecutionDAO) Finish(ctx context.Context, executionID int64, status entity.ExecutionStatus, output *entity.JSONObject, errMsg string) (int64, error) {
 	e := dao.query.WorkflowExecution
+	now := time.Now().UnixMilli()
 	updates := map[string]any{
 		"status":      status,
-		"finished_at": time.Now().UnixMilli(),
+		"finished_at": now,
 	}
 	if output != nil {
 		updates["output"] = output
@@ -47,10 +48,15 @@ func (dao *ExecutionDAO) Finish(ctx context.Context, executionID int64, status e
 	if errMsg != "" {
 		updates["error"] = errMsg
 	}
-	if _, err := e.WithContext(ctx).Where(e.ID.Eq(executionID), e.Status.Eq(int16(entity.ExecutionStatusRunning))).Updates(updates); err != nil {
-		return fmt.Errorf("finish workflow execution failed %d: %w", executionID, err)
+	res, err := e.WithContext(ctx).Where(e.ID.Eq(executionID), e.Status.Eq(int16(entity.ExecutionStatusRunning))).Updates(updates)
+	if err != nil {
+		return 0, fmt.Errorf("finish workflow execution failed %d: %w", executionID, err)
 	}
-	return nil
+	if res.RowsAffected == 0 {
+		return 0, errorx.New(errno.ErrWorkflowInvalidParamsCode,
+			errorx.KV("msg", fmt.Sprintf("execution %d is not running", executionID)))
+	}
+	return now, nil
 }
 
 func (dao *ExecutionDAO) GetByID(ctx context.Context, executionID int64) (*entity.Execution, error) {

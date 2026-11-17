@@ -293,7 +293,17 @@ func (s *serviceImpl) RunWorkflow(ctx context.Context, params RunWorkflowParams)
 	}
 
 	recorder := s.NodeExecutionRepo.NewRecorder(ctx, executionDO)
-	state, runErr := runnable.Run(ctx, input, recorder)
+
+	var runErr error
+	var state map[string]any
+	func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				runErr = fmt.Errorf("workflow panic: %v", rec)
+			}
+		}()
+		state, runErr = runnable.Run(ctx, input, recorder)
+	}()
 
 	result := &RunWorkflowResult{
 		Execution: executionDO,
@@ -301,7 +311,8 @@ func (s *serviceImpl) RunWorkflow(ctx context.Context, params RunWorkflowParams)
 	}
 
 	if runErr != nil {
-		_ = s.ExecutionRepo.Finish(ctx, executionDO.ID, entity.ExecutionStatusFailed, nil, runErr.Error())
+		now, _ := s.ExecutionRepo.Finish(ctx, executionDO.ID, entity.ExecutionStatusFailed, nil, runErr.Error())
+		executionDO.FinishedAt = now
 		executionDO.Status = entity.ExecutionStatusFailed
 		executionDO.Error = runErr.Error()
 		result.NodeSkipped = s.countSkipped(ctx, executionDO.ID)
@@ -313,9 +324,11 @@ func (s *serviceImpl) RunWorkflow(ctx context.Context, params RunWorkflowParams)
 		output = map[string]any{}
 	}
 	outputJSON := entity.JSONObject(output)
-	if err := s.ExecutionRepo.Finish(ctx, executionDO.ID, entity.ExecutionStatusSuccess, &outputJSON, ""); err != nil {
+	now, err := s.ExecutionRepo.Finish(ctx, executionDO.ID, entity.ExecutionStatusSuccess, &outputJSON, "")
+	if err != nil {
 		return nil, err
 	}
+	executionDO.FinishedAt = now
 	executionDO.Status = entity.ExecutionStatusSuccess
 	executionDO.Output = outputJSON
 
@@ -326,7 +339,7 @@ func (s *serviceImpl) RunWorkflow(ctx context.Context, params RunWorkflowParams)
 
 func (s *serviceImpl) GetExecution(ctx context.Context, executionID int64) (*entity.Execution, []*entity.NodeExecution, error) {
 	if executionID <= 0 {
-		return nil, nil, errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "workflow id is required"))
+		return nil, nil, errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "execution id is required"))
 	}
 	executionDO, err := s.ExecutionRepo.GetByID(ctx, executionID)
 	if err != nil {

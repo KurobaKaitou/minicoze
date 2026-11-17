@@ -79,7 +79,7 @@ type ReferenceRepository interface {
 
 type ExecutionRepository interface {
 	Create(ctx context.Context, execution *entity.Execution) error
-	Finish(ctx context.Context, executionID int64, status entity.ExecutionStatus, output *entity.JSONObject, errMsg string) error
+	Finish(ctx context.Context, executionID int64, status entity.ExecutionStatus, output *entity.JSONObject, errMsg string) (int64, error)
 	GetByID(ctx context.Context, executionID int64) (*entity.Execution, error)
 }
 

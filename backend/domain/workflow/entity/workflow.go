@@ -54,7 +54,7 @@ type Snapshot struct {
 type Version struct {
 	ID          int64
 	WorkflowID  int64
-	Version     string // v1 / v2 …
+	Version     string
 	CommitID    int64
 	Schema      Canvas
 	Description string

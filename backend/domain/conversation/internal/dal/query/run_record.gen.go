@@ -78,8 +78,8 @@ type runRecord struct {
 	CreatedAt      field.Int64  // Creation Time (Milliseconds)
 	UpdatedAt      field.Int64  // Update Time (Milliseconds)
 	SpaceID        field.Int64  // Space ID (redundant, for observability queries)
-	Cost           field.Int64  // Cost in micro-USD (1e-6 USD), computed at completion time
-	ModelPricing   field.Field  // Pricing snapshot at completion time (changing price later does not rewrite history)
+	Cost           field.Int64  // Cost in micro-USD (1e-6 USD) = (in-cache_read)*input + cache_read*cache_read + out*output, computed at completion time
+	ModelPricing   field.Field  // Pricing snapshot at completion time: {input, output, cache_read} (USD per 1M tokens); changing price later does not rewrite history
 
 	fieldMap map[string]field.Expr
 }

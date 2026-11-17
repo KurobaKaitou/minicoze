@@ -104,7 +104,7 @@ func draftPo2Do(draftPO *model.WorkflowDraft) *entity.Draft {
 		ID:         draftPO.ID,
 		WorkflowID: draftPO.WorkflowID,
 		CommitID:   draftPO.CommitID,
-		Schema:     *draftPO.SchemaJSON,
+		Schema:     canvasPo2Do(draftPO.SchemaJSON),
 		CreatorID:  draftPO.CreatorID,
 		CreatedAt:  draftPO.CreatedAt,
 		UpdatedAt:  draftPO.UpdatedAt,
@@ -113,7 +113,7 @@ func draftPo2Do(draftPO *model.WorkflowDraft) *entity.Draft {
 
 func canvasDo2Po(canvasDO entity.Canvas) *entity.Canvas {
 	if canvasDO == nil {
-		return nil
+		return &entity.Canvas{}
 	}
 	return &canvasDO
 }

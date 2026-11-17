@@ -129,7 +129,6 @@ func (dao *MetaDAO) CascadeDelete(ctx context.Context, workflowID int64) error {
 
 func metaDo2Po(metaDO *entity.Meta) *model.WorkflowMeta {
 	return &model.WorkflowMeta{
-		ID:            metaDO.ID,
 		SpaceID:       metaDO.SpaceID,
 		CreatorID:     metaDO.CreatorID,
 		Name:          metaDO.Name,

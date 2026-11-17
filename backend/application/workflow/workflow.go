@@ -9,7 +9,6 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/entity"
 	workflowService "github.com/KurobaKaitou/minicoze/backend/domain/workflow/service"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
-	"github.com/KurobaKaitou/minicoze/backend/pkg/ptr"
 	"github.com/cloudwego/hertz/pkg/common/json"
 )
 
@@ -297,7 +296,7 @@ func executionDo2To(executionDO *entity.Execution) *workflow.WorkflowExecution {
 		Status:     int32(executionDO.Status),
 		InputJSON:  jsonString(executionDO.Input),
 		OutputJSON: jsonString(executionDO.Output),
-		Error:      ptr.Of(executionDO.Error),
+		Error:      optionalString(executionDO.Error),
 		CreatorID:  executionDO.CreatorID,
 		StartedAt:  executionDO.StartedAt,
 		FinishedAt: executionDO.FinishedAt,
@@ -314,8 +313,15 @@ func nodeExecutionDo2To(nodeExecutionDO *entity.NodeExecution) *workflow.NodeExe
 		Status:      int32(nodeExecutionDO.Status),
 		InputJSON:   jsonString(nodeExecutionDO.Input),
 		OutputJSON:  jsonString(nodeExecutionDO.Output),
-		Error:       ptr.Of(nodeExecutionDO.Error),
+		Error:       optionalString(nodeExecutionDO.Error),
 		StartedAt:   nodeExecutionDO.StartedAt,
 		FinishedAt:  nodeExecutionDO.FinishedAt,
 	}
+}
+
+func optionalString(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

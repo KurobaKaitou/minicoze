@@ -15,7 +15,7 @@ type WorkflowExecution struct {
 	WorkflowID      int64              `gorm:"column:workflow_id;not null" json:"workflow_id"`
 	CommitID        int64              `gorm:"column:commit_id;not null" json:"commit_id"`
 	Kind            int16              `gorm:"column:kind;not null;default:1" json:"kind"`
-	Status          int16              `gorm:"column:status;not null;default:1" json:"status"`
+	Status          int16              `gorm:"column:status;not null" json:"status"`
 	RootExecutionID int64              `gorm:"column:root_execution_id;not null" json:"root_execution_id"`
 	ParentNodeID    string             `gorm:"column:parent_node_id;not null" json:"parent_node_id"`
 	Input           *entity.JSONObject `gorm:"column:input;not null;default:{};serializer:json" json:"input"`
