@@ -3,6 +3,7 @@ package executor
 import (
 	"context"
 	"fmt"
+	"maps"
 	"sync"
 
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
@@ -207,9 +208,7 @@ func cloneState(st map[string]any) map[string]any {
 		return map[string]any{}
 	}
 	out := make(map[string]any, len(st))
-	for k, v := range st {
-		out[k] = v
-	}
+	maps.Copy(out, st)
 	return out
 }
 

@@ -1,5 +1,5 @@
 import { get, post } from './http';
-import type { WorkflowGraphJSON } from './types';
+import type { WorkflowGraphJSON, WorkflowNodeJSON } from './types';
 
 /**
  * 阶段 9 · M1a 工作流契约（对齐 idl/workflow/workflow.thrift）。
@@ -79,53 +79,39 @@ export function wfStatusOf(meta: WorkflowMeta): 'draft' | 'published' {
   return meta.latest_version ? 'published' : 'draft';
 }
 
+// ---------------- M2：画布契约转换（FlowGram graph ↔ 混合 schema） ----------------
+
 /**
- * 画布 JSON → WorkflowGraphJSON，解析失败按空画布处理。
- * schema_json 是手编 JSON 文本，脏数据不能崩编辑器。
+ * schema_json 存储格式（M2 定案）：**根 = 执行器 Canvas**，节点/边各多挂一个
+ * executor 忽略的 `editor` 字段存 FlowGram 原样。
  *
- * M2 起是「包络双表示」：{ editor: FlowGram 原生 graph, executor: 执行器画布 }——
- * editor 保真（14 种节点全保留），executor 供执行器试运行（仅 start/end/echo/condition）。
- * 旧画布（根即 FlowGram graph，无 executor）兼容读取。
+ * 为什么不是 {editor, executor} 包络：后端 RunWorkflow 把 schema_json 根直接
+ * ParseCanvas，包络根没有 nodes → 试运行必报 "canvas has no nodes"。
+ * 混合格式让保存/加载/试运行三方共用一份 JSON：
+ *   - 后端：根级解析，只读 id/type/config（未知字段 Go 反序列化忽略）
+ *   - 编辑器：读 nodes[].editor 无损还原（不支持试运行的节点也保真）
+ *   - 兼容读取：旧包络、旧原生 FlowGram 根两种历史格式
  */
-export function parseGraphSchema(schema: string): WorkflowGraphJSON {
-  try {
-    const doc = JSON.parse(schema) as Record<string, unknown>;
-    // 包络：editor 键优先（编辑器内容原样保真）
-    const editor = doc?.editor as WorkflowGraphJSON | undefined;
-    if (Array.isArray(editor?.nodes) && Array.isArray(editor?.edges)) {
-      return editor;
-    }
-    // 旧画布：根即 FlowGram graph（节点带 position 是编辑器形态的标志）
-    const root = doc as unknown as WorkflowGraphJSON;
-    if (
-      Array.isArray(root?.nodes) &&
-      Array.isArray(root?.edges) &&
-      root.nodes.every((n) => 'position' in n)
-    ) {
-      return root;
-    }
-  } catch {
-    // 落到兜底
-  }
-  return { nodes: [], edges: [] };
-}
 
-// ---------------- M2：画布契约转换（FlowGram graph ↔ executor Canvas） ----------------
-
-/**
- * 执行器画布（对齐 domain/workflow/executor 的 Canvas 契约）：
- * M2 支持的节点类型 = start / end / condition / echo。
- * FlowGram 的 text 节点映射为 echo（config.value ← data.content）。
- */
+/** 执行器画布节点（对齐 domain/workflow/executor 的 Graph 契约；editor 为前端扩展） */
 export interface ExecutorCanvasNode {
   id: string;
   type: string;
   config: Record<string, unknown>;
+  /** executor 忽略；编辑器还原用（FlowGram 节点原样：position/data） */
+  editor?: Record<string, unknown>;
+}
+
+export interface ExecutorCanvasEdge {
+  source: string;
+  target: string;
+  /** executor 忽略；编辑器还原用 */
+  editor?: { sourceNodeID: string; targetNodeID: string };
 }
 
 export interface ExecutorCanvas {
   nodes: ExecutorCanvasNode[];
-  edges: { source: string; target: string }[];
+  edges: ExecutorCanvasEdge[];
 }
 
 /** 编辑器节点类型 → 执行器节点类型映射；不在表内的类型 M2 试运行不支持 */
@@ -136,25 +122,231 @@ const EXECUTOR_TYPE_MAP: Record<string, string> = {
   text: 'echo',
 };
 
-/** FlowGram graph → 执行器画布：不支持的节点与其连线被剔除（试运行会据此报错，M3 补齐后放开） */
-export function toExecutorCanvas(graph: WorkflowGraphJSON): ExecutorCanvas {
+/** 执行器类型 → 编辑器类型（旧执行器快照/后端种子画布还原用） */
+const EDITOR_TYPE_MAP: Record<string, string> = {
+  start: 'start',
+  end: 'end',
+  condition: 'condition',
+  echo: 'text',
+};
+
+/** 条件分支里的一条比较规则（op 枚举对齐 executor：eq/ne/gt/gte/lt/lte/exists/empty） */
+export interface ConditionRule {
+  left: string;
+  op: string;
+  /** exists/empty 不需要右值 */
+  right?: string;
+}
+
+/** 条件分支的一条分支：target = 该节点一条出边的目标节点 id；未覆盖的出边 = else */
+export interface ConditionBranch {
+  target: string;
+  /** 缺省 and */
+  group?: 'and' | 'or';
+  conditions: ConditionRule[];
+}
+
+/** condition 节点的 branches：只保留 target 仍是现存出边的分支（删边后的脏数据不出画布） */
+function conditionBranchesOf(
+  node: WorkflowNodeJSON,
+  graph: WorkflowGraphJSON,
+): ConditionBranch[] {
+  const raw = Array.isArray(node.data?.branches)
+    ? (node.data.branches as ConditionBranch[])
+    : [];
+  const outTargets = new Set(
+    graph.edges
+      .filter((e) => e.sourceNodeID === node.id)
+      .map((e) => e.targetNodeID),
+  );
+  return raw.filter(
+    (b) => b && outTargets.has(b.target) && Array.isArray(b.conditions),
+  );
+}
+
+/** 编辑器节点 data → executor config（逐类型映射；字段错位会静默输出 null，所以集中在这） */
+function executorConfigOf(
+  node: WorkflowNodeJSON,
+  graph: WorkflowGraphJSON,
+): Record<string, unknown> {
+  switch (node.type) {
+    case 'text':
+      // executor echo 读 config.value；编辑器表单字段是 template
+      return { value: node.data?.template ?? '' };
+    case 'condition':
+      return { branches: conditionBranchesOf(node, graph) };
+    default:
+      // start/end 不读业务 config；其余类型不会被转进 executor 子树
+      return {};
+  }
+}
+
+/** FlowGram graph → 混合 schema：不支持的节点只留在 editor 字段，executor 子树剔除 */
+export function toCanvasDoc(graph: WorkflowGraphJSON): ExecutorCanvas {
   const supported = new Set(Object.keys(EXECUTOR_TYPE_MAP));
   const kept = graph.nodes.filter((n) => supported.has(n.type));
   const keptIds = new Set(kept.map((n) => n.id));
-  const nodes = kept.map((n) => ({
+  const nodes: ExecutorCanvasNode[] = kept.map((n) => ({
     id: n.id,
     type: EXECUTOR_TYPE_MAP[n.type],
-    config: (n.data ?? {}) as Record<string, unknown>,
+    config: executorConfigOf(n, graph),
+    editor: n as unknown as Record<string, unknown>,
   }));
-  const edges = graph.edges
+  const edges: ExecutorCanvasEdge[] = graph.edges
     .filter((e) => keptIds.has(e.sourceNodeID) && keptIds.has(e.targetNodeID))
-    .map((e) => ({ source: e.sourceNodeID, target: e.targetNodeID }));
+    .map((e) => ({
+      source: e.sourceNodeID,
+      target: e.targetNodeID,
+      editor: { sourceNodeID: e.sourceNodeID, targetNodeID: e.targetNodeID },
+    }));
   return { nodes, edges };
 }
 
-/** 保存时的 schema_json 包络：editor 原样保真 + executor 供试运行 */
-export function buildWorkflowDoc(graph: WorkflowGraphJSON): string {
-  return JSON.stringify({ editor: graph, executor: toExecutorCanvas(graph) });
+/** 保存用的 schema_json 文本（根 = executor Canvas + editor 保真字段） */
+export function toCanvasDocJSON(graph: WorkflowGraphJSON): string {
+  return JSON.stringify(toCanvasDoc(graph));
+}
+
+/** 执行器节点 → 编辑器节点（无 editor 字段的旧快照/后端种子兜底还原） */
+function editorNodeFromExecutor(
+  node: ExecutorCanvasNode,
+  index: number,
+): WorkflowNodeJSON {
+  if (node.editor) return node.editor as unknown as WorkflowNodeJSON;
+  const type = EDITOR_TYPE_MAP[node.type] ?? node.type;
+  const x = 120 + index * 240;
+  const data: Record<string, unknown> = { title: '' };
+  if (node.type === 'echo') {
+    data.title = '文本处理';
+    data.template = String(node.config?.value ?? '');
+  } else if (node.type === 'condition') {
+    data.title = '条件分支';
+    data.branches = node.config?.branches ?? [];
+  } else if (node.type === 'start') {
+    data.title = '开始';
+    data.inputs = [];
+  } else if (node.type === 'end') {
+    data.title = '结束';
+    data.outputs = '';
+  }
+  return {
+    id: node.id,
+    type,
+    position: { x, y: 200 },
+    data,
+  } as WorkflowNodeJSON;
+}
+
+function isFlowGramGraph(value: unknown): value is WorkflowGraphJSON {
+  const g = value as WorkflowGraphJSON | undefined;
+  return Array.isArray(g?.nodes) && Array.isArray(g?.edges);
+}
+
+/**
+ * schema_json 文本 → WorkflowGraphJSON，解析失败按空画布处理。
+ * 兼容三种历史格式：旧包络 {editor, executor}、旧原生 FlowGram 根、混合 schema（现行）。
+ */
+export function parseGraphSchema(schema: string): WorkflowGraphJSON {
+  try {
+    const doc = JSON.parse(schema) as Record<string, unknown>;
+    // 1) 旧包络：editor 键保真
+    if (isFlowGramGraph(doc?.editor)) {
+      return doc.editor as WorkflowGraphJSON;
+    }
+    // 2) 旧原生：根即 FlowGram graph（节点带 position 是编辑器形态的标志）
+    if (isFlowGramGraph(doc) && doc.nodes.every((n) => n && 'position' in n)) {
+      return doc;
+    }
+    // 3) 现行混合 schema / 纯执行器画布：根 = executor Canvas
+    if (
+      Array.isArray(doc?.nodes) &&
+      Array.isArray(doc?.edges) &&
+      doc.nodes.every((n) => n && !('position' in n))
+    ) {
+      const canvas = doc as unknown as ExecutorCanvas;
+      return {
+        nodes: canvas.nodes.map((n, i) => editorNodeFromExecutor(n, i)),
+        edges: canvas.edges
+          .filter((e) => e && e.source && e.target)
+          .map(
+            (e) =>
+              e.editor ?? { sourceNodeID: e.source, targetNodeID: e.target },
+          ),
+      };
+    }
+  } catch {
+    // 落到兜底
+  }
+  return { nodes: [], edges: [] };
+}
+
+/** 新工作流的最小种子画布：start → end（create 后首次 saveDraft 用，保证画布可编排可试跑） */
+export function seedCanvasDoc(): string {
+  const graph: WorkflowGraphJSON = {
+    nodes: [
+      {
+        id: 'start',
+        type: 'start',
+        position: { x: 120, y: 220 },
+        data: { title: '开始', inputs: [] },
+      },
+      {
+        id: 'end',
+        type: 'end',
+        position: { x: 680, y: 220 },
+        data: { title: '结束', outputs: '' },
+      },
+    ],
+    edges: [{ sourceNodeID: 'start', targetNodeID: 'end' }],
+  };
+  return toCanvasDocJSON(graph);
+}
+
+/** 编辑器加载补种：画布缺 start/end 时注入缺失端点（落在已有节点包围盒外侧） */
+export function withEndpointSeeds(graph: WorkflowGraphJSON): WorkflowGraphJSON {
+  const has = (t: string) => graph.nodes.some((n) => n.type === t);
+  if (has('start') && has('end')) return graph;
+  const nodes = [...graph.nodes];
+  const edges = [...graph.edges];
+  const first = graph.nodes[0];
+  const last = graph.nodes[graph.nodes.length - 1];
+  const xs = graph.nodes.map((n) => n.position?.x ?? 0);
+  const minX = graph.nodes.length ? Math.min(...xs) : 120;
+  const maxX = graph.nodes.length ? Math.max(...xs) : 680;
+  const minY = graph.nodes.length
+    ? Math.min(...graph.nodes.map((n) => n.position?.y ?? 220))
+    : 220;
+
+  if (!has('start')) {
+    nodes.unshift({
+      id: 'start',
+      type: 'start',
+      position: { x: minX - 260, y: minY },
+      data: { title: '开始', inputs: [] },
+    });
+    // 连到补种前的第一个节点；空画布时不连（两端都缺时下面会连 start→end）
+    if (first) edges.unshift({ sourceNodeID: 'start', targetNodeID: first.id });
+  }
+  if (!has('end')) {
+    nodes.push({
+      id: 'end',
+      type: 'end',
+      position: { x: maxX + 260, y: minY },
+      data: { title: '结束', outputs: '' },
+    });
+    // 连补种前的最后一个节点（不是刚种进去的 start）
+    if (last && last.type !== 'start') {
+      edges.push({ sourceNodeID: last.id, targetNodeID: 'end' });
+    }
+  }
+  // 原画布为空且两端都缺：至少连一条 start→end，避免端点孤立
+  if (
+    graph.nodes.length === 0 &&
+    !edges.some((e) => e.sourceNodeID === 'start')
+  ) {
+    edges.push({ sourceNodeID: 'start', targetNodeID: 'end' });
+  }
+  return { nodes, edges };
 }
 
 /** 被剔除的（M2 暂不支持试运行的）节点清单，用于试运行前的提示 */
@@ -175,20 +367,20 @@ export function unsupportedNodesOf(graph: WorkflowGraphJSON): {
 
 // ---------------- M2：试运行与执行追踪（POST /workflow/run + GET /workflow/execution/detail） ----------------
 
-/** 执行状态（DDL：1 running 2 success 3 failed 4 cancelled） */
+/** 执行状态（DDL：0 running 1 success 2 failed 3 cancelled —— 0 起始，default 坑修复时定的，无 default） */
 export const EXECUTION_STATUS = {
-  RUNNING: 1,
-  SUCCESS: 2,
-  FAILED: 3,
-  CANCELLED: 4,
+  RUNNING: 0,
+  SUCCESS: 1,
+  FAILED: 2,
+  CANCELLED: 3,
 } as const;
 
-/** 节点状态（DDL：1 running 2 ok 3 failed 4 skipped） */
+/** 节点状态（DDL：0 running 1 success 2 failed 3 skipped —— 同上 0 起始） */
 export const NODE_RUN_STATUS = {
-  RUNNING: 1,
-  OK: 2,
-  FAILED: 3,
-  SKIPPED: 4,
+  RUNNING: 0,
+  OK: 1,
+  FAILED: 2,
+  SKIPPED: 3,
 } as const;
 
 export interface WorkflowExecutionInfo {
@@ -308,6 +500,23 @@ export function validateGraph(graph: WorkflowGraphJSON): GraphIssue[] {
     const n = graph.nodes.find((x) => x.id === id);
     return String(n?.data?.title ?? n?.type ?? id);
   };
+  // 端点数量对齐 executor（canvas.go）：恰 1 个 start、≥1 个 end，否则试运行必挂
+  const starts = graph.nodes.filter((n) => n.type === 'start');
+  const ends = graph.nodes.filter((n) => n.type === 'end');
+  if (starts.length !== 1) {
+    issues.push({
+      nodeId: starts[0]?.id ?? '',
+      nodeTitle: '画布',
+      message: `画布必须恰好有一个开始节点（当前 ${starts.length} 个）`,
+    });
+  }
+  if (ends.length === 0) {
+    issues.push({
+      nodeId: '',
+      nodeTitle: '画布',
+      message: '画布至少需要一个结束节点',
+    });
+  }
   for (const node of graph.nodes) {
     if (node.type === 'start' || node.type === 'end') {
       // 开始/结束不要求连线
@@ -330,15 +539,33 @@ export function validateGraph(graph: WorkflowGraphJSON): GraphIssue[] {
         message: '大模型节点未选择模型',
       });
     }
-    if (
-      node.type === 'condition' &&
-      !String(node.data?.expression ?? '').trim()
-    ) {
-      issues.push({
-        nodeId: node.id,
-        nodeTitle: titleOf(node.id),
-        message: '条件分支缺少表达式',
-      });
+    if (node.type === 'condition') {
+      // 分支约束对齐 executor（canvas.go:151-159）：branch.target 必须是现存出边，
+      // 且恰好剩一条未配置件出边作为 else
+      const branches = Array.isArray(node.data?.branches)
+        ? (node.data.branches as ConditionBranch[])
+        : [];
+      const outEdges = graph.edges.filter((e) => e.sourceNodeID === node.id);
+      const outTargets = new Set(outEdges.map((e) => e.targetNodeID));
+      const covered = new Set<string>();
+      for (const b of branches) {
+        if (!outTargets.has(b.target)) {
+          issues.push({
+            nodeId: node.id,
+            nodeTitle: titleOf(node.id),
+            message: '分支指向的节点已不与当前节点相连，请重新配置',
+          });
+        }
+        covered.add(b.target);
+      }
+      const elseCount = outTargets.size - covered.size;
+      if (elseCount !== 1) {
+        issues.push({
+          nodeId: node.id,
+          nodeTitle: titleOf(node.id),
+          message: `条件分支需要恰好一条未配置件的出边作为 else（当前 ${elseCount} 条）`,
+        });
+      }
     }
   }
   return issues;

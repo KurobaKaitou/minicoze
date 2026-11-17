@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, Empty, Input, App } from 'antd';
 import {
   CaretRightOutlined,
@@ -11,12 +11,14 @@ import { useClientContext } from '@flowgram.ai/free-layout-editor';
 import { formatTime } from '@/utils/format';
 import type { WorkflowGraphJSON } from '@/service/types';
 import {
-  buildWorkflowDoc,
   NODE_RUN_STATUS,
+  toCanvasDocJSON,
   unsupportedNodesOf,
+  validateGraph,
   workflowApi,
 } from '@/service/workflow';
 import type { WorkflowExecutionInfo } from '@/service/workflow';
+import { useRunStatusStore } from '@/stores/run-status';
 import { NODE_KIND_META, type WorkflowNodeTypeValue } from './nodes/constants';
 
 interface Props {
@@ -27,24 +29,25 @@ interface Props {
   commitRef: { current: string };
 }
 
+// 状态值 0 起始（与 DDL / 后端 entity 对齐，见 service/workflow.ts 的常量注释）
 const EXEC_STATUS_META: Record<
   number,
   { label: string; tone: 'info' | 'success' | 'error' | 'warning' }
 > = {
-  1: { label: '执行中', tone: 'info' },
-  2: { label: '成功', tone: 'success' },
-  3: { label: '失败', tone: 'error' },
-  4: { label: '已取消', tone: 'warning' },
+  0: { label: '执行中', tone: 'info' },
+  1: { label: '成功', tone: 'success' },
+  2: { label: '失败', tone: 'error' },
+  3: { label: '已取消', tone: 'warning' },
 };
 
 const NODE_STATUS_META: Record<
   number,
   { label: string; tone: 'info' | 'success' | 'error' | 'neutral' }
 > = {
-  1: { label: '执行中', tone: 'info' },
-  2: { label: '成功', tone: 'success' },
-  3: { label: '失败', tone: 'error' },
-  4: { label: '跳过', tone: 'neutral' },
+  0: { label: '执行中', tone: 'info' },
+  1: { label: '成功', tone: 'success' },
+  2: { label: '失败', tone: 'error' },
+  3: { label: '跳过', tone: 'neutral' },
 };
 
 interface WorkflowRunSummary {
@@ -67,17 +70,34 @@ interface NodeRunRow {
 }
 
 /**
- * 工作流试运行面板（M2 对接真后端）：
- * 画布快照 → FlowGram↔executor 契约转换 → 自动保存（包络双表示）→ 同步试运行 → 节点时间线。
- * M2 仅支持 start / end / echo（编辑器 text 节点）/ condition；其余节点转换时剔除，
- * 试运行会按画布连通性给出后端校验错误（M3 补齐节点后放开）。
+ * 节点时间线展示的输出：后端落库的 output_json 是**全 state 快照**
+ * （{"input":…, "nodes":{…}}，见 executor/eino.go 的 wrapNode），
+ * 单个节点的专属输出在 nodes[node_id] 里，这里提取出来，别把整份 state 喊给用户。
  */
-export function TestRunDrawer({
-  open,
-  onClose,
-  workflowId,
-  commitRef,
-}: Props) {
+function nodeOutputOf(row: NodeRunRow): string | null {
+  if (!row.output_json || row.output_json === '{}') return null;
+  try {
+    const parsed = JSON.parse(row.output_json) as Record<string, unknown>;
+    const stateNodes = parsed?.nodes as Record<string, unknown> | undefined;
+    if (stateNodes && typeof stateNodes === 'object') {
+      const own = stateNodes[row.node_id];
+      return own === undefined ? null : JSON.stringify(own, null, 2);
+    }
+    // 没有 nodes 键的就是节点级输出本身（start/echo/condition）
+    return JSON.stringify(parsed, null, 2);
+  } catch {
+    return row.output_json;
+  }
+}
+
+/**
+ * 工作流试运行面板（M2 对接真后端）：
+ * 运行时重新快照画布 → 前置校验 → 自动保存（混合 schema）→ 同步试运行 →
+ * 节点时间线 + 画布状态高亮。
+ * M2 仅支持 start / end / echo（编辑器 text 节点）/ condition；其余节点不进执行器，
+ * 运行按钮禁用并给出清单（M3 补齐节点后放开）。
+ */
+export function TestRunDrawer({ open, onClose, workflowId, commitRef }: Props) {
   if (!open) return null;
   return (
     <div className="testrun-panel">
@@ -108,17 +128,24 @@ function TestRunContent({
 }) {
   const { message } = App.useApp();
   const ctx = useClientContext();
+  const setRunStatuses = useRunStatusStore((s) => s.setAll);
+  const clearRunStatuses = useRunStatusStore((s) => s.clear);
 
-  // 打开瞬间对画布做快照（FlowGram 原生 graph）；运行前会再自动保存落库
-  const [snapshot] = useState<WorkflowGraphJSON>(() => {
+  // 抽屉关闭即清高亮；重跑时也会重置
+  useEffect(() => () => clearRunStatuses(), [clearRunStatuses]);
+
+  // 打开瞬间快照一次，仅供提示区展示；运行时永远用实时画布（防 stale 校验）
+  const [mountSnapshot] = useState<WorkflowGraphJSON>(() => {
     try {
       return ctx.document.toJSON() as WorkflowGraphJSON;
     } catch {
       return { nodes: [], edges: [] };
     }
   });
-
-  const unsupported = useMemo(() => unsupportedNodesOf(snapshot), [snapshot]);
+  const unsupported = useMemo(
+    () => unsupportedNodesOf(mountSnapshot),
+    [mountSnapshot],
+  );
 
   const [inputText, setInputText] = useState('{}');
   const [running, setRunning] = useState(false);
@@ -126,16 +153,34 @@ function TestRunContent({
   const [nodeRuns, setNodeRuns] = useState<NodeRunRow[]>([]);
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
 
-  // 保存当前画布（包络双表示：editor 原样保真 + executor 供执行）并推进 commit 基准
-  const ensureSave = async (): Promise<string> => {
-    const graph = ctx.document.toJSON() as WorkflowGraphJSON;
+  const graphOf = (): WorkflowGraphJSON => {
+    try {
+      return ctx.document.toJSON() as WorkflowGraphJSON;
+    } catch {
+      return { nodes: [], edges: [] };
+    }
+  };
+
+  // 保存当前画布（混合 schema：根 = executor Canvas + editor 保真字段）并推进 commit 基准
+  const saveCurrent = async (): Promise<string> => {
     const { commit_id } = await workflowApi.saveDraft({
       workflow_id: workflowId,
-      schema_json: buildWorkflowDoc(graph),
+      schema_json: toCanvasDocJSON(graphOf()),
       base_commit_id: commitRef.current,
     });
     commitRef.current = commit_id;
     return commit_id;
+  };
+
+  /** 乐观锁冲突（自动保存可能刚推进 commit）→ 拉最新基准重试一次 */
+  const ensureSave = async (): Promise<string> => {
+    try {
+      return await saveCurrent();
+    } catch {
+      const detail = await workflowApi.get(workflowId);
+      commitRef.current = detail.draft.commit_id;
+      return await saveCurrent();
+    }
   };
 
   const run = async () => {
@@ -157,16 +202,20 @@ function TestRunContent({
       return;
     }
 
-    // 前置校验：start 恰一个 + 至少一个 end（后端也会拦，提前给出更友好的提示）
-    const starts = snapshot.nodes.filter((n) => n.type === 'start');
-    if (starts.length !== 1) {
+    // 一切校验都基于实时画布：先试运行校验、再跑前置检查
+    const graph = graphOf();
+    const liveUnsupported = unsupportedNodesOf(graph);
+    if (liveUnsupported.length > 0) {
       message.warning(
-        starts.length === 0 ? '画布缺少「开始」节点' : '「开始」节点只能有一个',
+        `画布含 ${liveUnsupported.length} 个暂不支持试运行的节点（${liveUnsupported
+          .map((n) => n.title)
+          .join('、')}），M3 补齐后放开`,
       );
       return;
     }
-    if (!snapshot.nodes.some((n) => n.type === 'end')) {
-      message.warning('画布缺少「结束」节点');
+    const issues = validateGraph(graph);
+    if (issues.length > 0) {
+      message.warning(issues[0].message);
       return;
     }
 
@@ -174,6 +223,7 @@ function TestRunContent({
     setSummary(null);
     setNodeRuns([]);
     setFinishedAt(null);
+    clearRunStatuses();
     try {
       // 试运行执行的是不可变快照 —— 先自动保存落库，拿到当前 commit_id
       const commitId = await ensureSave();
@@ -184,12 +234,15 @@ function TestRunContent({
       });
       setSummary(result);
       const detail = await workflowApi.getExecution(result.execution.id);
-      setNodeRuns(
-        [...(detail.nodes ?? [])].sort((a, b) => a.seq - b.seq),
+      const rows = [...(detail.nodes ?? [])].sort((a, b) => a.seq - b.seq);
+      setNodeRuns(rows);
+      // 结果映射回画布：nodeId → 状态（高亮边框）
+      setRunStatuses(
+        Object.fromEntries(rows.map((r) => [r.node_id, r.status])),
       );
-      if (result.execution.status === 3) {
+      if (result.execution.status === 2) {
         message.warning('试运行失败，请查看失败节点的错误信息');
-      } else if (result.execution.status === 2) {
+      } else if (result.execution.status === 1) {
         message.success('试运行完成');
       }
       setFinishedAt(Date.now());
@@ -216,6 +269,10 @@ function TestRunContent({
             placeholder='{"x": "go"}'
             style={{ fontFamily: 'monospace', fontSize: 12 }}
           />
+          <div className="text-tertiary" style={{ fontSize: 11, marginTop: 6 }}>
+            M2 支持开始 / 文本处理 / 条件分支 / 结束；文本节点输出静态模板值，
+            {'{{}}'} 变量渲染将在 M3 大模型节点接入后生效
+          </div>
         </div>
       )}
 
@@ -226,8 +283,8 @@ function TestRunContent({
             style={{ display: 'block', marginBottom: 12 }}
           >
             <ExclamationCircleFilled /> 画布含 {unsupported.length} 个暂不支持
-            试运行的节点（{unsupported.map((n) => n.title).join('、')}），
-            M3 补齐后放开
+            试运行的节点（{unsupported.map((n) => n.title).join('、')}）， M3
+            补齐后放开
           </div>
         </div>
       )}
@@ -254,12 +311,18 @@ function TestRunContent({
         ) : (
           <div className="testrun-node-list">
             {nodeRuns.map((n) => {
-              const meta = NODE_KIND_META[n.node_type as WorkflowNodeTypeValue];
+              const meta =
+                NODE_KIND_META[
+                  (n.node_type === 'echo'
+                    ? 'text'
+                    : n.node_type) as WorkflowNodeTypeValue
+                ];
               const statusMeta = NODE_STATUS_META[n.status];
               const duration =
                 n.finished_at > 0 && n.started_at > 0
                   ? `${n.finished_at - n.started_at}ms`
                   : null;
+              const output = nodeOutputOf(n);
               return (
                 <div
                   key={n.id}
@@ -279,10 +342,7 @@ function TestRunContent({
                       {meta?.icon ?? '⚙️'}
                     </span>
                     <span className="testrun-node-title">
-                      {n.node_type === 'echo'
-                        ? '文本'
-                        : (NODE_KIND_META[n.node_type as WorkflowNodeTypeValue]?.title ??
-                          n.node_id)}
+                      {meta?.title ?? n.node_id}
                     </span>
                     <span style={{ marginLeft: 'auto' }}>
                       <StatusTag dot tone={statusMeta.tone}>
@@ -306,10 +366,8 @@ function TestRunContent({
                       </Button>
                     </div>
                   )}
-                  {n.output_json && n.output_json !== '{}' && (
-                    <pre className="testrun-node-outputs">
-                      {n.output_json}
-                    </pre>
+                  {output && (
+                    <pre className="testrun-node-outputs">{output}</pre>
                   )}
                 </div>
               );
@@ -333,7 +391,9 @@ function TestRunContent({
           <div style={{ marginBottom: 8 }}>
             <StatusTag
               dot
-              tone={EXEC_STATUS_META[summary.execution.status]?.tone ?? 'neutral'}
+              tone={
+                EXEC_STATUS_META[summary.execution.status]?.tone ?? 'neutral'
+              }
             >
               {EXEC_STATUS_META[summary.execution.status]?.label ??
                 summary.execution.status}

@@ -14,7 +14,7 @@ import {
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
 import { StatusTag } from '@/components/StatusTag';
-import { wfStatusOf, workflowApi } from '@/service/workflow';
+import { seedCanvasDoc, wfStatusOf, workflowApi } from '@/service/workflow';
 import type { WorkflowMeta } from '@/service/workflow';
 import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
@@ -39,7 +39,20 @@ export function WorkflowList() {
   const workflows = listData?.items ?? [];
 
   const createMutation = useMutation({
-    mutationFn: workflowApi.create,
+    // 后端 create 落的是空 {} 画布且 start/end 面板造不出来：创建后立刻种一份
+    // start→end 的最小画布（首个 commit），否则编排页永远缺端点、试运行必被拦
+    mutationFn: async (values: {
+      space_id: string;
+      name: string;
+      description?: string;
+    }) => {
+      const wf = await workflowApi.create(values);
+      await workflowApi.saveDraft({
+        workflow_id: wf.id,
+        schema_json: seedCanvasDoc(),
+      });
+      return wf;
+    },
     onSuccess: (wf) => {
       queryClient.invalidateQueries({ queryKey: ['workflows'] });
       setCreateVisible(false);

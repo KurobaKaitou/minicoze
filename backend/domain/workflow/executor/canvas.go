@@ -317,7 +317,7 @@ func resolvePath(st map[string]any, path string) (any, bool) {
 		return nil, false
 	}
 	var cur any = st
-	for _, seg := range strings.Split(path, ".") {
+	for seg := range strings.SplitSeq(path, ".") {
 		m, ok := cur.(map[string]any)
 		if !ok {
 			return nil, false

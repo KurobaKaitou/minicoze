@@ -135,6 +135,24 @@
     0 4px 12px rgb(81 71 229 / 18%);
 }
 
+/* 试运行结果高亮（data-run-status 由 base-node 写入，状态值来自 run-status store） */
+.mc-node[data-run-status='running'] {
+  border-color: var(--mc-primary);
+}
+
+.mc-node[data-run-status='success'] {
+  border-color: var(--mc-success);
+}
+
+.mc-node[data-run-status='failed'] {
+  border-color: var(--mc-error);
+}
+
+.mc-node[data-run-status='skipped'] {
+  border-color: var(--mc-border-strong);
+  opacity: 0.6;
+}
+
 .mc-form-header {
   display: flex;
   align-items: center;
@@ -670,4 +688,57 @@
   height: 14px;
   background: var(--mc-border);
   margin: 0 4px;
+}
+
+/* ---------- 条件分支：出边 → 分支行（未配置件的行即 else） ---------- */
+.mc-branch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.mc-branch {
+  padding: 8px;
+  background: var(--mc-fill-quaternary);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+.mc-branch-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.mc-branch-target {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-branch-else-tag {
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+  background: var(--mc-bg-subtle);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+.mc-branch-rule {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.mc-branch-hint {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
 }

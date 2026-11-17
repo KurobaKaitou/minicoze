@@ -11,6 +11,7 @@ import {
   ExpandOutlined,
 } from '@ant-design/icons';
 import { nodePanelBus } from './node-events';
+import { useRunStatusStore } from '@/stores/run-status';
 import type { WorkflowGraphJSON } from '@/service/types';
 
 /** 需要更宽画布的节点类型 */
@@ -100,9 +101,23 @@ function NodeWrapper({
     onBlur,
   } = nodeRender;
 
+  // 试运行结果高亮（test-run 写入 store；关闭抽屉/重跑清空）
+  const runStatus = useRunStatusStore((s) => s.statuses[String(node.id)]);
+
   const portsRender = ports.map((p) => (
     <WorkflowPortRender key={p.id} entity={p} />
   ));
+
+  const runStatusName =
+    runStatus === undefined
+      ? undefined
+      : runStatus === 1
+        ? 'success'
+        : runStatus === 2
+          ? 'failed'
+          : runStatus === 3
+            ? 'skipped'
+            : 'running';
 
   return (
     <>
@@ -153,6 +168,7 @@ function NodeWrapper({
         data-node-id={String(node.id)}
         data-node-type={nodeType}
         data-node-selected={String(selected)}
+        data-run-status={runStatusName}
         draggable
         onDragStart={(e) => startDrag(e)}
         onClick={(e) => selectNode(e)}

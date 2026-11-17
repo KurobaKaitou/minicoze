@@ -3,6 +3,7 @@ import {
   Field,
   FieldArray,
   type FormMeta,
+  useClientContext,
   useNodeRender,
 } from '@flowgram.ai/free-layout-editor';
 import { Button, Checkbox, Input, InputNumber, Select } from 'antd';
@@ -17,6 +18,24 @@ import { VariableTextarea } from './variable-textarea';
 import { WorkflowNodeType } from './nodes/constants';
 import { modelApi } from '@/service/model';
 import { skillApi } from '@/service/skill';
+import type { ConditionBranch, ConditionRule } from '@/service/workflow';
+import type { WorkflowGraphJSON } from '@/service/types';
+
+/** 比较操作符：值与文案对齐 executor 的 evalCondition（eq/ne/gt/gte/lt/lte/exists/empty） */
+const CONDITION_OPS = [
+  { value: 'eq', label: '等于' },
+  { value: 'ne', label: '不等于' },
+  { value: 'gt', label: '大于' },
+  { value: 'gte', label: '大于等于' },
+  { value: 'lt', label: '小于' },
+  { value: 'lte', label: '小于等于' },
+  { value: 'exists', label: '存在' },
+  { value: 'empty', label: '为空' },
+];
+
+/** 左值/右值支持的路径：input.xxx（运行入参）、nodes.<节点ID>.yyy（上游节点输出） */
+const CONDITION_PATH_HINT =
+  '点分路径：input.xxx 引用运行入参，nodes.<节点ID>.yyy 引用上游节点输出';
 
 /** 节点注册表（对 FlowGram WorkflowNodeRegistry 的宽松封装，便于学习版维护） */
 export interface FlowNodeRegistry {
@@ -338,22 +357,174 @@ export const pluginNodeRegistry: FlowNodeRegistry = {
   },
 };
 
+/**
+ * 条件分支的出边 → 分支编辑器：每条出边一行，未配置件的行即 else。
+ * 数据模型 data.branches = [{target, group, conditions}]（target = 出边目标节点 id），
+ * 保存时经 service.toCanvasDoc 转成 executor 的 config.branches。
+ */
+function BranchesField({ nodeId }: { nodeId: string }) {
+  const ctx = useClientContext();
+  return (
+    <Field name="branches">
+      {({ field: { value, onChange } }) => {
+        const branches = (value as ConditionBranch[] | undefined) ?? [];
+        const json = ctx.document.toJSON() as WorkflowGraphJSON;
+        const outTargets = json.edges
+          .filter((e) => e.sourceNodeID === nodeId)
+          .map((e) => e.targetNodeID);
+        const titleOf = (id: string) =>
+          String(json.nodes.find((n) => n.id === id)?.data?.title ?? id);
+        const setBranch = (target: string, next?: ConditionBranch) => {
+          const rest = branches.filter((b) => b.target !== target);
+          onChange(next ? [...rest, next] : rest);
+        };
+        return (
+          <div className="mc-branch-list">
+            {outTargets.length === 0 && (
+              <div className="mc-branch-hint">
+                先从节点右侧锚点拖出分支连线，再回来配置条件
+              </div>
+            )}
+            {outTargets.map((target) => {
+              const branch = branches.find((b) => b.target === target);
+              // 未出现在 branches 里的出边 = else（后端契约：恰好剩一条）
+              if (!branch) {
+                return (
+                  <div key={target} className="mc-branch">
+                    <div className="mc-branch-head">
+                      <span className="mc-branch-target">
+                        → {titleOf(target)}
+                      </span>
+                      <span className="mc-branch-else-tag">else</span>
+                    </div>
+                    <div className="mc-branch-hint">未命中任何分支时走这条</div>
+                  </div>
+                );
+              }
+              const conditions = branch.conditions ?? [];
+              const update = (patch: Partial<ConditionBranch>) =>
+                setBranch(target, { ...branch, ...patch });
+              const patchRule = (i: number, rule: ConditionRule) => {
+                const next = [...conditions];
+                next[i] = rule;
+                update({ conditions: next });
+              };
+              return (
+                <div key={target} className="mc-branch">
+                  <div className="mc-branch-head">
+                    <span className="mc-branch-target">
+                      → {titleOf(target)}
+                    </span>
+                    <Select
+                      size="small"
+                      style={{ width: 64 }}
+                      value={branch.group ?? 'and'}
+                      onChange={(v) => update({ group: v as 'and' | 'or' })}
+                      options={[
+                        { value: 'and', label: '且' },
+                        { value: 'or', label: '或' },
+                      ]}
+                    />
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={<DeleteOutlined />}
+                      title="删除此分支（该出边变为 else）"
+                      onClick={() => setBranch(target)}
+                    />
+                  </div>
+                  {conditions.map((rule, i) => (
+                    <div key={i} className="mc-branch-rule">
+                      <Input
+                        size="small"
+                        placeholder="左值路径"
+                        title={CONDITION_PATH_HINT}
+                        value={rule.left ?? ''}
+                        style={{ flex: 1, minWidth: 90 }}
+                        onChange={(e) =>
+                          patchRule(i, { ...rule, left: e.target.value })
+                        }
+                      />
+                      <Select
+                        size="small"
+                        style={{ width: 90 }}
+                        value={
+                          CONDITION_OPS.some((o) => o.value === rule.op)
+                            ? rule.op
+                            : 'eq'
+                        }
+                        options={CONDITION_OPS}
+                        onChange={(v) => patchRule(i, { ...rule, op: v })}
+                      />
+                      {rule.op !== 'exists' && rule.op !== 'empty' && (
+                        <Input
+                          size="small"
+                          placeholder="右值"
+                          value={rule.right ?? ''}
+                          style={{ flex: 1, minWidth: 70 }}
+                          onChange={(e) =>
+                            patchRule(i, { ...rule, right: e.target.value })
+                          }
+                        />
+                      )}
+                      <Button
+                        size="small"
+                        type="text"
+                        danger
+                        icon={<DeleteOutlined />}
+                        onClick={() =>
+                          update({
+                            conditions: conditions.filter((_, j) => j !== i),
+                          })
+                        }
+                      />
+                    </div>
+                  ))}
+                  <Button
+                    size="small"
+                    type="dashed"
+                    icon={<PlusOutlined />}
+                    style={{ width: '100%' }}
+                    onClick={() =>
+                      update({
+                        conditions: [
+                          ...conditions,
+                          { left: '', op: 'eq', right: '' },
+                        ],
+                      })
+                    }
+                  >
+                    添加条件
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        );
+      }}
+    </Field>
+  );
+}
+
 export const conditionNodeRegistry: FlowNodeRegistry = {
   type: WorkflowNodeType.Condition,
   meta: {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
   },
   formMeta: {
-    render: () => (
-      <>
-        <McFormHeader />
-        <McFormContent>
-          <McFormItem label="条件表达式（满足则走 if 分支）">
-            <TextField name="expression" placeholder="如 lines.length >= 3" />
-          </McFormItem>
-        </McFormContent>
-      </>
-    ),
+    render: () => {
+      const { node } = useNodeRender();
+      return (
+        <>
+          <McFormHeader />
+          <McFormContent>
+            <McFormItem label="分支条件（未配置件的出边作为 else）">
+              <BranchesField nodeId={String(node.id)} />
+            </McFormItem>
+          </McFormContent>
+        </>
+      );
+    },
     validate: titleValidate,
   },
 };

@@ -74,10 +74,13 @@
   的别名、`executor.Canvas` 改名 `executor.Graph`、`entity.NodeExecution.NodeType` 改 `string` 以消除
   entity → executor 反向依赖。验证：build/vet/gofmt 全绿 + execution 11 对账通过。
   引擎收敛点已声明：两套引擎并行到**阶段 10 M1**（agent 节点）才合一（见 ROADMAP 阶段 9）
-- **前端对接清单（M2 遗留，frontend 归 assistant）**：①画布契约转换——编辑器存的是 FlowGram 原生 graph
-  （`nodes[].data` / `edges[].sourceNodeID`），executor 契约是 `nodes[].config` / `edges[].source/target`
-  且 type 集合不同（start/end/echo/condition，echo↔text 节点映射），保存/加载需双向转换；
-  ②`service/workflow.ts` 加 run + execution/detail；③编辑器加「试运行」按钮 + 节点时间线结果面板
+- **M2 前端对接 ✅（2026-11-18，全链路 10 OK）**：存储格式定案为**混合 schema**——根 = executor Canvas
+  （后端根级 ParseCanvas 零改动），节点/边各挂 `editor` 字段无损保真 FlowGram 原样（text↔echo 映射，
+  14 种节点全保留）；旧包络/旧原生根两种历史格式兼容读取。`service/workflow.ts`（toCanvasDoc 系 + run/
+  execution/detail + 0-3 状态常量）、`test-run.tsx`（快照→自动保存→同步运行→节点时间线）、
+  `stores/run-status.ts` + `base-node.tsx`（试运行结果画布高亮）、mock handlers。
+  状态语义统一 **0 起始**（0 running/1 success/2 failed/3 cancelled|skipped，与 DDL 无 default 方案配套），
+  IDL 注释/前端常量/探针断言三处对齐。注意：这组状态值是全仓唯一 0 起始的状态枚举（历史原因，勿仿效）
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +
   给补丁；`docker/`、`frontend/`、`docs/`、`ROADMAP.md`、`AGENTS.md` 由 assistant 维护
 

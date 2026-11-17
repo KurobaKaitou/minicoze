@@ -37,10 +37,11 @@ import {
 import { openNodeDetail } from './node-events';
 import '@flowgram.ai/free-layout-editor/index.css';
 import {
-  buildWorkflowDoc,
   parseGraphSchema,
+  toCanvasDocJSON,
   validateGraph,
   wfStatusOf,
+  withEndpointSeeds,
   workflowApi,
 } from '@/service/workflow';
 import type { WorkflowVersionInfo } from '@/service/workflow';
@@ -92,11 +93,13 @@ export function WorkflowEditorPage() {
   /** 草稿当前 commit_id：saveDraft 的乐观锁基准，保存成功后跟着返回值走 */
   const commitRef = useRef<string>('');
 
-  // 切换工作流时同步文档数据（渲染期重置模式）
+  // 切换工作流时同步文档数据（渲染期重置模式）；缺端点的画布自动补种 start/end
   const [syncedId, setSyncedId] = useState<string | null>(null);
   if (wfQuery.data && wfQuery.data.meta.id !== syncedId) {
     setSyncedId(wfQuery.data.meta.id);
-    setInitialData(parseGraphSchema(wfQuery.data.draft.schema_json));
+    setInitialData(
+      withEndpointSeeds(parseGraphSchema(wfQuery.data.draft.schema_json)),
+    );
   }
 
   // commit 基准在 detail 每次到手后对齐（含发布后的重拉）；ref 不能在渲染期赋值
@@ -109,20 +112,31 @@ export function WorkflowEditorPage() {
     async (graph: WorkflowGraphJSON) => {
       latestGraphRef.current = graph;
       setSaveState('saving');
-      try {
-        // 乐观锁：base_commit_id 与后端当前不一致会报冲突（另一个标签页改过）
-        // 保存的是「包络双表示」：editor 原样保真 + executor 画布供试运行（service.buildWorkflowDoc）
-        const { commit_id } = await workflowApi.saveDraft({
+      // 保存的是混合 schema：根 = executor Canvas（试运行直接可解析），editor 字段保真
+      const schema = toCanvasDocJSON(graph);
+      const attempt = () =>
+        workflowApi.saveDraft({
           workflow_id: workflowId ?? '',
-          schema_json: buildWorkflowDoc(graph),
+          schema_json: schema,
           base_commit_id: commitRef.current,
         });
+      try {
+        const { commit_id } = await attempt();
         commitRef.current = commit_id;
         setSaveState('saved');
-      } catch (e) {
-        setSaveState('idle');
-        // 自动保存失败必须让用户知道，静默吞掉会导致改动在无感知中丢失
-        message.error(e instanceof Error ? e.message : '自动保存失败');
+      } catch {
+        // 乐观锁冲突（试运行 ensureSave 可能刚推进 commit）→ 拉最新基准重试一次
+        try {
+          const detail = await workflowApi.get(workflowId ?? '');
+          commitRef.current = detail.draft.commit_id;
+          const { commit_id } = await attempt();
+          commitRef.current = commit_id;
+          setSaveState('saved');
+        } catch (e2) {
+          setSaveState('idle');
+          // 自动保存失败必须让用户知道，静默吞掉会导致改动在无感知中丢失
+          message.error(e2 instanceof Error ? e2.message : '自动保存失败');
+        }
       }
     },
     [workflowId, message],
