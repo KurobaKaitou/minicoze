@@ -10,7 +10,7 @@
 | 2 | `ROADMAP.md` | 14 个阶段（0~13）的划分、依赖与进度（**阶段状态的唯一事实来源**，2026-10-30 升级 v2） |
 | 3 | **`PROJECT_OVERVIEW.md` §5 / §6 · `ROADMAP.md` §5（阶段 8）** | 表清单与进度；原阶段 6 交接文档 `docs/knowledge/PLAN.md` 已从工作区删除，要点已并入 §5 |
 
-## 当前状态（2026-11-12）
+## 当前状态（2026-11-17）
 
 - 阶段 0~8 **全部完成**；**阶段 8（评测体系）M1~M5 已验收**（M3 `probe/e8e2e` 20 OK / 0 FAIL / 0 SKIP；
   M4 对比接口真实数据对账；M5 检索层评测 2026-11-10 用真实语料对账，hit@5 / MRR@k / recall@k / nDCG@k 与手算一致）
@@ -49,7 +49,8 @@
   `{input, output, cache_read}`（同步自 `models.json` 的 `cost`）；验收脚本 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
 - 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
   （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、最多 3 条并排对比
-- 下一步：**阶段 9 · M3**（节点类型第一批：LLM / 知识检索 / 插件，接真实现替换 echo 占位）
+- 下一步：**阶段 9 · M3**（节点类型第一批：LLM / 知识检索 / 插件，接真实现替换 echo 占位）。
+  开工前先补两处回归网：`domain/workflow/executor/eino_test.go`（9 个用例，纯内存）与 `chat` 包单测
   → M4 节点级 trace + SSE → M5 试运行画布对接；M2 前置验证结论（eino compose 定案）与
   M1b 执行表设计已并入 ROADMAP 阶段 9；阶段 8 余账：`scoring_test.go` 未补、`m5e2e` 脚本待写
 - **阶段 9 M2 已验收**（2026-11-16）：DAG 执行器落在 `domain/workflow/executor`（`ParseCanvas` 编译校验层
@@ -57,6 +58,22 @@
   M1b 两张执行表随 M2 定形入库；IDL 加 `POST /api/workflow/run` + `GET /api/workflow/execution/detail`。
   实测 `probe/w2e2e` **11 OK / 0 FAIL / 0 SKIP**（条件分支两路 + skipped 对账 + seq 时间线 + 环/未知类型/
   缺 else 负向 + 按 commit 执行不可变快照）。前端对接 ⬜（画布契约转换 + 试运行 UI，见下）
+- ⚠️ `probe/` 目录**不在当前工作区**（仓库只有 `backend/` `docker/` `frontend/` `idl/`），因此
+  `probe/*e2e` 的历史结论（`e8e2e` 20 OK / `w1e2e` 16 OK / `m7e2e` 14 OK / `w2e2e` 11 OK）**无法直接复跑**；
+  阶段 9 目前可复跑的验证是本会话的端到端脚本（create → save → run → execution/detail → DB 对账）
+- **M2 收尾（2026-11-17，真实链路复测）**：execution 10 对账通过 —— `node_execution` 4 行 /
+  seq 0·1·2·3 / `kb` = skipped(3) / `/run`·`/detail`·DB 三者逐字段一致 / `commit_id` 反查快照可复现画布。
+  修掉一个**静默数据丢失**：生成的 model 带 `default:1` 而 running=0，gorm 的 `Create` 会用 default
+  **替换**零值 → 行一创建就是 success，`Finish` 的 `WHERE status=0` 命中 0 行、`finished_at`/`output`
+  全丢且不报错（响应读内存值看起来正常）。修法 = DDL 两个 status 列不给 default + 重新生成 model +
+  `Finish` 检查 `RowsAffected == 0` 即报错。同类坑第二次（前一次 `eval_result.hit_rank/ndcg`）。
+  余账：`eino_test.go` 未补、节点 `input/output` 存整个 state（M3 定节点级 IO 时收窄）、
+  遗留 running 无启动补偿扫描
+- **冗余审计 + 一次减法（2026-11-17）**：按审计清掉 108 行（`ReferenceRepository` 整套、`MetaRepository.UpdateInfo`、
+  `ConditionConfig`、`Edge.Condition`、4 个未用枚举/errno、重复常量）；`entity.Canvas` 改为 `entity.JSONObject`
+  的别名、`executor.Canvas` 改名 `executor.Graph`、`entity.NodeExecution.NodeType` 改 `string` 以消除
+  entity → executor 反向依赖。验证：build/vet/gofmt 全绿 + execution 11 对账通过。
+  引擎收敛点已声明：两套引擎并行到**阶段 10 M1**（agent 节点）才合一（见 ROADMAP 阶段 9）
 - **前端对接清单（M2 遗留，frontend 归 assistant）**：①画布契约转换——编辑器存的是 FlowGram 原生 graph
   （`nodes[].data` / `edges[].sourceNodeID`），executor 契约是 `nodes[].config` / `edges[].source/target`
   且 type 集合不同（start/end/echo/condition，echo↔text 节点映射），保存/加载需双向转换；

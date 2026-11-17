@@ -308,7 +308,7 @@ func nodeExecutionDo2To(nodeExecutionDO *entity.NodeExecution) *workflow.NodeExe
 		ID:          nodeExecutionDO.ID,
 		ExecutionID: nodeExecutionDO.ExecutionID,
 		NodeID:      nodeExecutionDO.NodeID,
-		NodeType:    string(nodeExecutionDO.NodeType),
+		NodeType:    nodeExecutionDO.NodeType,
 		Seq:         nodeExecutionDO.Seq,
 		Status:      int32(nodeExecutionDO.Status),
 		InputJSON:   jsonString(nodeExecutionDO.Input),

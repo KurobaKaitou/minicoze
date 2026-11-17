@@ -21,7 +21,7 @@ type einoExecutor struct {
 
 func graphKey(nodeID string) string { return "n:" + nodeID }
 
-func (e *einoExecutor) Compile(ctx context.Context, canvas *Canvas) (Runnable, error) {
+func (e *einoExecutor) Compile(ctx context.Context, canvas *Graph) (Runnable, error) {
 	if canvas == nil {
 		return nil, invalidParams("canvas is nil")
 	}
@@ -188,14 +188,14 @@ func wrapNode(nodeID string, nodeType NodeType, seq int, execute nodeExecute) no
 		}
 		rs.markExecuted(nodeID)
 		if rs.sink != nil {
-			rs.sink.NodeStart(nodeID, nodeType, seq, cloneState(in))
+			rs.sink.NodeStart(nodeID, string(nodeType), seq, cloneState(in))
 		}
 		out, err := execute(ctx, in)
 		if rs.sink != nil {
 			if err != nil {
-				rs.sink.NodeEnd(nodeID, nodeType, seq, NodeStatusFailure, nil, err)
+				rs.sink.NodeEnd(nodeID, string(nodeType), seq, NodeStatusFailure, nil, err)
 			} else {
-				rs.sink.NodeEnd(nodeID, nodeType, seq, NodeStatusSuccess, cloneState(out), nil)
+				rs.sink.NodeEnd(nodeID, string(nodeType), seq, NodeStatusSuccess, cloneState(out), nil)
 			}
 		}
 		return out, err
@@ -251,6 +251,6 @@ func (r *einoRunnable) emitSkipped(rs *runState) {
 		if rs.wasExecuted(nodeID) {
 			continue
 		}
-		rs.sink.NodeEnd(nodeID, r.nodeTypes[nodeID], r.seqOf[nodeID], NodeStatusSkipped, nil, nil)
+		rs.sink.NodeEnd(nodeID, string(r.nodeTypes[nodeID]), r.seqOf[nodeID], NodeStatusSkipped, nil, nil)
 	}
 }

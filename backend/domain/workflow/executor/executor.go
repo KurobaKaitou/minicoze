@@ -20,7 +20,7 @@ func (t NodeType) validate() bool {
 	}
 }
 
-type Canvas struct {
+type Graph struct {
 	Nodes []*Node `json:"nodes"`
 	Edges []*Edge `json:"edges"`
 }
@@ -55,7 +55,7 @@ type Condition struct {
 }
 
 type Executor interface {
-	Compile(ctx context.Context, canvas *Canvas) (Runnable, error)
+	Compile(ctx context.Context, canvas *Graph) (Runnable, error)
 }
 
 type Runnable interface {
@@ -63,8 +63,8 @@ type Runnable interface {
 }
 
 type NodeSink interface {
-	NodeStart(nodeID string, nodeType NodeType, seq int, input map[string]any)
-	NodeEnd(nodeID string, nodeType NodeType, seq int, status NodeStatus, output map[string]any, err error)
+	NodeStart(nodeID string, nodeType string, seq int, input map[string]any)
+	NodeEnd(nodeID string, nodeType string, seq int, status NodeStatus, output map[string]any, err error)
 }
 
 type NodeStatus string

@@ -12,26 +12,20 @@ import (
 )
 
 const (
-	maxCanvasBytes = 2 << 20
+	MaxCanvasBytes = 2 << 20 // 2MB
 	maxNodes       = 200
 	maxEdges       = 500
 )
 
-func ParseCanvas(schemaJSON string) (*Canvas, error) {
+func ParseCanvas(schemaJSON string) (*Graph, error) {
 	schemaJSON = strings.TrimSpace(schemaJSON)
 	if schemaJSON == "" {
 		return nil, errorx.New(errno.ErrWorkflowEmptyCanvasCode)
 	}
-	var envelope map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(schemaJSON), &envelope); err == nil {
-		if inner, ok := envelope["executor"]; ok && len(inner) > 0 {
-			schemaJSON = string(inner)
-		}
-	}
-	if len(schemaJSON) > maxCanvasBytes {
+	if len(schemaJSON) > MaxCanvasBytes {
 		return nil, invalidParams("canvas json too large")
 	}
-	var canvas Canvas
+	var canvas Graph
 	if err := json.Unmarshal([]byte(schemaJSON), &canvas); err != nil {
 		return nil, invalidParams("canvas json: " + err.Error())
 	}
@@ -41,7 +35,7 @@ func ParseCanvas(schemaJSON string) (*Canvas, error) {
 	return &canvas, nil
 }
 
-func (c *Canvas) validate() error {
+func (c *Graph) validate() error {
 	if len(c.Nodes) == 0 {
 		return invalidParams("canvas has no nodes")
 	}
@@ -175,7 +169,7 @@ func isValidOperator(op string) bool {
 	}
 }
 
-func indexNodes(c *Canvas) map[string]*Node {
+func indexNodes(c *Graph) map[string]*Node {
 	out := make(map[string]*Node, len(c.Nodes))
 	for _, n := range c.Nodes {
 		if n != nil {
@@ -185,7 +179,7 @@ func indexNodes(c *Canvas) map[string]*Node {
 	return out
 }
 
-func buildAdj(canvas *Canvas) map[string][]string {
+func buildAdj(canvas *Graph) map[string][]string {
 	out := make(map[string][]string, len(canvas.Nodes))
 	for _, edge := range canvas.Edges {
 		if edge == nil {
@@ -196,7 +190,7 @@ func buildAdj(canvas *Canvas) map[string][]string {
 	return out
 }
 
-func inDegreeOf(canvas *Canvas) map[string]int {
+func inDegreeOf(canvas *Graph) map[string]int {
 	out := make(map[string]int, len(canvas.Nodes))
 	for _, edge := range canvas.Edges {
 		if edge != nil {

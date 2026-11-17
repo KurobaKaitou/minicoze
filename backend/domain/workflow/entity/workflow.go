@@ -15,7 +15,7 @@ const (
 	ReferenceTypeAgentTool   ReferenceType = 2
 )
 
-type Canvas map[string]any
+type Canvas = JSONObject
 
 type Meta struct {
 	ID            int64

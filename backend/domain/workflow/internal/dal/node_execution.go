@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/entity"
-	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/executor"
 	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/internal/dal/model"
 	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/internal/dal/query"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
@@ -76,7 +75,7 @@ func nodeExecPo2Do(nodeExecPO *model.NodeExecution) *entity.NodeExecution {
 		RootExecutionID:    nodeExecPO.RootExecutionID,
 		WorkflowID:         nodeExecPO.WorkflowID,
 		NodeID:             nodeExecPO.NodeID,
-		NodeType:           executor.NodeType(nodeExecPO.NodeType),
+		NodeType:           nodeExecPO.NodeType,
 		Seq:                nodeExecPO.Seq,
 		ParentNodeID:       nodeExecPO.ParentNodeID,
 		CompositeNodeIndex: nodeExecPO.CompositeNodeIndex,

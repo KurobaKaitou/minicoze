@@ -33,7 +33,7 @@ func (dao *NodeExecutionDAO) NewRecorder(ctx context.Context, execution *entity.
 	}
 }
 
-func (r *Recorder) NodeStart(nodeID string, nodeType executor.NodeType, seq int, input map[string]any) {
+func (r *Recorder) NodeStart(nodeID string, nodeType string, seq int, input map[string]any) {
 	now := time.Now().UnixMilli()
 	r.startedAt.Store(seq, now)
 	r.upsert(&entity.NodeExecution{
@@ -49,7 +49,7 @@ func (r *Recorder) NodeStart(nodeID string, nodeType executor.NodeType, seq int,
 	})
 }
 
-func (r *Recorder) NodeEnd(nodeID string, nodeType executor.NodeType, seq int, status executor.NodeStatus, output map[string]any, err error) {
+func (r *Recorder) NodeEnd(nodeID string, nodeType string, seq int, status executor.NodeStatus, output map[string]any, err error) {
 	now := time.Now().UnixMilli()
 	startedAt := now
 	if value, loaded := r.startedAt.LoadAndDelete(seq); loaded {

@@ -54,7 +54,7 @@
 | 6.5 | 提示词库 + 快捷指令 | ✅ 完成（2026-10-30：`prompt_resource` 表 + 资源库提示词 Tab 对接真后端） |
 | 7 | 可观测性基座（token/成本面板 + trace span） | ✅ 完成（2026-11-04，验收 14 OK / 0 FAIL / 1 SKIP） |
 | 8 | 评测体系 | ✅ 完成（M1 数据集/用例 + M2 执行器 + M3 评分器 + M4 报告对比 + M5 检索层评测，2026-11-10） |
-| 9 | 统一图引擎（工作流执行器） | 🔄 M0 编排抽象 ✅ + M1a 三态/快照/引用 ✅（`probe/w1e2e` 16 OK）；下一步 M1b 执行表 → M2 解释器 |
+| 9 | 统一图引擎（工作流执行器） | 🔄 M0 编排抽象 ✅ · M1a 三态/快照/引用 ✅（`probe/w1e2e` 16 OK）· M1b 执行追踪 ✅ · M2 DAG 解释器 ✅（线性+分支，底座 eino compose）；下一步 M3 节点类型 |
 | 10 | 架构即快照（编排图 + 架构编辑器） | ⬜ 未开始 |
 | 11 | 应用与发布 + 触发器 | ⬜ 未开始 |
 | 12 | 记忆与变量 | ⬜ 未开始 |
@@ -436,8 +436,38 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
   失去 coze 那种节点级 field mapping / IO schema 校验；M3 若要做节点级 IO 校验，得在节点适配层自己包。
   落地方向：**先定 `Executor` 接口**（`Compile(canvas) → Runnable` / `Run(ctx, execID, commitID, input)`），
   eino 实现为第一版、自研解释器留作备选（与 M0 抽 `Orchestrator` 同一手法）。
-- M1b 执行表（列形状等 M2 解释器定形）→ M2 DAG 解释器（线性 + 分支，底座 = eino compose）→ M3 节点类型第一批
-  （LLM / 代码 / HTTP / 知识检索 / 条件）→ M4 节点级 trace 落 span + SSE `workflow.node.*`
+- **M1b · 执行追踪 ✅（2026-11-17）**——`workflow_execution` / `node_execution` 两表 + `entity.Execution` /
+  `entity.NodeExecution` + 两个 DAO（`Upsert` 走 `ON CONFLICT (execution_id, seq)`：skipped 节点只有
+  `NodeEnd` 没有 `NodeStart`，必须能插）+ `Recorder`（`executor.NodeSink` 的落库实现；`context.WithoutCancel`
+  保证客户端断开也不丢已跑完的节点记录）。落地时修掉一个**静默数据丢失**：生成的 model 带 `default:1`
+  而 running 是 0，gorm 的 `Create` 会用 default **替换**零值 → 行一创建就是 success，随后
+  `Finish` 的 `WHERE status=0` 命中 0 行，`finished_at` / `output` 全丢且不报错（响应因读内存值看起来正常）。
+  修法 = DDL 两个 status 列不给 default + 重新生成 model + `Finish` 检查 `RowsAffected == 0` 即报错。
+  同类坑第二次（前一次是 `eval_result.hit_rank/ndcg`）。
+- **M2 · DAG 解释器 ✅（2026-11-17）**——`domain/workflow/executor` 808 行 / 4 文件：契约
+  （`Canvas` / `Executor` / `Runnable` / `NodeSink`）+ 校验与结构化条件求值 + `start` / `end` / `echo` /
+  `condition` 四个内置节点 + eino 适配层。四个非直觉实现点：①画布节点 id 必须加 `n:` 前缀
+  （`start` / `end` 是 eino 保留键，而画布 id 是用户数据）；②`condition` = lambda（算决策）+
+  `AddBranch`（路由），且节点必须在加边之前入图；③`seq` = 编译期拓扑序下标，skipped 节点因此天然
+  落在正确的时间线位置；④分支没走到的节点在 `Run` 结束时统一补 `NodeEnd(skipped)`。
+  实测（真实链路 execution 10）：`node_execution` 4 行、seq 0/1/2/3、`kb` = status 3 skipped、
+  `/run` 与 `/detail` 与 DB 逐字段一致、`commit_id` 反查快照可复现画布。
+  余账：`eino_test.go` 未补；节点 `input/output` 存的是整个 state（M3 定节点级 IO 时收窄）
+- **M2 收尾后的一次减法与合并（2026-11-17）**——按「冗余审计」清掉 108 行死代码/重复设计：
+  ①`ReferenceRepository` 整套（interface + DAO + 装配；`workflow_reference` 表与 `CascadeDelete` 的
+  入边检查保留，M3 接节点引用时按那时的形状重建）；②`MetaRepository.UpdateInfo`；
+  ③`executor.ConditionConfig`、`Edge.Condition`、4 个未使用枚举/errno（含与 `{msg}` 版冲突的重复
+  `ErrWorkflowInvalidCanvasCode` 注册）；④`maxCanvasBytes` 收敛为 `executor.MaxCanvasBytes` 一份；
+  ⑤`entity.Canvas` 改为 `entity.JSONObject` 的**别名**（一个底层类型、零冗余），`executor.Canvas`
+  改名 `executor.Graph`（强类型图，与 jsonb 原文区分）；⑥`entity.NodeExecution.NodeType` 由
+  `executor.NodeType` 改为 `string`，消除 entity → executor 反向依赖（运行时类型系统留在 executor，
+  DB 列本就是 varchar）；⑦`service.parseCanvas` 改名 `validateCanvasJSON`，与 `executor.ParseCanvas` 区分。
+  验证：build / vet / gofmt 全绿 + 真实链路 execution 11 对账通过（status / finished_at / output /
+  4 节点 / seq 0·1·2·3 / kb=skipped）。
+- **两套引擎的收敛点声明**：`application/chat/orchestrator`（ReAct 循环）与 `domain/workflow/executor`
+  （DAG）目前并行、零共享，这是**有意为之**而非重复造轮子 —— ReAct 循环表达不了分支/并行。
+  收敛点在**阶段 10 M1**：把 agent 的 ReAct 包成图节点（`agent` 节点），届时对话与工作流才共用一套执行器。
+- M3 节点类型第一批（LLM / 代码 / HTTP / 知识检索 / 条件增强）→ M4 节点级 trace 落 span + SSE `workflow.node.*`
   （还 v1 的"轨迹里中间步骤不可见"欠账）→ M5 试运行 + FlowGram 画布对接真后端（画布前端已存在）。
 
 **验收标准**：原验收保留——编排「LLM → 知识检索 → LLM」三节点流，试运行、发布、对话中作为

@@ -2,8 +2,6 @@ package entity
 
 import (
 	"encoding/json"
-
-	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/executor"
 )
 
 type JSONObject map[string]any
@@ -76,7 +74,7 @@ type NodeExecution struct {
 	RootExecutionID    int64
 	WorkflowID         int64
 	NodeID             string
-	NodeType           executor.NodeType
+	NodeType           string
 	Seq                int32
 	ParentNodeID       string
 	CompositeNodeIndex int32

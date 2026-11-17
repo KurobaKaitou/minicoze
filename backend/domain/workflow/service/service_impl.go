@@ -39,10 +39,7 @@ type serviceImpl struct {
 	*Components
 }
 
-const (
-	maxPublishRetries = 2
-	maxCanvasBytes    = 2 << 20
-)
+const maxPublishRetries = 2
 
 func (s *serviceImpl) CreateWorkflow(ctx context.Context, params CreateWorkflowParams) (*entity.Meta, error) {
 	if params.SpaceID <= 0 {
@@ -107,7 +104,7 @@ func (s *serviceImpl) SaveDraft(ctx context.Context, params SaveDraftParams) (*e
 	if params.WorkflowID <= 0 {
 		return nil, errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "workflow id is required"))
 	}
-	canvas, err := parseCanvas(params.SchemaJSON)
+	canvas, err := validateCanvasJSON(params.SchemaJSON)
 	if err != nil {
 		return nil, err
 	}
@@ -404,12 +401,12 @@ func bumpVersionLabel(label string) (int, error) {
 	return n + 1, nil
 }
 
-func parseCanvas(schemaJSON string) (entity.Canvas, error) {
+func validateCanvasJSON(schemaJSON string) (entity.Canvas, error) {
 	schemaJSON = strings.TrimSpace(schemaJSON)
 	if schemaJSON == "" {
 		return entity.Canvas{}, nil
 	}
-	if len(schemaJSON) > maxCanvasBytes {
+	if len(schemaJSON) > executor.MaxCanvasBytes {
 		return nil, errorx.New(errno.ErrWorkflowInvalidCanvasCode, errorx.KV("msg", "canvas json too large"))
 	}
 	var canvas entity.Canvas
