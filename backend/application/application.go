@@ -69,7 +69,7 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 	// eval
 	evalSVC := eval.InitService(ctx, infra.DB, userDomain, modelDomain, conversationDomain, agentDomain, chatSVC, knowledgeDomain)
 	// workflow
-	workflowSVC := workflow.InitService(ctx, infra.DB, infra.IDGenSVC, userDomain)
+	workflowSVC := workflow.InitService(ctx, infra.DB, infra.IDGenSVC, userDomain, modelDomain, knowledgeDomain, pluginDomain, infra.Executor)
 	return &basicServices{
 		infra:            infra,
 		userSVC:          userSVC,

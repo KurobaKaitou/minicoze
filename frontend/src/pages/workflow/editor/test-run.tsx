@@ -12,12 +12,16 @@ import { formatTime } from '@/utils/format';
 import type { WorkflowGraphJSON } from '@/service/types';
 import {
   NODE_RUN_STATUS,
+  startInputsOf,
   toCanvasDocJSON,
   unsupportedNodesOf,
   validateGraph,
   workflowApi,
 } from '@/service/workflow';
-import type { WorkflowExecutionInfo } from '@/service/workflow';
+import type {
+  StartInputInfo,
+  WorkflowExecutionInfo,
+} from '@/service/workflow';
 import { useRunStatusStore } from '@/stores/run-status';
 import { NODE_KIND_META, type WorkflowNodeTypeValue } from './nodes/constants';
 
@@ -70,9 +74,11 @@ interface NodeRunRow {
 }
 
 /**
- * 节点时间线展示的输出：后端落库的 output_json 是**全 state 快照**
- * （{"input":…, "nodes":{…}}，见 executor/eino.go 的 wrapNode），
- * 单个节点的专属输出在 nodes[node_id] 里，这里提取出来，别把整份 state 喊给用户。
+ * 节点时间线展示的输出。
+ *
+ * M3 起后端落库的 output_json 就是**该节点自己的输出**（IO 已收窄，见
+ * docs/workflow/M3-NODE-CONTRACT.md §7）；历史 execution 里仍是全 state 快照
+ * （{"input":…, "nodes":{…}}），两种形状都要能读。
  */
 function nodeOutputOf(row: NodeRunRow): string | null {
   if (!row.output_json || row.output_json === '{}') return null;
@@ -81,21 +87,45 @@ function nodeOutputOf(row: NodeRunRow): string | null {
     const stateNodes = parsed?.nodes as Record<string, unknown> | undefined;
     if (stateNodes && typeof stateNodes === 'object') {
       const own = stateNodes[row.node_id];
-      return own === undefined ? null : JSON.stringify(own, null, 2);
+      // 旧快照：节点专属输出在 nodes[node_id]；没有就回退整份（如 end 节点）
+      return JSON.stringify(own === undefined ? parsed : own, null, 2);
     }
-    // 没有 nodes 键的就是节点级输出本身（start/echo/condition）
     return JSON.stringify(parsed, null, 2);
   } catch {
     return row.output_json;
   }
 }
 
+/** 节点输出里的降级告警（变量未解析 / 检索无命中等，契约 §3） */
+function nodeWarningsOf(row: NodeRunRow): string[] {
+  if (!row.output_json) return [];
+  try {
+    const parsed = JSON.parse(row.output_json) as Record<string, unknown>;
+    const warnings = parsed?.warnings;
+    return Array.isArray(warnings) ? warnings.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 画布上开始节点声明的入参（没有 start 时为空） */
+function declaredStartInputs(graph: WorkflowGraphJSON): StartInputInfo[] {
+  const start = graph.nodes.find((n) => n.type === 'start');
+  return start ? startInputsOf(start) : [];
+}
+
+/** 按声明生成入参模板：有默认值用默认值，否则空串 */
+function inputTemplateOf(inputs: StartInputInfo[]): string {
+  const template: Record<string, string> = {};
+  for (const item of inputs) template[item.name] = item.default;
+  return JSON.stringify(template, null, 2);
+}
 /**
  * 工作流试运行面板（M2 对接真后端）：
  * 运行时重新快照画布 → 前置校验 → 自动保存（混合 schema）→ 同步试运行 →
  * 节点时间线 + 画布状态高亮。
- * M2 仅支持 start / end / echo（编辑器 text 节点）/ condition；其余节点不进执行器，
- * 运行按钮禁用并给出清单（M3 补齐节点后放开）。
+ * M3 支持 start / end / echo（编辑器 text 节点）/ condition / llm / knowledge / plugin；
+ * 其余节点不进执行器，运行按钮禁用并给出清单。
  */
 export function TestRunDrawer({ open, onClose, workflowId, commitRef }: Props) {
   if (!open) return null;
@@ -184,8 +214,11 @@ function TestRunContent({
   };
 
   const run = async () => {
-    // 输入必须是合法 JSON 对象（start 节点入参，M2 用 JSON 文本框，M5 换表单）
+    // 一切校验都基于实时画布
+    const graph = graphOf();
+    // 输入是开始节点的入参（M5 再换表单；现在是 JSON 文本框）
     let inputJson: string;
+    let inputObject: Record<string, unknown>;
     try {
       const parsed = JSON.parse(inputText || '{}');
       if (
@@ -196,20 +229,30 @@ function TestRunContent({
         message.warning('输入必须是 JSON 对象（如 {"x": "go"}）');
         return;
       }
+      inputObject = parsed as Record<string, unknown>;
       inputJson = JSON.stringify(parsed);
     } catch {
       message.warning('输入不是合法 JSON');
       return;
     }
 
-    // 一切校验都基于实时画布：先试运行校验、再跑前置检查
-    const graph = graphOf();
+    // 开始节点声明的必填入参必须齐全（契约 §1：required + default 都由 start.config.inputs 声明）
+    const missing = declaredStartInputs(graph).filter(
+      (item) => item.required && !String(inputObject[item.name] ?? '').trim(),
+    );
+    if (missing.length > 0) {
+      message.warning(
+        `缺少开始节点的必填入参：${missing.map((item) => item.name).join('、')}`,
+      );
+      return;
+    }
+
     const liveUnsupported = unsupportedNodesOf(graph);
     if (liveUnsupported.length > 0) {
       message.warning(
         `画布含 ${liveUnsupported.length} 个暂不支持试运行的节点（${liveUnsupported
           .map((n) => n.title)
-          .join('、')}），M3 补齐后放开`,
+          .join('、')}），后续批次补齐后放开`,
       );
       return;
     }
@@ -261,7 +304,19 @@ function TestRunContent({
     <>
       {unsupported.length === 0 && (
         <div className="testrun-section">
-          <div className="testrun-section-title">开始节点输入（JSON）</div>
+          <div className="testrun-section-title">
+            开始节点输入（JSON）
+            <Button
+              size="small"
+              type="link"
+              style={{ float: 'right', padding: 0, height: 'auto' }}
+              onClick={() =>
+                setInputText(inputTemplateOf(declaredStartInputs(graphOf())))
+              }
+            >
+              按声明生成
+            </Button>
+          </div>
           <Input.TextArea
             rows={3}
             value={inputText}
@@ -270,8 +325,9 @@ function TestRunContent({
             style={{ fontFamily: 'monospace', fontSize: 12 }}
           />
           <div className="text-tertiary" style={{ fontSize: 11, marginTop: 6 }}>
-            M2 支持开始 / 文本处理 / 条件分支 / 结束；文本节点输出静态模板值，
-            {'{{}}'} 变量渲染将在 M3 大模型节点接入后生效
+            支持 开始 / 文本处理 / 条件分支 / 结束 / 大模型 / 知识库 / 插件；
+            {'{{}}'} 变量按上游节点输出解析（最近上游优先，也可写
+            {' {{nodeId.answer}} '} 指定节点）
           </div>
         </div>
       )}
@@ -283,8 +339,7 @@ function TestRunContent({
             style={{ display: 'block', marginBottom: 12 }}
           >
             <ExclamationCircleFilled /> 画布含 {unsupported.length} 个暂不支持
-            试运行的节点（{unsupported.map((n) => n.title).join('、')}）， M3
-            补齐后放开
+            试运行的节点（{unsupported.map((n) => n.title).join('、')}），后续批次补齐后放开
           </div>
         </div>
       )}
@@ -323,6 +378,7 @@ function TestRunContent({
                   ? `${n.finished_at - n.started_at}ms`
                   : null;
               const output = nodeOutputOf(n);
+              const warnings = nodeWarningsOf(n);
               return (
                 <div
                   key={n.id}
@@ -352,6 +408,15 @@ function TestRunContent({
                   </div>
                   {duration && (
                     <span className="testrun-node-duration">{duration}</span>
+                  )}
+                  {warnings.length > 0 && (
+                    <div className="testrun-node-warnings">
+                      {warnings.map((w) => (
+                        <span key={w} className="testrun-node-warning">
+                          {w}
+                        </span>
+                      ))}
+                    </div>
                   )}
                   {n.error && (
                     <div className="testrun-node-error">

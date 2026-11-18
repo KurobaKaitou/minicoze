@@ -28,7 +28,7 @@ func (dao *NodeExecutionDAO) Upsert(ctx context.Context, nodeExecDO *entity.Node
 	if err := dao.query.NodeExecution.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "execution_id"}, {Name: "seq"}},
 		DoUpdates: clause.AssignmentColumns([]string{
-			"status", "output", "error", "finished_at",
+			"status", "output", "error", "finished_at", "prompt_tokens", "completion_tokens",
 		}),
 	}).Create(nodeExecPO); err != nil {
 		return fmt.Errorf("upsert node execution %s#%d: %w", nodeExecDO.NodeID, nodeExecDO.Seq, err)

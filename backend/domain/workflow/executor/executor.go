@@ -9,11 +9,14 @@ const (
 	NodeTypeEnd       NodeType = "end"
 	NodeTypeEcho      NodeType = "echo"
 	NodeTypeCondition NodeType = "condition"
+	NodeTypeLLM       NodeType = "llm"
+	NodeTypeKnowledge NodeType = "knowledge"
+	NodeTypePlugin    NodeType = "plugin"
 )
 
 func (t NodeType) validate() bool {
 	switch t {
-	case NodeTypeStart, NodeTypeEnd, NodeTypeEcho, NodeTypeCondition:
+	case NodeTypeStart, NodeTypeEnd, NodeTypeEcho, NodeTypeCondition, NodeTypeLLM, NodeTypeKnowledge, NodeTypePlugin:
 		return true
 	default:
 		return false

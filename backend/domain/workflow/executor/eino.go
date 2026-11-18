@@ -13,11 +13,14 @@ import (
 
 var _ Executor = (*einoExecutor)(nil)
 
-func NewEinoExecutor() Executor {
-	return &einoExecutor{}
+func NewEinoExecutor(deps Deps) Executor {
+	return &einoExecutor{
+		deps: deps,
+	}
 }
 
 type einoExecutor struct {
+	deps Deps
 }
 
 func graphKey(nodeID string) string { return "n:" + nodeID }
@@ -55,13 +58,13 @@ func (e *einoExecutor) Compile(ctx context.Context, canvas *Graph) (Runnable, er
 			}
 			execute = conditionNodeExecute(node.ID, branches, elseTarget)
 		} else {
-			builtinExecute, err := builtinNodeExecute(node)
+			nodeExecutor, err := nodeExecuteOf(node, e.deps, canvas)
 			if err != nil {
 				return nil, err
 			}
-			execute = builtinExecute
+			execute = nodeExecutor
 		}
-		wrapped := wrapNode(node.ID, node.Type, seqOf[node.ID], execute)
+		wrapped := wrapNode(node, seqOf[node.ID], execute)
 		if addErr := graph.AddLambdaNode(graphKey(node.ID), toLambda(wrapped)); addErr != nil {
 			return nil, invalidParams(fmt.Sprintf("add nodes %s: %v", node.ID, addErr))
 		}
@@ -181,22 +184,22 @@ func (rs *runState) decision(nodeID string) (string, bool) {
 }
 
 // wrapNode
-func wrapNode(nodeID string, nodeType NodeType, seq int, execute nodeExecute) nodeExecute {
+func wrapNode(node *Node, seq int, execute nodeExecute) nodeExecute {
 	return func(ctx context.Context, in map[string]any) (map[string]any, error) {
 		rs := runStateFrom(ctx)
 		if rs == nil {
 			return execute(ctx, in) // 裸调用（单测场景）
 		}
-		rs.markExecuted(nodeID)
+		rs.markExecuted(node.ID)
 		if rs.sink != nil {
-			rs.sink.NodeStart(nodeID, string(nodeType), seq, cloneState(in))
+			rs.sink.NodeStart(node.ID, string(node.Type), seq, map[string]any{"config": node.Config})
 		}
 		out, err := execute(ctx, in)
 		if rs.sink != nil {
 			if err != nil {
-				rs.sink.NodeEnd(nodeID, string(nodeType), seq, NodeStatusFailure, nil, err)
+				rs.sink.NodeEnd(node.ID, string(node.Type), seq, NodeStatusFailure, nil, err)
 			} else {
-				rs.sink.NodeEnd(nodeID, string(nodeType), seq, NodeStatusSuccess, cloneState(out), nil)
+				rs.sink.NodeEnd(node.ID, string(node.Type), seq, NodeStatusSuccess, nodeOutputOf(out, node.ID), nil)
 			}
 		}
 		return out, err

@@ -7,6 +7,7 @@ import (
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/entity"
 	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/executor"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/conv"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 )
 
@@ -59,7 +60,7 @@ func (r *Recorder) NodeEnd(nodeID string, nodeType string, seq int, status execu
 	if err != nil {
 		errMsg = err.Error()
 	}
-	r.upsert(&entity.NodeExecution{
+	node := &entity.NodeExecution{
 		ExecutionID:     r.executionID,
 		RootExecutionID: r.rootExecutionID,
 		WorkflowID:      r.workflowID,
@@ -71,7 +72,12 @@ func (r *Recorder) NodeEnd(nodeID string, nodeType string, seq int, status execu
 		Error:           errMsg,
 		StartedAt:       startedAt,
 		FinishedAt:      now,
-	})
+	}
+	if usage, ok := output["usage"].(map[string]any); ok {
+		node.PromptTokens, _ = conv.ToInt64(usage["prompt_tokens"])
+		node.CompletionTokens, _ = conv.ToInt64(usage["completion_tokens"])
+	}
+	r.upsert(node)
 }
 
 func (r *Recorder) upsert(node *entity.NodeExecution) {

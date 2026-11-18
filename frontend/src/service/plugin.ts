@@ -27,8 +27,8 @@ export const pluginApi = {
   /** 空间内全部插件（空间成员共享可见），updated_at 倒序 */
   list: (spaceId: string) =>
     get<Plugin[]>(`/plugin/list?space_id=${spaceId}`).then(withToolsList),
-  /** 详情比列表多保证返回每个工具的完整参数结构（试运行要用） */
-  detail: (pluginId: number) =>
+  /** 详情比列表多保证返回每个工具的完整参数结构（试运行要用）；ID 是 IDENTITY，string/number 都收 */
+  detail: (pluginId: string | number) =>
     get<Plugin>(`/plugin/detail?plugin_id=${pluginId}`).then(withTools),
   /** 从 OpenAPI/cURL 导入或手动创建；后端解析 spec 得到工具与 base_url */
   create: (payload: {

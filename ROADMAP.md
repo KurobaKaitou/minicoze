@@ -54,7 +54,7 @@
 | 6.5 | 提示词库 + 快捷指令 | ✅ 完成（2026-10-30：`prompt_resource` 表 + 资源库提示词 Tab 对接真后端） |
 | 7 | 可观测性基座（token/成本面板 + trace span） | ✅ 完成（2026-11-04，验收 14 OK / 0 FAIL / 1 SKIP） |
 | 8 | 评测体系 | ✅ 完成（M1 数据集/用例 + M2 执行器 + M3 评分器 + M4 报告对比 + M5 检索层评测，2026-11-10） |
-| 9 | 统一图引擎（工作流执行器） | 🔄 M0 编排抽象 ✅ · M1a 三态/快照/引用 ✅（`probe/w1e2e` 16 OK）· M1b 执行追踪 ✅ · M2 DAG 解释器 ✅（线性+分支，底座 eino compose）；下一步 M3 节点类型 |
+| 9 | 统一图引擎（工作流执行器） | 🔄 M0 编排抽象 ✅ · M1a 三态/快照/引用 ✅（`probe/w1e2e` 16 OK）· M1b 执行追踪 ✅ · M2 DAG 解释器 ✅ · **M3 三节点 ✅（2026-11-18，`m3e2e` 28 OK / 0 FAIL）**；下一步 M4 节点级 trace + SSE |
 | 10 | 架构即快照（编排图 + 架构编辑器） | ⬜ 未开始 |
 | 11 | 应用与发布 + 触发器 | ⬜ 未开始 |
 | 12 | 记忆与变量 | ⬜ 未开始 |
@@ -467,8 +467,25 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
 - **两套引擎的收敛点声明**：`application/chat/orchestrator`（ReAct 循环）与 `domain/workflow/executor`
   （DAG）目前并行、零共享，这是**有意为之**而非重复造轮子 —— ReAct 循环表达不了分支/并行。
   收敛点在**阶段 10 M1**：把 agent 的 ReAct 包成图节点（`agent` 节点），届时对话与工作流才共用一套执行器。
-- M3 节点类型第一批（LLM / 代码 / HTTP / 知识检索 / 条件增强）→ M4 节点级 trace 落 span + SSE `workflow.node.*`
-  （还 v1 的"轨迹里中间步骤不可见"欠账）→ M5 试运行 + FlowGram 画布对接真后端（画布前端已存在）。
+- **M3 · 节点类型第一批 ✅（2026-11-18）**——`llm` / `knowledge` / `plugin` 三节点 + 变量系统 + IO 收窄。
+  新增 `ports.go`（`ChatModelFactory` / `Retriever` / `ToolInvoker` + `Deps`，executor 仍不 import 任何领域）、
+  `vars.go`（输出名表 / 反向 BFS 上游 / `ValidateTemplate` / `ResolveTemplate`）、`node_config.go`
+  （配置解析与编译期校验共用一份）、三个 `node_*.go`、`application/workflow/runtime.go` 三个适配器。
+  语义落点：`1100000013` 配置错（编译期 + 工具歧义）/ `1100000014` 运行失败；未解析变量只降级成
+  `warnings` 不失败；`node_execution` 的 input 只存 `{config}`、output 只存本节点输出；llm 的
+  `usage` 回填 `prompt_tokens / completion_tokens`（`Upsert` 的 `DoUpdates` 补了这两列）。
+  实测（本机端到端脚本，非 probe）：**28 OK / 0 FAIL / 0 SKIP** —— 5 节点链路（LLM 改写 → 检索 →
+  LLM 回答，命中 42 元 + `count=1`）、seq 0..4、API↔DB 逐字段、token 列、4 组负向（缺 model_id /
+  未声明变量 / 不存在的模型 / 多工具未指定）、分支跳过时 `warnings` 降级。
+  **UI 往返也验过**：编辑器从 executor 快照还原 5 节点 → 试运行（自动保存带 `editor` 字段）→
+  后端按 `config` 执行 → 面板显示节点时间线与最终输出。
+  前端：`EXECUTOR_OUTPUTS` 单一出处（补全与 `validateGraph` 变量校验共用）、knowledge 多选 +
+  `min_rerank`、plugin 工具下拉、llm `system_prompt` / `top_p` / `max_tokens`、start 入参 `default`、
+  试运行面板必填报错 + 「按声明生成」入参模板。契约：[docs/workflow/M3-NODE-CONTRACT.md](docs/workflow/M3-NODE-CONTRACT.md)。
+  余账：`node_execution.cost` 仍为 0（定价快照留阶段 10 与 chat 一起收敛）；`probe/` 不在工作区，
+  验收脚本是本机 scratch 脚本。
+- M4 节点级 trace 落 span + SSE `workflow.node.*`（还 v1 的"轨迹里中间步骤不可见"欠账）→
+  M5 试运行 + FlowGram 画布对接真后端（画布前端已存在）。
 
 **验收标准**：原验收保留——编排「LLM → 知识检索 → LLM」三节点流，试运行、发布、对话中作为
 智能体的工作流能力被调用，全程执行轨迹可查；**新增**——能对画布工作流跑一次阶段 8 的评测套件，

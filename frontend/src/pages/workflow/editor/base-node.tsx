@@ -14,8 +14,8 @@ import { nodePanelBus } from './node-events';
 import { useRunStatusStore } from '@/stores/run-status';
 import type { WorkflowGraphJSON } from '@/service/types';
 
-/** 需要更宽画布的节点类型 */
-const WIDE_TYPES = new Set(['llm', 'code', 'http']);
+/** 需要更宽画布的节点类型（表单字段多的类型，避免下拉/文本域被挤成一条缝） */
+const WIDE_TYPES = new Set(['llm', 'knowledge', 'plugin', 'code', 'http']);
 
 /**
  * 节点外壳：拖拽、选中、端口渲染、hover 工具条（悬浮于节点外顶部，不遮挡内容）。

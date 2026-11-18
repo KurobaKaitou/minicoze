@@ -1,0 +1,67 @@
+package executor
+
+import (
+	"context"
+	"strings"
+
+	"github.com/cloudwego/eino/schema"
+)
+
+func llmNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
+	config, err := parseLLMConfig(node)
+	if err != nil {
+		return nil, err
+	}
+	if deps.ChatModel == nil {
+		return nil, configError(node.ID, "llm node is not enabled: chat model factory is not injected")
+	}
+	return func(ctx context.Context, state map[string]any) (map[string]any, error) {
+		systemPrompt, warnings := ResolveTemplate(graph, node.ID, config.SystemPrompt, state)
+		prompt, promptWarnings := ResolveTemplate(graph, node.ID, config.Prompt, state)
+		warnings = append(warnings, promptWarnings...)
+
+		chatModel, err := deps.ChatModel.Build(ctx, config.ModelID, ModelOptions{
+			Temperature: config.Temperature,
+			TopP:        config.TopP,
+			MaxTokens:   config.MaxTokens,
+		})
+		if err != nil {
+			return state, runtimeError(node.ID, "build chat model", err)
+		}
+		messages := make([]*schema.Message, 0, 2)
+		if strings.TrimSpace(systemPrompt) != "" {
+			messages = append(messages, schema.SystemMessage(systemPrompt))
+		}
+		messages = append(messages, schema.UserMessage(prompt))
+
+		resp, err := chatModel.Model.Generate(ctx, messages)
+		if err != nil {
+			return state, runtimeError(node.ID, "chat model generate", err)
+		}
+		out := map[string]any{
+			"answer": "",
+			"model":  chatModel.Name,
+			"usage": map[string]any{
+				"prompt_tokens":     0,
+				"completion_tokens": 0,
+				"cache_read":        0,
+				"total_tokens":      0,
+			},
+		}
+		if resp != nil {
+			out["answer"] = resp.Content
+			if resp.ResponseMeta != nil && resp.ResponseMeta.Usage != nil {
+				usage := resp.ResponseMeta.Usage
+				out["usage"] = map[string]any{
+					"prompt_tokens":     usage.PromptTokens,
+					"completion_tokens": usage.CompletionTokens,
+					"cache_read":        usage.PromptTokenDetails.CachedTokens,
+					"total_tokens":      usage.TotalTokens,
+				}
+			}
+		}
+		mergeWarnings(out, warnings)
+		setNodeOutput(state, node.ID, out)
+		return state, nil
+	}, nil
+}

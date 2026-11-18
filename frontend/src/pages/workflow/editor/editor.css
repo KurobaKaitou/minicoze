@@ -320,6 +320,24 @@
   flex-shrink: 0;
 }
 
+/* 节点降级告警（变量未解析 / 检索无命中），保持扁平：1px 边框 + 浅底，无阴影 */
+.testrun-node-warnings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.testrun-node-warning {
+  padding: 1px 6px;
+  border: 1px solid var(--mc-warning);
+  border-radius: 4px;
+  background: var(--mc-warning-bg);
+  font-size: 11px;
+  color: var(--mc-warning);
+  overflow-wrap: break-word;
+}
+
 .testrun-section {
   margin-bottom: 20px;
 }

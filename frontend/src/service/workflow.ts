@@ -114,12 +114,21 @@ export interface ExecutorCanvas {
   edges: ExecutorCanvasEdge[];
 }
 
-/** 编辑器节点类型 → 执行器节点类型映射；不在表内的类型 M2 试运行不支持 */
+/**
+ * 编辑器节点类型 → 执行器节点类型映射。
+ *
+ * 阶段 9 M3 接入 llm / knowledge / plugin 三种真实现节点；code / http / intent / database /
+ * variable-* / message 仍只留在 editor 字段（不进执行器子树，试运行前会提示）。
+ * 契约见 docs/workflow/M3-NODE-CONTRACT.md。
+ */
 const EXECUTOR_TYPE_MAP: Record<string, string> = {
   start: 'start',
   end: 'end',
   condition: 'condition',
   text: 'echo',
+  llm: 'llm',
+  knowledge: 'knowledge',
+  plugin: 'plugin',
 };
 
 /** 执行器类型 → 编辑器类型（旧执行器快照/后端种子画布还原用） */
@@ -128,6 +137,9 @@ const EDITOR_TYPE_MAP: Record<string, string> = {
   end: 'end',
   condition: 'condition',
   echo: 'text',
+  llm: 'llm',
+  knowledge: 'knowledge',
+  plugin: 'plugin',
 };
 
 /** 条件分支里的一条比较规则（op 枚举对齐 executor：eq/ne/gt/gte/lt/lte/exists/empty） */
@@ -164,19 +176,116 @@ function conditionBranchesOf(
   );
 }
 
+/** 开始节点声明的一条入参（= executor 的 config.inputs 元素） */
+export interface StartInputInfo {
+  name: string;
+  type: string;
+  required: boolean;
+  default: string;
+}
+
+interface StartInputDecl {
+  name?: string;
+  type?: string;
+  required?: boolean;
+  default?: unknown;
+}
+
+/**
+ * 开始节点的入参声明（前端唯一出处）：
+ * executor 用它做 `{{input.x}}` 的编译期校验与必填检查，试运行面板用它提示缺参。
+ */
+export function startInputsOf(node: WorkflowNodeJSON): StartInputInfo[] {
+  const raw = Array.isArray(node.data?.inputs)
+    ? (node.data.inputs as StartInputDecl[])
+    : [];
+  return raw
+    .filter((item) => item && String(item.name ?? '').trim() !== '')
+    .map((item) => ({
+      name: String(item.name).trim(),
+      type: String(item.type ?? 'string'),
+      required: Boolean(item.required),
+      default: String(item.default ?? ''),
+    }));
+}
+
+/** 字符串化 + 去空：多选 ID 一律按 string 传（i64 雪花 ID 严禁 Number()） */
+function asStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => String(item)).filter((item) => item !== '');
+}
+
+function asNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined;
+}
+
+/** llm：必填字段永远下发（让后端报清晰的配置错误），可选项有值才下发 */
+function llmConfigOf(node: WorkflowNodeJSON): Record<string, unknown> {
+  const config: Record<string, unknown> = {
+    model_id: String(node.data?.model_id ?? ''),
+    prompt: String(node.data?.prompt ?? ''),
+  };
+  const systemPrompt = String(node.data?.system_prompt ?? '').trim();
+  if (systemPrompt) config.system_prompt = systemPrompt;
+  const temperature = asNumber(node.data?.temperature);
+  if (temperature !== undefined) config.temperature = temperature;
+  const topP = asNumber(node.data?.top_p);
+  if (topP !== undefined) config.top_p = topP;
+  const maxTokens = asNumber(node.data?.max_tokens);
+  if (maxTokens !== undefined) config.max_tokens = maxTokens;
+  return config;
+}
+
+/** knowledge：knowledge_ids 是数组（多库检索），query 支持 {{变量}} */
+function knowledgeConfigOf(node: WorkflowNodeJSON): Record<string, unknown> {
+  const config: Record<string, unknown> = {
+    knowledge_ids: asStringArray(node.data?.knowledge_ids),
+    query: String(node.data?.query ?? ''),
+  };
+  const topK = asNumber(node.data?.top_k);
+  if (topK !== undefined) config.top_k = topK;
+  const minRerank = asNumber(node.data?.min_rerank);
+  if (minRerank !== undefined) config.min_rerank = minRerank;
+  return config;
+}
+
+/** plugin：tool_id / tool_name 二选一，都不给时后端按「插件只有一个工具」推断 */
+function pluginConfigOf(node: WorkflowNodeJSON): Record<string, unknown> {
+  const config: Record<string, unknown> = {
+    plugin_id: String(node.data?.plugin_id ?? ''),
+  };
+  const toolId = String(node.data?.tool_id ?? '').trim();
+  if (toolId) config.tool_id = toolId;
+  const toolName = String(node.data?.tool_name ?? '').trim();
+  if (toolName) config.tool_name = toolName;
+  const params = String(node.data?.params ?? '').trim();
+  if (params) config.params = params;
+  return config;
+}
+
 /** 编辑器节点 data → executor config（逐类型映射；字段错位会静默输出 null，所以集中在这） */
 function executorConfigOf(
   node: WorkflowNodeJSON,
   graph: WorkflowGraphJSON,
 ): Record<string, unknown> {
   switch (node.type) {
+    case 'start':
+      return { inputs: startInputsOf(node) };
     case 'text':
       // executor echo 读 config.value；编辑器表单字段是 template
       return { value: node.data?.template ?? '' };
     case 'condition':
       return { branches: conditionBranchesOf(node, graph) };
+    case 'llm':
+      return llmConfigOf(node);
+    case 'knowledge':
+      return knowledgeConfigOf(node);
+    case 'plugin':
+      return pluginConfigOf(node);
     default:
-      // start/end 不读业务 config；其余类型不会被转进 executor 子树
+      // end 不读业务 config；其余类型不会被转进 executor 子树
       return {};
   }
 }
@@ -215,19 +324,53 @@ function editorNodeFromExecutor(
   if (node.editor) return node.editor as unknown as WorkflowNodeJSON;
   const type = EDITOR_TYPE_MAP[node.type] ?? node.type;
   const x = 120 + index * 240;
+  const config = node.config ?? {};
   const data: Record<string, unknown> = { title: '' };
-  if (node.type === 'echo') {
-    data.title = '文本处理';
-    data.template = String(node.config?.value ?? '');
-  } else if (node.type === 'condition') {
-    data.title = '条件分支';
-    data.branches = node.config?.branches ?? [];
-  } else if (node.type === 'start') {
-    data.title = '开始';
-    data.inputs = [];
-  } else if (node.type === 'end') {
-    data.title = '结束';
-    data.outputs = '';
+  switch (node.type) {
+    case 'echo':
+      data.title = '文本处理';
+      data.template = String(config.value ?? '');
+      break;
+    case 'condition':
+      data.title = '条件分支';
+      data.branches = config.branches ?? [];
+      break;
+    case 'start':
+      data.title = '开始';
+      data.inputs = Array.isArray(config.inputs) ? config.inputs : [];
+      break;
+    case 'end':
+      data.title = '结束';
+      data.outputs = '';
+      break;
+    case 'llm':
+      data.title = '大模型';
+      data.model_id = String(config.model_id ?? '');
+      data.prompt = String(config.prompt ?? '');
+      data.system_prompt = String(config.system_prompt ?? '');
+      if (typeof config.temperature === 'number')
+        data.temperature = config.temperature;
+      if (typeof config.top_p === 'number') data.top_p = config.top_p;
+      if (typeof config.max_tokens === 'number')
+        data.max_tokens = config.max_tokens;
+      break;
+    case 'knowledge':
+      data.title = '知识库';
+      data.knowledge_ids = asStringArray(config.knowledge_ids);
+      data.query = String(config.query ?? '');
+      if (typeof config.top_k === 'number') data.top_k = config.top_k;
+      if (typeof config.min_rerank === 'number')
+        data.min_rerank = config.min_rerank;
+      break;
+    case 'plugin':
+      data.title = '插件';
+      data.plugin_id = String(config.plugin_id ?? '');
+      data.tool_id = String(config.tool_id ?? '');
+      data.tool_name = String(config.tool_name ?? '');
+      data.params = String(config.params ?? '');
+      break;
+    default:
+      break;
   }
   return {
     id: node.id,
@@ -349,7 +492,10 @@ export function withEndpointSeeds(graph: WorkflowGraphJSON): WorkflowGraphJSON {
   return { nodes, edges };
 }
 
-/** 被剔除的（M2 暂不支持试运行的）节点清单，用于试运行前的提示 */
+/**
+ * 被剔除的（当前还不能试运行的）节点清单，用于试运行前的提示。
+ * M3 已支持：start / end / condition / text / llm / knowledge / plugin。
+ */
 export function unsupportedNodesOf(graph: WorkflowGraphJSON): {
   id: string;
   type: string;
@@ -363,6 +509,122 @@ export function unsupportedNodesOf(graph: WorkflowGraphJSON): {
       type: n.type,
       title: String(n.data?.title ?? n.type),
     }));
+}
+
+// ---------------- 变量系统：输出名表 / 上游收集 / 模板解析（契约 §2 §3） ----------------
+
+/**
+ * 每种节点的输出变量名 = executor 的 output 键（docs/workflow/M3-NODE-CONTRACT.md §2）。
+ * `start` 不在此表：它的可引用变量来自用户声明的入参名。
+ * 这张表是**唯一事实来源**：变量补全（VariableTextarea）与保存前校验（validateGraph）共用。
+ */
+const EXECUTOR_OUTPUTS: Record<string, string[]> = {
+  llm: ['answer'],
+  knowledge: ['chunks'],
+  plugin: ['result'],
+  text: ['value'],
+  condition: ['branch'],
+};
+
+/** 上游可引用变量（变量补全浮层的一条） */
+export interface UpstreamVar {
+  nodeId: string;
+  nodeTitle: string;
+  name: string;
+}
+
+/** 开始节点声明的入参名 */
+function declaredInputNamesOf(node: WorkflowNodeJSON): string[] {
+  return startInputsOf(node)
+    .map((item) => String(item.name ?? '').trim())
+    .filter(Boolean);
+}
+
+/** 某节点产出的变量名（start 用声明的入参名） */
+export function outputsOfNode(node: WorkflowNodeJSON): string[] {
+  if (node.type === 'start') return declaredInputNamesOf(node);
+  return EXECUTOR_OUTPUTS[node.type] ?? [];
+}
+
+/** 沿连线反向 BFS 收集某节点的全部上游变量（离得近的排在前面） */
+export function collectUpstreamVars(
+  graph: WorkflowGraphJSON,
+  nodeId: string,
+): UpstreamVar[] {
+  const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
+  const visited = new Set<string>();
+  const queue = graph.edges
+    .filter((e) => e.targetNodeID === nodeId)
+    .map((e) => e.sourceNodeID);
+  const result: UpstreamVar[] = [];
+  while (queue.length > 0) {
+    const id = queue.shift() as string;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const node = nodeById.get(id);
+    if (!node) continue;
+    const title = String(node.data?.title ?? node.type);
+    for (const name of outputsOfNode(node)) {
+      result.push({ nodeId: id, nodeTitle: title, name });
+    }
+    for (const e of graph.edges) {
+      if (e.targetNodeID === id) queue.push(e.sourceNodeID);
+    }
+  }
+  return result;
+}
+
+const TEMPLATE_VAR_RE = /\{\{\s*([^{}\s][^{}]*?)\s*\}\}/g;
+
+/** 模板文本里引用的变量名（去重，保持出现顺序） */
+export function templateVarsOf(text: unknown): string[] {
+  const source = String(text ?? '');
+  const names: string[] = [];
+  for (const match of source.matchAll(TEMPLATE_VAR_RE)) {
+    const name = match[1].trim();
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+/**
+ * 校验一段模板里的变量引用能否由上游解析（契约 §3），返回解析不到的原始写法。
+ *
+ * - `input` / `input.x`：要求上游有 start，且 x 在开始节点声明的入参里；
+ * - `nodeId.name`：该节点必须是可达上游，且该类型确实产出 name；
+ * - 裸名：必须在任一可达上游的产出里。
+ */
+function unresolvedVarsOf(
+  node: WorkflowNodeJSON,
+  text: unknown,
+  graph: WorkflowGraphJSON,
+): string[] {
+  const tokens = templateVarsOf(text);
+  if (tokens.length === 0) return [];
+  const upstream = collectUpstreamVars(graph, node.id);
+  const bareNames = new Set(upstream.map((v) => v.name));
+  const byNode = new Map<string, Set<string>>();
+  for (const item of upstream) {
+    if (!byNode.has(item.nodeId)) byNode.set(item.nodeId, new Set());
+    byNode.get(item.nodeId)?.add(item.name);
+  }
+  const startNode = graph.nodes.find((n) => n.type === 'start');
+  const declaredInputs = new Set(
+    startNode ? declaredInputNamesOf(startNode) : [],
+  );
+  return tokens.filter((token) => {
+    if (token === 'input') return !startNode;
+    if (token.startsWith('input.')) {
+      return !startNode || !declaredInputs.has(token.slice('input.'.length));
+    }
+    const dot = token.indexOf('.');
+    if (dot > 0) {
+      const nodeId = token.slice(0, dot);
+      const field = token.slice(dot + 1);
+      return !byNode.get(nodeId)?.has(field);
+    }
+    return !bareNames.has(token);
+  });
 }
 
 // ---------------- M2：试运行与执行追踪（POST /workflow/run + GET /workflow/execution/detail） ----------------
@@ -532,12 +794,64 @@ export function validateGraph(graph: WorkflowGraphJSON): GraphIssue[] {
         });
       }
     }
-    if (node.type === 'llm' && !String(node.data?.model_id ?? '').trim()) {
+    if (node.type === 'llm') {
+      if (!String(node.data?.model_id ?? '').trim()) {
+        issues.push({
+          nodeId: node.id,
+          nodeTitle: titleOf(node.id),
+          message: '大模型节点未选择模型',
+        });
+      }
+      if (!String(node.data?.prompt ?? '').trim()) {
+        issues.push({
+          nodeId: node.id,
+          nodeTitle: titleOf(node.id),
+          message: '大模型节点提示词不能为空',
+        });
+      }
+    }
+    if (node.type === 'knowledge') {
+      // 契约（docs/workflow/M3-NODE-CONTRACT.md §1）：knowledge_ids 至少 1 个、query 必填
+      if (asStringArray(node.data?.knowledge_ids).length === 0) {
+        issues.push({
+          nodeId: node.id,
+          nodeTitle: titleOf(node.id),
+          message: '知识库节点未选择知识库',
+        });
+      }
+      if (!String(node.data?.query ?? '').trim()) {
+        issues.push({
+          nodeId: node.id,
+          nodeTitle: titleOf(node.id),
+          message: '知识库节点检索问题不能为空',
+        });
+      }
+    }
+    if (node.type === 'plugin' && !String(node.data?.plugin_id ?? '').trim()) {
       issues.push({
         nodeId: node.id,
         nodeTitle: titleOf(node.id),
-        message: '大模型节点未选择模型',
+        message: '插件节点未选择插件',
       });
+    }
+    // 变量引用：模板里的每个 {{x}} 都必须能由可达上游解析（契约 §3）
+    const textFields: { label: string; value: unknown }[] = [];
+    if (node.type === 'llm') {
+      textFields.push({ label: '提示词', value: node.data?.prompt });
+      textFields.push({ label: '系统提示词', value: node.data?.system_prompt });
+    } else if (node.type === 'knowledge') {
+      textFields.push({ label: '检索问题', value: node.data?.query });
+    } else if (node.type === 'plugin') {
+      textFields.push({ label: '调用参数', value: node.data?.params });
+    }
+    for (const field of textFields) {
+      for (const token of unresolvedVarsOf(node, field.value, graph)) {
+        issues.push({
+          nodeId: node.id,
+          nodeTitle: titleOf(node.id),
+          message: `${field.label}引用的变量 {{${token}}} 不在上游可引用范围内`,
+        });
+      }
     }
     if (node.type === 'condition') {
       // 分支约束对齐 executor（canvas.go:151-159）：branch.target 必须是现存出边，

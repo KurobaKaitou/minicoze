@@ -103,6 +103,9 @@ func (c *Graph) validate() error {
 			return err
 		}
 	}
+	if err := c.validateNodeConfigs(); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -204,7 +207,7 @@ func invalidParams(msg string) error {
 	return errorx.New(errno.ErrWorkflowInvalidCanvasCode, errorx.KV("msg", msg))
 }
 
-// topoOrder Kahn 拓扑排序,ok = false
+// topoOrder Kahn 拓扑排序
 func topoOrder(nodes []*Node, adj map[string][]string, inDegree map[string]int) ([]string, bool) {
 	deg := make(map[string]int, len(nodes))
 	for _, node := range nodes {
@@ -367,7 +370,7 @@ func isEmptyValue(v any) bool {
 	case nil:
 		return true
 	case string:
-		return n == ""
+		return strings.TrimSpace(n) == ""
 	case []any:
 		return len(n) == 0
 	case map[string]any:
