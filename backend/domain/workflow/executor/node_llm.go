@@ -47,6 +47,7 @@ func llmNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
 				"cache_read":        0,
 				"total_tokens":      0,
 			},
+			"cost_micro_usd": int64(0),
 		}
 		if resp != nil {
 			out["answer"] = resp.Content
@@ -58,6 +59,8 @@ func llmNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
 					"cache_read":        usage.PromptTokenDetails.CachedTokens,
 					"total_tokens":      usage.TotalTokens,
 				}
+				out["cost_micro_usd"] = chatModel.Pricing.CostMicroUSD(
+					int64(usage.PromptTokens), int64(usage.CompletionTokens), int64(usage.PromptTokenDetails.CachedTokens))
 			}
 		}
 		mergeWarnings(out, warnings)

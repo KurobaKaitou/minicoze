@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Empty, Input, App } from 'antd';
+import { Button, Empty, Input, InputNumber, Segmented, Select, App } from 'antd';
 import {
+  AimOutlined,
   CaretRightOutlined,
   CloseOutlined,
+  DownOutlined,
   ExclamationCircleFilled,
   RedoOutlined,
+  UpOutlined,
 } from '@ant-design/icons';
 import { StatusTag } from '@/components/StatusTag';
 import { useClientContext } from '@flowgram.ai/free-layout-editor';
@@ -120,6 +123,29 @@ function inputTemplateOf(inputs: StartInputInfo[]): string {
   for (const item of inputs) template[item.name] = item.default;
   return JSON.stringify(template, null, 2);
 }
+
+/**
+ * 表单值 → 入参对象（按声明类型转换：string/number/boolean）。
+ * 空值回落到声明的 default，再回落到类型零值。
+ */
+function formInputsToObject(
+  inputs: StartInputInfo[],
+  values: Record<string, string>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const item of inputs) {
+    const raw = values[item.name] ?? item.default;
+    if (item.type === 'number') {
+      const n = Number(String(raw ?? '').trim());
+      out[item.name] = Number.isFinite(n) && String(raw ?? '').trim() !== '' ? n : 0;
+    } else if (item.type === 'boolean') {
+      out[item.name] = String(raw ?? '').trim() === 'true';
+    } else {
+      out[item.name] = String(raw ?? '');
+    }
+  }
+  return out;
+}
 /**
  * 工作流试运行面板（M2 对接真后端）：
  * 运行时重新快照画布 → 前置校验 → 自动保存（混合 schema）→ 同步试运行 →
@@ -130,8 +156,8 @@ function inputTemplateOf(inputs: StartInputInfo[]): string {
 export function TestRunDrawer({ open, onClose, workflowId, commitRef }: Props) {
   if (!open) return null;
   return (
-    <div className="testrun-panel">
-      <div className="testrun-panel-head">
+    <div className="testrun-dock">
+      <div className="testrun-dock-head">
         <span>
           <CaretRightOutlined style={{ color: 'var(--mc-primary)' }} /> 试运行
         </span>
@@ -142,7 +168,7 @@ export function TestRunDrawer({ open, onClose, workflowId, commitRef }: Props) {
           onClick={onClose}
         />
       </div>
-      <div className="testrun-panel-body">
+      <div className="testrun-dock-body">
         <TestRunContent workflowId={workflowId} commitRef={commitRef} />
       </div>
     </div>
@@ -178,6 +204,13 @@ function TestRunContent({
   );
 
   const [inputText, setInputText] = useState('{}');
+  // 表单模式：按开始节点声明的入参生成控件；没有声明时只有 JSON 模式
+  const [inputMode, setInputMode] = useState<'form' | 'json'>('form');
+  const [formInputs, setFormInputs] = useState<Record<string, string>>({});
+  // 时间线里展开输出的节点（长输出默认折叠）
+  const [expandedOutputs, setExpandedOutputs] = useState<Set<string>>(
+    new Set(),
+  );
   const [running, setRunning] = useState(false);
   const [summary, setSummary] = useState<WorkflowRunSummary | null>(null);
   const [nodeRuns, setNodeRuns] = useState<NodeRunRow[]>([]);
@@ -189,6 +222,40 @@ function TestRunContent({
     } catch {
       return { nodes: [], edges: [] };
     }
+  };
+
+  const declaredInputs = declaredStartInputs(graphOf());
+  const formAvailable = declaredInputs.length > 0;
+
+  /** 时间线 → 画布定位：选中并居中该节点 */
+  const locateNode = (nodeId: string) => {
+    const node = ctx.document
+      .getAllNodes()
+      .find((n) => String(n.id) === nodeId);
+    if (!node) {
+      message.warning('画布上找不到该节点（可能已被删除）');
+      return;
+    }
+    (
+      ctx.playground as unknown as {
+        config: {
+          fitView: (
+            bounds: { x: number; y: number; width: number; height: number },
+            easing?: boolean,
+            padding?: number,
+          ) => Promise<void>;
+        };
+      }
+    ).config.fitView(node.bounds, true, 120);
+  };
+
+  const toggleOutput = (id: string) => {
+    setExpandedOutputs((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
 
   // 保存当前画布（混合 schema：根 = executor Canvas + editor 保真字段）并推进 commit 基准
@@ -216,24 +283,30 @@ function TestRunContent({
   const run = async () => {
     // 一切校验都基于实时画布
     const graph = graphOf();
-    // 输入是开始节点的入参（M5 再换表单；现在是 JSON 文本框）
+    // 输入是开始节点的入参：表单模式按声明转换，JSON 模式自由编辑
     let inputJson: string;
     let inputObject: Record<string, unknown>;
-    try {
-      const parsed = JSON.parse(inputText || '{}');
-      if (
-        typeof parsed !== 'object' ||
-        parsed === null ||
-        Array.isArray(parsed)
-      ) {
-        message.warning('输入必须是 JSON 对象（如 {"x": "go"}）');
+    const liveDeclared = declaredStartInputs(graph);
+    if (inputMode === 'form' && liveDeclared.length > 0) {
+      inputObject = formInputsToObject(liveDeclared, formInputs);
+      inputJson = JSON.stringify(inputObject);
+    } else {
+      try {
+        const parsed = JSON.parse(inputText || '{}');
+        if (
+          typeof parsed !== 'object' ||
+          parsed === null ||
+          Array.isArray(parsed)
+        ) {
+          message.warning('输入必须是 JSON 对象（如 {"x": "go"}）');
+          return;
+        }
+        inputObject = parsed as Record<string, unknown>;
+        inputJson = JSON.stringify(parsed);
+      } catch {
+        message.warning('输入不是合法 JSON');
         return;
       }
-      inputObject = parsed as Record<string, unknown>;
-      inputJson = JSON.stringify(parsed);
-    } catch {
-      message.warning('输入不是合法 JSON');
-      return;
     }
 
     // 开始节点声明的必填入参必须齐全（契约 §1：required + default 都由 start.config.inputs 声明）
@@ -266,6 +339,7 @@ function TestRunContent({
     setSummary(null);
     setNodeRuns([]);
     setFinishedAt(null);
+    setExpandedOutputs(new Set());
     clearRunStatuses();
     try {
       // 试运行执行的是不可变快照 —— 先自动保存落库，拿到当前 commit_id
@@ -301,29 +375,117 @@ function TestRunContent({
     : 0;
 
   return (
-    <>
-      {unsupported.length === 0 && (
+    <div className="testrun-dock-columns">
+      <div className="testrun-dock-left">
+        {unsupported.length === 0 && (
         <div className="testrun-section">
           <div className="testrun-section-title">
-            开始节点输入（JSON）
-            <Button
-              size="small"
-              type="link"
-              style={{ float: 'right', padding: 0, height: 'auto' }}
-              onClick={() =>
-                setInputText(inputTemplateOf(declaredStartInputs(graphOf())))
-              }
-            >
-              按声明生成
-            </Button>
+            开始节点输入
+            {formAvailable && (
+              <span style={{ float: 'right' }}>
+                <Segmented
+                  size="small"
+                  value={inputMode}
+                  onChange={(v) => setInputMode(v as 'form' | 'json')}
+                  options={[
+                    { value: 'form', label: '表单' },
+                    { value: 'json', label: 'JSON' },
+                  ]}
+                />
+              </span>
+            )}
           </div>
-          <Input.TextArea
-            rows={3}
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            placeholder='{"x": "go"}'
-            style={{ fontFamily: 'monospace', fontSize: 12 }}
-          />
+
+          {formAvailable && inputMode === 'form' ? (
+            <div className="testrun-form">
+              {declaredInputs.map((item) => (
+                <div key={item.name} className="testrun-form-row">
+                  <span className="testrun-form-name" title={item.type}>
+                    {item.required && <b className="testrun-form-req">*</b>}
+                    {item.name}
+                  </span>
+                  {item.type === 'number' ? (
+                    <InputNumber
+                      size="small"
+                      style={{ width: '100%' }}
+                      value={
+                        formInputs[item.name] !== undefined &&
+                        formInputs[item.name] !== ''
+                          ? Number(formInputs[item.name])
+                          : item.default
+                            ? Number(item.default)
+                            : undefined
+                      }
+                      onChange={(v) =>
+                        setFormInputs((prev) => ({
+                          ...prev,
+                          [item.name]: v === null ? '' : String(v),
+                        }))
+                      }
+                    />
+                  ) : item.type === 'boolean' ? (
+                    <Select
+                      size="small"
+                      style={{ width: '100%' }}
+                      value={
+                        (formInputs[item.name] ?? item.default) === 'true'
+                      }
+                      onChange={(v) =>
+                        setFormInputs((prev) => ({
+                          ...prev,
+                          [item.name]: v ? 'true' : 'false',
+                        }))
+                      }
+                      options={[
+                        { value: true, label: 'true' },
+                        { value: false, label: 'false' },
+                      ]}
+                    />
+                  ) : (
+                    <Input
+                      size="small"
+                      placeholder={item.default || '请输入'}
+                      value={formInputs[item.name] ?? ''}
+                      onChange={(e) =>
+                        setFormInputs((prev) => ({
+                          ...prev,
+                          [item.name]: e.target.value,
+                        }))
+                      }
+                    />
+                  )}
+                </div>
+              ))}
+              <div
+                className="text-tertiary"
+                style={{ fontSize: 11, marginTop: 6 }}
+              >
+                控件按开始节点声明的入参自动生成，default 预填
+              </div>
+            </div>
+          ) : (
+            <>
+              <Input.TextArea
+                rows={3}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                placeholder='{"x": "go"}'
+                style={{ fontFamily: 'monospace', fontSize: 12 }}
+              />
+              {formAvailable && (
+                <Button
+                  size="small"
+                  type="link"
+                  style={{ float: 'right', padding: 0, height: 'auto' }}
+                  onClick={() =>
+                    setInputText(inputTemplateOf(declaredStartInputs(graphOf())))
+                  }
+                >
+                  按声明生成
+                </Button>
+              )}
+            </>
+          )}
           <div className="text-tertiary" style={{ fontSize: 11, marginTop: 6 }}>
             支持 开始 / 文本处理 / 条件分支 / 结束 / 大模型 / 知识库 / 插件；
             {'{{}}'} 变量按上游节点输出解析（最近上游优先，也可写
@@ -355,7 +517,8 @@ function TestRunContent({
       >
         运行
       </Button>
-
+      </div>
+      <div className="testrun-dock-right">
       <div className="testrun-section">
         <div className="testrun-section-title">执行过程</div>
         {nodeRuns.length === 0 ? (
@@ -400,6 +563,14 @@ function TestRunContent({
                     <span className="testrun-node-title">
                       {meta?.title ?? n.node_id}
                     </span>
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={<AimOutlined />}
+                      title="在画布中定位该节点"
+                      className="testrun-node-locate"
+                      onClick={() => locateNode(n.node_id)}
+                    />
                     <span style={{ marginLeft: 'auto' }}>
                       <StatusTag dot tone={statusMeta.tone}>
                         {statusMeta.label}
@@ -432,7 +603,24 @@ function TestRunContent({
                     </div>
                   )}
                   {output && (
-                    <pre className="testrun-node-outputs">{output}</pre>
+                    <>
+                      <Button
+                        size="small"
+                        type="text"
+                        className="testrun-node-output-toggle"
+                        onClick={() => toggleOutput(n.id)}
+                      >
+                        {expandedOutputs.has(n.id) ? (
+                          <UpOutlined />
+                        ) : (
+                          <DownOutlined />
+                        )}
+                        输出
+                      </Button>
+                      {expandedOutputs.has(n.id) && (
+                        <pre className="testrun-node-outputs">{output}</pre>
+                      )}
+                    </>
                   )}
                 </div>
               );
@@ -476,6 +664,7 @@ function TestRunContent({
           </pre>
         </div>
       )}
-    </>
+      </div>
+    </div>
   );
 }

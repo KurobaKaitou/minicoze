@@ -57,6 +57,11 @@ func (m *modelRuntime) Build(ctx context.Context, modelID int64, options executo
 	return &executor.ChatModel{
 		Model: chatModel,
 		Name:  name,
+		Pricing: executor.Pricing{
+			Input:     modelDO.Pricing.Input,
+			Output:    modelDO.Pricing.Output,
+			CacheRead: modelDO.Pricing.CacheRead,
+		},
 	}, nil
 }
 

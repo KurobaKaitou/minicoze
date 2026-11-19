@@ -267,6 +267,26 @@ func (c *Graph) validateNodeConfigs() error {
 			if err := ValidateTemplate(c, node.ID, "params", config.Params); err != nil {
 				return err
 			}
+		case NodeTypeHTTP:
+			config, err := parseHTTPConfig(node)
+			if err != nil {
+				return err
+			}
+			if err := ValidateTemplate(c, node.ID, "url", config.URL); err != nil {
+				return err
+			}
+			if err := ValidateTemplate(c, node.ID, "body", config.Body); err != nil {
+				return err
+			}
+			for name, value := range config.Headers {
+				if err := ValidateTemplate(c, node.ID, "headers."+name, value); err != nil {
+					return err
+				}
+			}
+		case NodeTypeCode:
+			if _, err := parseCodeConfig(node); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

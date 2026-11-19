@@ -179,8 +179,10 @@ struct ListSnapshotsResponse {
 }
 // ---------------- 试运行 / 执行追踪（M1b + M2）----------------
 //
-// status 与库里一致：workflow_execution 1 running / 2 success / 3 failed / 4 cancelled；
-// node_execution 1 running / 2 success / 3 failed / 4 skipped（executor 侧是字符串，落库时映射）。
+// status 与库里一致（两张表都是 0 起始，见 docker/init/14-workflow-execution.sql）：
+// workflow_execution 0 running / 1 success / 2 failed / 3 cancelled；
+// node_execution 0 running / 1 success / 2 failed / 3 skipped（executor 侧是字符串，落库时映射）。
+// 注意：这是全仓唯一 0 起始的状态枚举（历史原因），新表不要仿效。
 
 // 一次执行
 struct WorkflowExecution {

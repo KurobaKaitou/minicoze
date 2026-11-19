@@ -77,6 +77,9 @@ func (r *Recorder) NodeEnd(nodeID string, nodeType string, seq int, status execu
 		node.PromptTokens, _ = conv.ToInt64(usage["prompt_tokens"])
 		node.CompletionTokens, _ = conv.ToInt64(usage["completion_tokens"])
 	}
+	if cost, ok := conv.ToInt64(output["cost_micro_usd"]); ok {
+		node.Cost = cost
+	}
 	r.upsert(node)
 }
 

@@ -27,6 +27,10 @@ func Outputs(node *Node) []string {
 		return []string{"chunks"}
 	case NodeTypePlugin:
 		return []string{"result"}
+	case NodeTypeHTTP:
+		return []string{"body", "status"}
+	case NodeTypeCode:
+		return []string{"result"}
 	case NodeTypeEcho:
 		return []string{"value"}
 	case NodeTypeCondition:

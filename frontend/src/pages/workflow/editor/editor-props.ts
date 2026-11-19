@@ -4,6 +4,7 @@ import { createFreeSnapPlugin } from '@flowgram.ai/free-snap-plugin';
 import { createFreeHistoryPlugin } from '@flowgram.ai/free-history-plugin';
 import { createMinimapPlugin } from '@flowgram.ai/minimap-plugin';
 import { createFreeNodePanelPlugin } from '@flowgram.ai/free-node-panel-plugin';
+import { createSelectBoxPlugin } from '@flowgram.ai/select-box-plugin';
 import {
   type FreeLayoutProps,
   type WorkflowNodeEntity,
@@ -21,6 +22,8 @@ export interface EditorBridge {
   onDragLineEnd: (params: {
     mousePos: { x: number; y: number };
     fromPort?: unknown;
+    /** 非空 = 松手落在目标端口上、连线已建立（落到节点身体会自动吸附最近端口），不能再弹面板 */
+    toPort?: unknown;
   }) => Promise<void>;
 }
 
@@ -74,11 +77,14 @@ export function useEditorProps(
       /**
        * 从节点输出锚点拖出连线、松手未连接目标时：
        * 唤起「添加节点」面板，选中后由 NodePanelService 创建节点并自动连线。
+       * 注意 toPort 非空 = 连线已建立（落到节点身体会自动吸附最近端口），
+       * 此时必须跳过面板 —— 否则面板盖住画布，看起来像"连不上"。
        */
       onDragLineEnd: async (_ctx, params) => {
         await bridgeRef.current?.onDragLineEnd({
           mousePos: params.mousePos,
           fromPort: params.fromPort,
+          toPort: params.toPort,
         });
       },
       lineColor: {
@@ -94,7 +100,16 @@ export function useEditorProps(
         createFreeLinesPlugin({}),
         createFreeSnapPlugin({}),
         createFreeHistoryPlugin({}),
-        createMinimapPlugin({}),
+        createSelectBoxPlugin({}),
+        createMinimapPlugin({
+          // 插件默认白底 10px 圆角，对齐扁平规范（4px + token 色，暗色不刺眼）
+          panelStyles: {
+            borderRadius: 4,
+            background: 'var(--mc-bg-container)',
+            border: '1px solid var(--mc-border)',
+            boxShadow: '0 4px 12px rgb(20 20 40 / 12%)',
+          },
+        }),
         createFreeNodePanelPlugin({ renderer: NodeAddPanel }),
       ],
     }),

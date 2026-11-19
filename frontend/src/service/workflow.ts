@@ -112,13 +112,29 @@ export interface ExecutorCanvasEdge {
 export interface ExecutorCanvas {
   nodes: ExecutorCanvasNode[];
   edges: ExecutorCanvasEdge[];
+  /**
+   * 编辑器专属节点（便签 note）：executor 忽略此顶层字段（Go 反序列化丢弃未知键），
+   * 不进执行子树——执行器 ParseCanvas 会拒绝未知节点类型，所以不能混进 nodes。
+   */
+  notes?: ExecutorCanvasNote[];
 }
+
+/** 便签（仅编辑器）：整份 FlowGram 节点 JSON 原样保存 */
+export interface ExecutorCanvasNote {
+  id: string;
+  type: 'note';
+  position: { x: number; y: number };
+  data: Record<string, unknown>;
+}
+
+/** 仅编辑器可见、不参与执行/校验的类型（与 nodes/constants 的 EDITOR_ONLY_TYPES 对齐） */
+const EDITOR_ONLY_TYPES = new Set(['note']);
 
 /**
  * 编辑器节点类型 → 执行器节点类型映射。
  *
- * 阶段 9 M3 接入 llm / knowledge / plugin 三种真实现节点；code / http / intent / database /
- * variable-* / message 仍只留在 editor 字段（不进执行器子树，试运行前会提示）。
+ * 阶段 9 M3 接入 llm / knowledge / plugin 三种真实现节点，第二批补 code（JS，goja）/ http；
+ * intent / database / variable-* / message 仍只留在 editor 字段（不进执行器子树，试运行前会提示）。
  * 契约见 docs/workflow/M3-NODE-CONTRACT.md。
  */
 const EXECUTOR_TYPE_MAP: Record<string, string> = {
@@ -129,6 +145,8 @@ const EXECUTOR_TYPE_MAP: Record<string, string> = {
   llm: 'llm',
   knowledge: 'knowledge',
   plugin: 'plugin',
+  code: 'code',
+  http: 'http',
 };
 
 /** 执行器类型 → 编辑器类型（旧执行器快照/后端种子画布还原用） */
@@ -140,6 +158,8 @@ const EDITOR_TYPE_MAP: Record<string, string> = {
   llm: 'llm',
   knowledge: 'knowledge',
   plugin: 'plugin',
+  code: 'code',
+  http: 'http',
 };
 
 /** 条件分支里的一条比较规则（op 枚举对齐 executor：eq/ne/gt/gte/lt/lte/exists/empty） */
@@ -265,6 +285,25 @@ function pluginConfigOf(node: WorkflowNodeJSON): Record<string, unknown> {
   return config;
 }
 
+/** code：language 只有 javascript（后端 goja 解释器），code 必填（语法错误在执行器编译期就报） */
+function codeConfigOf(node: WorkflowNodeJSON): Record<string, unknown> {
+  return {
+    language: String(node.data?.language ?? 'javascript'),
+    code: String(node.data?.code ?? ''),
+  };
+}
+
+/** http：method 默认 GET；url 必填且可含 {{变量}}；body 有值才下发（POST/PUT 用） */
+function httpConfigOf(node: WorkflowNodeJSON): Record<string, unknown> {
+  const config: Record<string, unknown> = {
+    method: String(node.data?.method ?? 'GET'),
+    url: String(node.data?.url ?? ''),
+  };
+  const body = String(node.data?.body ?? '').trim();
+  if (body) config.body = body;
+  return config;
+}
+
 /** 编辑器节点 data → executor config（逐类型映射；字段错位会静默输出 null，所以集中在这） */
 function executorConfigOf(
   node: WorkflowNodeJSON,
@@ -284,16 +323,25 @@ function executorConfigOf(
       return knowledgeConfigOf(node);
     case 'plugin':
       return pluginConfigOf(node);
+    case 'code':
+      return codeConfigOf(node);
+    case 'http':
+      return httpConfigOf(node);
     default:
       // end 不读业务 config；其余类型不会被转进 executor 子树
       return {};
   }
 }
 
-/** FlowGram graph → 混合 schema：不支持的节点只留在 editor 字段，executor 子树剔除 */
+/** FlowGram graph → 混合 schema：不支持的节点只留在 editor 字段，executor 子树剔除；便签进根级 notes */
 export function toCanvasDoc(graph: WorkflowGraphJSON): ExecutorCanvas {
   const supported = new Set(Object.keys(EXECUTOR_TYPE_MAP));
-  const kept = graph.nodes.filter((n) => supported.has(n.type));
+  const kept = graph.nodes.filter(
+    (n) => supported.has(n.type) && !EDITOR_ONLY_TYPES.has(n.type),
+  );
+  const notes = graph.nodes.filter((n) =>
+    EDITOR_ONLY_TYPES.has(n.type),
+  ) as unknown as ExecutorCanvasNote[];
   const keptIds = new Set(kept.map((n) => n.id));
   const nodes: ExecutorCanvasNode[] = kept.map((n) => ({
     id: n.id,
@@ -308,7 +356,7 @@ export function toCanvasDoc(graph: WorkflowGraphJSON): ExecutorCanvas {
       target: e.targetNodeID,
       editor: { sourceNodeID: e.sourceNodeID, targetNodeID: e.targetNodeID },
     }));
-  return { nodes, edges };
+  return notes.length > 0 ? { nodes, edges, notes } : { nodes, edges };
 }
 
 /** 保存用的 schema_json 文本（根 = executor Canvas + editor 保真字段） */
@@ -369,6 +417,17 @@ function editorNodeFromExecutor(
       data.tool_name = String(config.tool_name ?? '');
       data.params = String(config.params ?? '');
       break;
+    case 'code':
+      data.title = '代码';
+      data.language = String(config.language ?? 'javascript');
+      data.code = String(config.code ?? '');
+      break;
+    case 'http':
+      data.title = 'HTTP 请求';
+      data.method = String(config.method ?? 'GET');
+      data.url = String(config.url ?? '');
+      data.body = String(config.body ?? '');
+      break;
     default:
       break;
   }
@@ -407,8 +466,17 @@ export function parseGraphSchema(schema: string): WorkflowGraphJSON {
       doc.nodes.every((n) => n && !('position' in n))
     ) {
       const canvas = doc as unknown as ExecutorCanvas;
+      const editorNodes = canvas.nodes.map((n, i) =>
+        editorNodeFromExecutor(n, i),
+      );
+      // 根级 notes（便签）原样还原为编辑器节点
+      const noteNodes = Array.isArray(canvas.notes)
+        ? (canvas.notes as unknown as WorkflowNodeJSON[]).filter(
+            (n) => n && n.id && n.type === 'note',
+          )
+        : [];
       return {
-        nodes: canvas.nodes.map((n, i) => editorNodeFromExecutor(n, i)),
+        nodes: [...editorNodes, ...noteNodes],
         edges: canvas.edges
           .filter((e) => e && e.source && e.target)
           .map(
@@ -494,7 +562,7 @@ export function withEndpointSeeds(graph: WorkflowGraphJSON): WorkflowGraphJSON {
 
 /**
  * 被剔除的（当前还不能试运行的）节点清单，用于试运行前的提示。
- * M3 已支持：start / end / condition / text / llm / knowledge / plugin。
+ * M3 已支持：start / end / condition / text / llm / knowledge / plugin / code / http。
  */
 export function unsupportedNodesOf(graph: WorkflowGraphJSON): {
   id: string;
@@ -503,7 +571,7 @@ export function unsupportedNodesOf(graph: WorkflowGraphJSON): {
 }[] {
   const supported = new Set(Object.keys(EXECUTOR_TYPE_MAP));
   return graph.nodes
-    .filter((n) => !supported.has(n.type))
+    .filter((n) => !supported.has(n.type) && !EDITOR_ONLY_TYPES.has(n.type))
     .map((n) => ({
       id: n.id,
       type: n.type,
@@ -522,6 +590,8 @@ const EXECUTOR_OUTPUTS: Record<string, string[]> = {
   llm: ['answer'],
   knowledge: ['chunks'],
   plugin: ['result'],
+  code: ['result'],
+  http: ['body', 'status'],
   text: ['value'],
   condition: ['branch'],
 };
@@ -531,7 +601,20 @@ export interface UpstreamVar {
   nodeId: string;
   nodeTitle: string;
   name: string;
+  /** 变量类型徽标（string/array/boolean…，start 入参用声明值，其余按节点输出表） */
+  type?: string;
 }
+
+/** 每种节点输出的类型徽标（展示用；与 EXECUTOR_OUTPUTS 一一对应） */
+const OUTPUT_TYPES: Record<string, string> = {
+  llm: 'string',
+  knowledge: 'array',
+  plugin: 'string',
+  code: 'string',
+  http: 'string',
+  text: 'string',
+  condition: 'string',
+};
 
 /** 开始节点声明的入参名 */
 function declaredInputNamesOf(node: WorkflowNodeJSON): string[] {
@@ -544,6 +627,15 @@ function declaredInputNamesOf(node: WorkflowNodeJSON): string[] {
 export function outputsOfNode(node: WorkflowNodeJSON): string[] {
   if (node.type === 'start') return declaredInputNamesOf(node);
   return EXECUTOR_OUTPUTS[node.type] ?? [];
+}
+
+/** 变量的类型徽标：start 入参用声明类型，其余按节点输出表推断 */
+export function varTypeOf(node: WorkflowNodeJSON, name: string): string {
+  if (node.type === 'start') {
+    const declared = startInputsOf(node).find((i) => i.name === name);
+    if (declared) return declared.type;
+  }
+  return OUTPUT_TYPES[node.type] ?? 'string';
 }
 
 /** 沿连线反向 BFS 收集某节点的全部上游变量（离得近的排在前面） */
@@ -565,7 +657,7 @@ export function collectUpstreamVars(
     if (!node) continue;
     const title = String(node.data?.title ?? node.type);
     for (const name of outputsOfNode(node)) {
-      result.push({ nodeId: id, nodeTitle: title, name });
+      result.push({ nodeId: id, nodeTitle: title, name, type: varTypeOf(node, name) });
     }
     for (const e of graph.edges) {
       if (e.targetNodeID === id) queue.push(e.sourceNodeID);
@@ -782,6 +874,9 @@ export function validateGraph(graph: WorkflowGraphJSON): GraphIssue[] {
   for (const node of graph.nodes) {
     if (node.type === 'start' || node.type === 'end') {
       // 开始/结束不要求连线
+    } else if (EDITOR_ONLY_TYPES.has(node.type)) {
+      // 便签等编辑器专属节点：不连线、不参与执行，跳过全部校验
+      continue;
     } else {
       const connected = graph.edges.some(
         (e) => e.sourceNodeID === node.id || e.targetNodeID === node.id,

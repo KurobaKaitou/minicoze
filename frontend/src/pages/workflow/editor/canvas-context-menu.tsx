@@ -23,6 +23,9 @@ interface MenuState {
   canvasPos: { x: number; y: number };
   nodeId: string | null;
   nodeTitle: string;
+  /** 开始/结束等系统节点：不提供删除/复制入口（删了加不回来） */
+  deleteDisable: boolean;
+  copyDisable: boolean;
 }
 
 /** 父容器用来驱动菜单开合的句柄 */
@@ -80,6 +83,9 @@ export function CanvasContextMenu({ registerHandlers, onOpenDetail }: Props) {
         ? ctx.document.getAllNodes().find((n) => String(n.id) === nodeId)
         : undefined;
       const json = node?.toJSON() as { data?: { title?: string } } | undefined;
+      const meta = node?.getNodeMeta() as
+        | { deleteDisable?: boolean; copyDisable?: boolean }
+        | undefined;
       setKeyword('');
       setMenu({
         x: e.clientX,
@@ -87,6 +93,8 @@ export function CanvasContextMenu({ registerHandlers, onOpenDetail }: Props) {
         canvasPos: mouseToCanvas(e),
         nodeId,
         nodeTitle: String(json?.data?.title ?? nodeId ?? ''),
+        deleteDisable: Boolean(meta?.deleteDisable),
+        copyDisable: Boolean(meta?.copyDisable),
       });
     },
     [ctx.document, mouseToCanvas],
@@ -174,7 +182,8 @@ export function CanvasContextMenu({ registerHandlers, onOpenDetail }: Props) {
     const node = ctx.document
       .getAllNodes()
       .find((n) => String(n.id) === nodeId);
-    if (node) operationService.deleteNode(node);
+    // 守卫：deleteDisable（开始/结束）在这里也会被裸 removeNode 绕过，必须先过 canRemove
+    if (node && ctx.document.canRemove(node)) operationService.deleteNode(node);
     close();
   };
 
@@ -213,18 +222,22 @@ export function CanvasContextMenu({ registerHandlers, onOpenDetail }: Props) {
               详细配置
             </div>
           )}
-          <div
-            className="canvas-context-menu-item"
-            onClick={() => copyNode(menu.nodeId!)}
-          >
-            复制节点
-          </div>
-          <div
-            className="canvas-context-menu-item danger"
-            onClick={() => deleteNodeById(menu.nodeId!)}
-          >
-            删除节点
-          </div>
+          {!menu.copyDisable && (
+            <div
+              className="canvas-context-menu-item"
+              onClick={() => copyNode(menu.nodeId!)}
+            >
+              复制节点
+            </div>
+          )}
+          {!menu.deleteDisable && (
+            <div
+              className="canvas-context-menu-item danger"
+              onClick={() => deleteNodeById(menu.nodeId!)}
+            >
+              删除节点
+            </div>
+          )}
         </>
       ) : (
         <>

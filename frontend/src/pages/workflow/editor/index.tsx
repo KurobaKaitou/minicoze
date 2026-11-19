@@ -5,9 +5,12 @@ import {
   App,
   Button,
   Drawer,
+  Dropdown,
   Empty,
   Flex,
+  Input,
   Modal,
+  Popover,
   Spin,
   Tooltip,
   Typography,
@@ -15,7 +18,12 @@ import {
 import {
   ArrowLeftOutlined,
   CaretRightOutlined,
+  DownOutlined,
+  MoreOutlined,
   PlusOutlined,
+  QuestionCircleOutlined,
+  RightOutlined,
+  SearchOutlined,
 } from '@ant-design/icons';
 import {
   EditorRenderer,
@@ -47,7 +55,7 @@ import {
 import type { WorkflowVersionInfo } from '@/service/workflow';
 import { formatTime } from '@/utils/format';
 import { NODE_KIND_META, ADDABLE_NODE_TYPES } from './nodes/constants';
-import { NODE_GROUPS } from './node-groups';
+import { filterNodeGroups } from './node-groups';
 import { useEditorProps } from './editor-props';
 import { TestRunDrawer } from './test-run';
 import type { WorkflowGraphJSON } from '@/service/types';
@@ -65,7 +73,7 @@ export function WorkflowEditorPage() {
   const { workflowId } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
 
   // M1a 契约：detail = { meta, draft }，画布在 draft.schema_json（JSON 文本）
   const wfQuery = useQuery({
@@ -78,9 +86,10 @@ export function WorkflowEditorPage() {
   const [initialData, setInitialData] = useState<WorkflowGraphJSON | null>(
     null,
   );
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>(
-    'idle',
-  );
+  const [saveState, setSaveState] = useState<
+    'idle' | 'saving' | 'saved' | 'error'
+  >('idle');
+  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [testRunOpen, setTestRunOpen] = useState(false);
   const [publishIssues, setPublishIssues] = useState<
     { nodeId: string; nodeTitle: string; message: string }[] | null
@@ -95,11 +104,15 @@ export function WorkflowEditorPage() {
 
   // 切换工作流时同步文档数据（渲染期重置模式）；缺端点的画布自动补种 start/end
   const [syncedId, setSyncedId] = useState<string | null>(null);
+  // 画布节点数（自动保存回调维护）：只剩端点时显示空画布引导
+  const [nodeCount, setNodeCount] = useState(0);
   if (wfQuery.data && wfQuery.data.meta.id !== syncedId) {
     setSyncedId(wfQuery.data.meta.id);
-    setInitialData(
-      withEndpointSeeds(parseGraphSchema(wfQuery.data.draft.schema_json)),
+    const seeded = withEndpointSeeds(
+      parseGraphSchema(wfQuery.data.draft.schema_json),
     );
+    setInitialData(seeded);
+    setNodeCount(seeded.nodes.length);
   }
 
   // commit 基准在 detail 每次到手后对齐（含发布后的重拉）；ref 不能在渲染期赋值
@@ -111,6 +124,7 @@ export function WorkflowEditorPage() {
   const handleSave = useCallback(
     async (graph: WorkflowGraphJSON) => {
       latestGraphRef.current = graph;
+      setNodeCount(graph.nodes.length);
       setSaveState('saving');
       // 保存的是混合 schema：根 = executor Canvas（试运行直接可解析），editor 字段保真
       const schema = toCanvasDocJSON(graph);
@@ -124,6 +138,7 @@ export function WorkflowEditorPage() {
         const { commit_id } = await attempt();
         commitRef.current = commit_id;
         setSaveState('saved');
+        setLastSavedAt(Date.now());
       } catch {
         // 乐观锁冲突（试运行 ensureSave 可能刚推进 commit）→ 拉最新基准重试一次
         try {
@@ -132,8 +147,9 @@ export function WorkflowEditorPage() {
           const { commit_id } = await attempt();
           commitRef.current = commit_id;
           setSaveState('saved');
+          setLastSavedAt(Date.now());
         } catch (e2) {
-          setSaveState('idle');
+          setSaveState('error');
           // 自动保存失败必须让用户知道，静默吞掉会导致改动在无感知中丢失
           message.error(e2 instanceof Error ? e2.message : '自动保存失败');
         }
@@ -150,6 +166,66 @@ export function WorkflowEditorPage() {
     },
     onError: (e) => message.error(e.message),
   });
+
+  /** 导出当前画布为 JSON 文件（混合 schema 原文，可直接再导入） */
+  const exportGraphJSON = () => {
+    const schema = latestGraphRef.current
+      ? toCanvasDocJSON(latestGraphRef.current)
+      : (wfQuery.data?.draft.schema_json ?? '');
+    const blob = new Blob([schema], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${wfQuery.data?.meta.name ?? 'workflow'}.canvas.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  const importFileRef = useRef<HTMLInputElement | null>(null);
+  const onImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !workflowId) return;
+    let graph: WorkflowGraphJSON;
+    try {
+      graph = parseGraphSchema(await file.text());
+    } catch {
+      message.error('文件不是合法 JSON');
+      return;
+    }
+    if (graph.nodes.length === 0) {
+      message.error('文件里没有可识别的画布节点');
+      return;
+    }
+    const issues = validateGraph(graph);
+    modal.confirm({
+      title: '导入画布',
+      width: 460,
+      content:
+        `文件包含 ${graph.nodes.length} 个节点，将覆盖当前草稿。` +
+        (issues.length > 0
+          ? `（注意：校验发现 ${issues.length} 个问题，导入后可继续修改）`
+          : ''),
+      okText: '导入',
+      onOk: async () => {
+        try {
+          // 乐观锁：拉最新基准再覆盖
+          const detail = await workflowApi.get(workflowId);
+          const { commit_id } = await workflowApi.saveDraft({
+            workflow_id: workflowId,
+            schema_json: toCanvasDocJSON(graph),
+            base_commit_id: detail.draft.commit_id,
+          });
+          commitRef.current = commit_id;
+          await queryClient.invalidateQueries({
+            queryKey: ['workflow', workflowId],
+          });
+          message.success('画布已导入');
+        } catch (err) {
+          message.error(err instanceof Error ? err.message : '导入失败');
+        }
+      },
+    });
+  };
 
   const publishMutation = useMutation({
     mutationFn: () =>
@@ -194,12 +270,27 @@ export function WorkflowEditorPage() {
 
   const wf = wfQuery.data;
   const status = wfStatusOf(wf.meta);
-  const saveText =
-    saveState === 'saving'
-      ? '保存中…'
-      : saveState === 'saved'
-        ? '已自动保存'
-        : '';
+  /** 自动保存状态：收拢在名称右侧，失败时给一键重试（保存的改动不能无声丢失） */
+  const saveIndicator =
+    saveState === 'saving' ? (
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        保存中…
+      </Typography.Text>
+    ) : saveState === 'saved' && lastSavedAt ? (
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        已保存 {formatTime(lastSavedAt)}
+      </Typography.Text>
+    ) : saveState === 'error' ? (
+      <Typography.Text
+        type="danger"
+        style={{ fontSize: 12, cursor: 'pointer' }}
+        onClick={() => {
+          if (latestGraphRef.current) handleSave(latestGraphRef.current);
+        }}
+      >
+        保存失败 · 点击重试
+      </Typography.Text>
+    ) : null;
 
   return (
     <div className="wf-shell">
@@ -215,9 +306,7 @@ export function WorkflowEditorPage() {
               : '草稿'}
           </StatusTag>
         </div>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {saveText}
-        </Typography.Text>
+        {saveIndicator}
         <Flex gap={8} style={{ marginLeft: 'auto' }} align="center">
           <Button
             icon={<CaretRightOutlined />}
@@ -226,6 +315,21 @@ export function WorkflowEditorPage() {
             试运行
           </Button>
           <Button onClick={() => historyMutation.mutate()}>历史</Button>
+          <Dropdown
+            trigger={['click']}
+            menu={{
+              items: [
+                { key: 'export', label: '导出画布 JSON' },
+                { key: 'import', label: '导入画布 JSON' },
+              ],
+              onClick: ({ key }) => {
+                if (key === 'export') exportGraphJSON();
+                if (key === 'import') importFileRef.current?.click();
+              },
+            }}
+          >
+            <Button icon={<MoreOutlined />} title="更多操作" />
+          </Dropdown>
           <Button
             type="primary"
             loading={publishMutation.isPending}
@@ -244,23 +348,32 @@ export function WorkflowEditorPage() {
           </Button>
         </Flex>
       </div>
+      {/* DSL 导入的隐藏文件选择器 */}
+      <input
+        ref={importFileRef}
+        type="file"
+        accept="application/json,.json"
+        style={{ display: 'none' }}
+        onChange={onImportFile}
+      />
 
       <FreeLayoutEditorProvider {...editorProps}>
         <NodePanelProvider>
           <EditorServicesBridge bridgeRef={dragLineEndRef} />
-          <div className="wf-body">
+          <div className={`wf-body${testRunOpen ? ' testrun-open' : ''}`}>
             <NodePalette />
-            <CanvasDropArea>
+            <CanvasDropArea showGuide={nodeCount <= 2}>
               <EditorRenderer className="wf-canvas" />
               <CanvasToolbar />
             </CanvasDropArea>
-            <TestRunDrawer
-              open={testRunOpen}
-              onClose={() => setTestRunOpen(false)}
-              workflowId={workflowId ?? ''}
-              commitRef={commitRef}
-            />
           </div>
+          {/* 试运行底部抽屉（Dify 预览样式）：画布上下压缩但仍可见高亮联动 */}
+          <TestRunDrawer
+            open={testRunOpen}
+            onClose={() => setTestRunOpen(false)}
+            workflowId={workflowId ?? ''}
+            commitRef={commitRef}
+          />
 
           <Modal
             title="发布校验未通过"
@@ -351,7 +464,13 @@ export function WorkflowEditorPage() {
 }
 
 /** 画布拖放区：接收左侧面板拖入的节点 + 右键菜单（空白加节点/节点操作） */
-function CanvasDropArea({ children }: { children: React.ReactNode }) {
+function CanvasDropArea({
+  children,
+  showGuide,
+}: {
+  children: React.ReactNode;
+  showGuide: boolean;
+}) {
   const ctx = useClientContext();
   // 菜单句柄由 CanvasContextMenu 反向注册，这里只负责转发 DOM 事件
   const menuRef = useRef<ContextMenuHandlers | null>(null);
@@ -385,6 +504,13 @@ function CanvasDropArea({ children }: { children: React.ReactNode }) {
     });
   };
 
+  /** 引导卡片里的快捷添加按钮：固定落在默认视区中央 */
+  const addGuideNode = (type: (typeof ADDABLE_NODE_TYPES)[number]) => {
+    ctx.document.createWorkflowNodeByType(type, { x: 420, y: 200 }, {
+      data: { title: NODE_KIND_META[type].title },
+    });
+  };
+
   return (
     <div
       className="wf-canvas-wrap"
@@ -397,6 +523,25 @@ function CanvasDropArea({ children }: { children: React.ReactNode }) {
       onClick={() => menuRef.current?.close()}
     >
       {children}
+      {showGuide && (
+        <div className="canvas-guide">
+          <div className="canvas-guide-title">从左侧添加节点，开始编排</div>
+          <div className="canvas-guide-sub">
+            把节点拖进画布并连线：开始 → 处理 → 结束
+          </div>
+          <Flex gap={8} justify="center">
+            {(['llm', 'text', 'condition'] as const).map((t) => (
+              <Button
+                key={t}
+                size="small"
+                onClick={() => addGuideNode(t)}
+              >
+                + {NODE_KIND_META[t].title}
+              </Button>
+            ))}
+          </Flex>
+        </div>
+      )}
       <CanvasContextMenu
         registerHandlers={registerHandlers}
         onOpenDetail={openDetailById}
@@ -410,6 +555,8 @@ function NodePalette() {
   const ctx = useClientContext();
   const tools = usePlaygroundTools();
   const [added, setAdded] = useState(0);
+  const [keyword, setKeyword] = useState('');
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   const createNodeAt = (
     type: (typeof ADDABLE_NODE_TYPES)[number],
@@ -427,40 +574,71 @@ function NodePalette() {
     tools.fitView(false);
   };
 
+  const groups = filterNodeGroups(keyword, (type) => NODE_KIND_META[type]);
+  const total = groups.reduce((n, g) => n + g.types.length, 0);
+  const toggleGroup = (key: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
   return (
     <div className="wf-palette">
       <div className="wf-palette-title">
         <PlusOutlined /> 添加节点
       </div>
-      {NODE_GROUPS.map((group) => (
+      <Input
+        size="small"
+        prefix={<SearchOutlined />}
+        placeholder="搜索节点"
+        allowClear
+        value={keyword}
+        onChange={(e) => setKeyword(e.target.value)}
+      />
+      {groups.map((group) => (
         <div key={group.key} className="wf-palette-group">
-          <div className="wf-palette-group-title">{group.title}</div>
-          {group.types.map((type) => {
-            const meta = NODE_KIND_META[type];
-            return (
-              <Tooltip key={type} title={meta.description} placement="right">
-                <div
-                  className="wf-palette-item"
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('application/minicoze-node', type);
-                    e.dataTransfer.effectAllowed = 'copy';
-                  }}
-                  onClick={() => addNodeFallback(type)}
-                >
-                  <span
-                    className="wf-palette-icon"
-                    style={{ background: meta.color }}
+          <div
+            className="wf-palette-group-title"
+            onClick={() => toggleGroup(group.key)}
+          >
+            {collapsed.has(group.key) ? (
+              <RightOutlined className="wf-palette-caret" />
+            ) : (
+              <DownOutlined className="wf-palette-caret" />
+            )}
+            {group.title}
+          </div>
+          {!collapsed.has(group.key) &&
+            group.types.map((type) => {
+              const meta = NODE_KIND_META[type];
+              return (
+                <Tooltip key={type} title={meta.description} placement="right">
+                  <div
+                    className="wf-palette-item"
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('application/minicoze-node', type);
+                      e.dataTransfer.effectAllowed = 'copy';
+                    }}
+                    onClick={() => addNodeFallback(type)}
                   >
-                    {meta.icon}
-                  </span>
-                  <span>{meta.title}</span>
-                </div>
-              </Tooltip>
-            );
-          })}
+                    <span
+                      className="wf-palette-icon"
+                      style={{ background: meta.color }}
+                    >
+                      {meta.icon}
+                    </span>
+                    <span>{meta.title}</span>
+                  </div>
+                </Tooltip>
+              );
+            })}
         </div>
       ))}
+      {total === 0 && <div className="wf-palette-empty">没有匹配的节点</div>}
     </div>
   );
 }
@@ -479,8 +657,10 @@ function EditorServicesBridge({
       async onDragLineEnd(params: {
         mousePos: { x: number; y: number };
         fromPort?: unknown;
+        toPort?: unknown;
       }) {
-        if (!params.fromPort) return;
+        // toPort 非空 = 松手已连上目标端口（连线已建立），只对"落在空白"弹面板
+        if (!params.fromPort || params.toPort) return;
         await panelService.call({
           panelPosition: params.mousePos,
           fromPort: params.fromPort as never,
@@ -549,6 +729,35 @@ function CanvasToolbar() {
       <Button size="small" type="text" onClick={() => autoLayout()}>
         自动布局
       </Button>
+      <Popover
+        title="快捷操作"
+        placement="topRight"
+        trigger="click"
+        content={
+          <div className="canvas-help-list">
+            {[
+              ['双击节点', '打开详细配置面板'],
+              ['拖线到空白', '弹出面板添加节点并自动连线'],
+              ['拖线到节点', '连接该节点（松手自动吸附端口）'],
+              ['右键空白', '在光标处添加节点'],
+              ['右键节点', '详细配置 / 复制 / 删除'],
+              ['Delete 键', '删除选中节点'],
+            ].map(([key, desc]) => (
+              <div key={key} className="canvas-help-row">
+                <b>{key}</b>
+                <span>{desc}</span>
+              </div>
+            ))}
+          </div>
+        }
+      >
+        <Button
+          size="small"
+          type="text"
+          icon={<QuestionCircleOutlined />}
+          title="快捷键与操作说明"
+        />
+      </Popover>
     </div>
   );
 }

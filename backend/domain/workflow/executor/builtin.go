@@ -44,6 +44,10 @@ func nodeExecuteOf(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
 		return knowledgeNodeExecute(node, deps, graph)
 	case NodeTypePlugin:
 		return pluginNodeExecute(node, deps, graph)
+	case NodeTypeHTTP:
+		return httpNodeExecute(node, graph)
+	case NodeTypeCode:
+		return codeNodeExecute(node, graph)
 	default:
 		return nil, errorx.New(errno.ErrWorkflowNodeUnknownCode,
 			errorx.KV("node", node.ID), errorx.KV("type", string(node.Type)))
@@ -71,11 +75,11 @@ func startNodeExecute(node *Node) nodeExecute {
 		maps.Copy(inputs, raw)
 		for _, input := range declared {
 			value, exists := inputs[input.Name]
-			if !exists && !isEmptyValue(value) {
-				continue
+			if exists && !isEmptyValue(value) {
+				continue // 传入非空值：原样使用
 			}
-			if input.Default != nil {
-				inputs[input.Name] = value
+			if input.Default != nil && !isEmptyValue(input.Default) {
+				inputs[input.Name] = input.Default
 				continue
 			}
 			if input.Required {

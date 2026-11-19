@@ -54,7 +54,7 @@
 | 6.5 | 提示词库 + 快捷指令 | ✅ 完成（2026-10-30：`prompt_resource` 表 + 资源库提示词 Tab 对接真后端） |
 | 7 | 可观测性基座（token/成本面板 + trace span） | ✅ 完成（2026-11-04，验收 14 OK / 0 FAIL / 1 SKIP） |
 | 8 | 评测体系 | ✅ 完成（M1 数据集/用例 + M2 执行器 + M3 评分器 + M4 报告对比 + M5 检索层评测，2026-11-10） |
-| 9 | 统一图引擎（工作流执行器） | 🔄 M0 编排抽象 ✅ · M1a 三态/快照/引用 ✅（`probe/w1e2e` 16 OK）· M1b 执行追踪 ✅ · M2 DAG 解释器 ✅ · **M3 三节点 ✅（2026-11-18，`m3e2e` 28 OK / 0 FAIL）**；下一步 M4 节点级 trace + SSE |
+| 9 | 统一图引擎（工作流执行器） | 🔄 M0 编排抽象 ✅ · M1a 三态/快照/引用 ✅（`probe/w1e2e` 16 OK）· M1b 执行追踪 ✅ · M2 DAG 解释器 ✅ · **M3 节点类型两批 ✅（2026-11-19：llm/knowledge/plugin/code/http 五节点 + cost 回填，28 OK + 23 OK）**；下一步 M4 节点级 trace + SSE |
 | 10 | 架构即快照（编排图 + 架构编辑器） | ⬜ 未开始 |
 | 11 | 应用与发布 + 触发器 | ⬜ 未开始 |
 | 12 | 记忆与变量 | ⬜ 未开始 |
@@ -482,8 +482,29 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
   前端：`EXECUTOR_OUTPUTS` 单一出处（补全与 `validateGraph` 变量校验共用）、knowledge 多选 +
   `min_rerank`、plugin 工具下拉、llm `system_prompt` / `top_p` / `max_tokens`、start 入参 `default`、
   试运行面板必填报错 + 「按声明生成」入参模板。契约：[docs/workflow/M3-NODE-CONTRACT.md](docs/workflow/M3-NODE-CONTRACT.md)。
-  余账：`node_execution.cost` 仍为 0（定价快照留阶段 10 与 chat 一起收敛）；`probe/` 不在工作区，
-  验收脚本是本机 scratch 脚本。
+- **M3 · 节点类型第二批 ✅（2026-11-19）**——`code`（goja JS）/ `http` 两节点 + `node_execution.cost` 回填收尾。
+  `node_code.go`：入口 `function main(inputs)`，`inputs = {input, <上游节点id>: 输出}`（与 `{{nodeId.field}}`
+  同一寻址），返回值包成 `{result}`；语法错在执行期编译阶段报 → `1100000013`；超时走 `vm.Interrupt`。
+  `node_http.go`：GET/POST/PUT/PATCH/DELETE + `headers{}` + `body` + `timeout_ms`，url/body/header 值都走模板，
+  输出 `{status, body, content_type, cost_ms}`（能 JSON 解析就给对象）、响应体 256KB 截断、非 2xx → `1100000014`。
+  **顺手修掉两个 bug**：①`startNodeExecute` 的必填判断写反（`!exists && !isEmptyValue`），声明的
+  required 入参即使传了值也报 `missing required input`（`Default` 分支还把空值当缺省值塞回去）；
+  ②`NodeExecutionDAO.Upsert` 的 `DoUpdates` 列清单漏了 `cost` —— 节点输出里算好的 `cost_micro_usd`
+  落库时被静默丢掉（`prompt_tokens` 早前踩过同一坑，现已在 DAO 上写注释警示：加字段必须同步这列清单）。
+  实测（本机端到端脚本）：**23 OK / 0 FAIL / 0 SKIP** —— http→code 链路（模板拼 URL、JSON 解码、
+  `{{h1.body}}` 进 JS、seq 0..3、API↔DB 逐字段）、http 502 → 节点 failed + 执行 failed、
+  code 语法错运行时 `1100000013` 而草稿保存仍放行（允许存半成品）、llm 节点 `cost = 36` micro-USD
+  与 43·50 token × deepseek-flash 定价（0.15/0.6）手算一致。单测 `eino_test.go` **19 个用例**
+  （新增 code 5 / http 4 / start 入参 1）。
+  依赖：新增 `github.com/dop251/goja`（纯 Go ES5.1+，默认不暴露 `require`/`fetch`/`process` ⇒ 只能纯计算），
+  它要求 **go 1.26.0**，故 `backend/go.mod` 的 go 指令 1.25.8 → 1.26.0（x/text、x/crypto、x/mod、x/net、
+  x/sync、x/sys、x/tools 随之小版本抬升）。前端补 `EXECUTOR_TYPE_MAP` / `EDITOR_TYPE_MAP` / `EXECUTOR_OUTPUTS`
+  的 code + http，code 语言下拉里 python 标为不可选。契约文档已落盘：
+  [docs/workflow/M3-NODE-CONTRACT.md](docs/workflow/M3-NODE-CONTRACT.md)（此前只被引用、文件不存在）。
+- **M3 余账**：`intent` / `database` / `variable-*` / `message` 仍未进执行器（保存时剔除 + 试运行前提示）；
+  `code` 只有 JS（python 需外部 code runner）；`http` 未做 SSRF 白名单（内网地址可访问）；
+  `node_execution` 的 `cost` / token 列还没进 IDL（M4 时间线要显示时再加字段）；`workflow_reference`
+  仍无写入路径（画布没有 `sub_workflow` 节点）；`probe/` 不在工作区，验收脚本是本机 scratch 脚本。
 - M4 节点级 trace 落 span + SSE `workflow.node.*`（还 v1 的"轨迹里中间步骤不可见"欠账）→
   M5 试运行 + FlowGram 画布对接真后端（画布前端已存在）。
 

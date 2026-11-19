@@ -23,12 +23,15 @@ type NodeExecutionDAO struct {
 	query *query.Query
 }
 
+// Upsert 一个画布节点一行：NodeStart 插入（status running），NodeEnd 走 ON CONFLICT 更新。
+// ⚠️ DoUpdates 列清单必须覆盖 NodeEnd 会填的每一个字段 —— 漏一列就是静默丢数据
+// （踩过两次：prompt/completion_tokens、cost）。加字段时同步这里。
 func (dao *NodeExecutionDAO) Upsert(ctx context.Context, nodeExecDO *entity.NodeExecution) error {
 	nodeExecPO := nodeExecDo2Po(nodeExecDO)
 	if err := dao.query.NodeExecution.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "execution_id"}, {Name: "seq"}},
 		DoUpdates: clause.AssignmentColumns([]string{
-			"status", "output", "error", "finished_at", "prompt_tokens", "completion_tokens",
+			"status", "output", "error", "finished_at", "prompt_tokens", "completion_tokens", "cost",
 		}),
 	}).Create(nodeExecPO); err != nil {
 		return fmt.Errorf("upsert node execution %s#%d: %w", nodeExecDO.NodeID, nodeExecDO.Seq, err)

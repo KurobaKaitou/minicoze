@@ -10,7 +10,7 @@
 | 2 | `ROADMAP.md` | 14 个阶段（0~13）的划分、依赖与进度（**阶段状态的唯一事实来源**，2026-10-30 升级 v2） |
 | 3 | **`PROJECT_OVERVIEW.md` §5 / §6 · `ROADMAP.md` §5（阶段 8）** | 表清单与进度；原阶段 6 交接文档 `docs/knowledge/PLAN.md` 已从工作区删除，要点已并入 §5 |
 
-## 当前状态（2026-11-17）
+## 当前状态（2026-11-19）
 
 - 阶段 0~8 **全部完成**；**阶段 8（评测体系）M1~M5 已验收**（M3 `probe/e8e2e` 20 OK / 0 FAIL / 0 SKIP；
   M4 对比接口真实数据对账；M5 检索层评测 2026-11-10 用真实语料对账，hit@5 / MRR@k / recall@k / nDCG@k 与手算一致）
@@ -49,10 +49,9 @@
   `{input, output, cache_read}`（同步自 `models.json` 的 `cost`）；验收脚本 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
 - 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
   （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、最多 3 条并排对比
-- 下一步：**阶段 9 · M3**（节点类型第一批：LLM / 知识检索 / 插件，接真实现替换 echo 占位）。
-  开工前先补两处回归网：`domain/workflow/executor/eino_test.go`（9 个用例，纯内存）与 `chat` 包单测
-  → M4 节点级 trace + SSE → M5 试运行画布对接；M2 前置验证结论（eino compose 定案）与
-  M1b 执行表设计已并入 ROADMAP 阶段 9；阶段 8 余账：`scoring_test.go` 未补、`m5e2e` 脚本待写
+- 下一步：**阶段 9 · M4**（节点级 trace 落 `trace_span` + SSE `workflow.node.*`，并决定试运行是否异步化）。
+  M3 已收口（见下），回归网 `domain/workflow/executor/eino_test.go` 19 个用例已就位；`chat` 包单测仍未补。
+  阶段 8 余账：`scoring_test.go` 未补、`m5e2e` 脚本待写
 - **阶段 9 M2 已验收**（2026-11-16）：DAG 执行器落在 `domain/workflow/executor`（`ParseCanvas` 编译校验层
   + eino compose 内核 + `builtin` 节点 start/end/echo/condition + `NodeSink`→`Recorder` 渐进落库），
   M1b 两张执行表随 M2 定形入库；IDL 加 `POST /api/workflow/run` + `GET /api/workflow/execution/detail`。
@@ -81,6 +80,18 @@
   `stores/run-status.ts` + `base-node.tsx`（试运行结果画布高亮）、mock handlers。
   状态语义统一 **0 起始**（0 running/1 success/2 failed/3 cancelled|skipped，与 DDL 无 default 方案配套），
   IDL 注释/前端常量/探针断言三处对齐。注意：这组状态值是全仓唯一 0 起始的状态枚举（历史原因，勿仿效）
+- **阶段 9 M3 ✅（2026-11-18 第一批 / 2026-11-19 第二批）**——节点类型两批共 5 个真实现：
+  `llm`（Generate + usage）/ `knowledge`（复用 `RetrieveForChat`）/ `plugin`（`ToolInvoker`）/
+  `code`（goja JS，`main(inputs)`，无 `require`/`fetch`/`process`，`vm.Interrupt` 超时）/
+  `http`（模板 url/body/header、256KB 截断、非 2xx 失败）。配置解析与执行期校验共用 `node_config.go`，
+  变量系统在 `vars.go`，对外只经 `ports.go` 的 `Deps`。契约（画布形状 / 输出名表 / 模板规则 / 错误码 /
+  落库形状 / 余账）唯一出处：[docs/workflow/M3-NODE-CONTRACT.md](docs/workflow/M3-NODE-CONTRACT.md)。
+  实测：第一批 28 OK、第二批 23 OK（都是本机端到端脚本，含 http→code 链路、502 负向、code 语法错、
+  llm `cost = 36` micro-USD = 43·50 token × deepseek-flash 定价手算）；单测 `eino_test.go` 19 个用例。
+  **本轮修掉 3 个 bug**：①`start` 节点必填判断写反（传了值也报 missing required input）；
+  ②`node_execution` 的 `cost` 从未落库（`Upsert` 的 `DoUpdates` 漏列，`prompt_tokens` 早前同坑）；
+  ③IDL 里 node/execution status 的注释写成 1 起始（实际 0 起始，已改）。
+  ⚠️ 加 goja 把 `backend/go.mod` 的 go 指令从 1.25.8 抬到 **1.26.0**（goja 自身要求）。
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +
   给补丁；`docker/`、`frontend/`、`docs/`、`ROADMAP.md`、`AGENTS.md` 由 assistant 维护
 
