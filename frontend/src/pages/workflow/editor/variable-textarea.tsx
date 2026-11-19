@@ -52,7 +52,11 @@ interface VarInnerProps {
   mono?: boolean;
 }
 
-function VarInner({
+/**
+ * 纯受控变量文本域（画布内联 Field 与右侧配置面板共用）：
+ * 面板用法 <Form.Item name=...><VarInner nodeId=... ctxDoc=... /></Form.Item>。
+ */
+export function VarInner({
   value,
   onChange,
   nodeId,

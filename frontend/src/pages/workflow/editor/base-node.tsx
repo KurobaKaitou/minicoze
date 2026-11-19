@@ -6,15 +6,16 @@ import {
 } from '@flowgram.ai/free-layout-editor';
 import { Button, Tooltip } from 'antd';
 import {
+  CheckCircleFilled,
+  CloseCircleFilled,
   CopyOutlined,
   DeleteOutlined,
   ExpandOutlined,
+  LoadingOutlined,
+  MinusCircleFilled,
 } from '@ant-design/icons';
 import { nodePanelBus } from './node-events';
-import {
-  NODE_KIND_META,
-  type WorkflowNodeTypeValue,
-} from './nodes/constants';
+import { NODE_KIND_META, type WorkflowNodeTypeValue } from './nodes/constants';
 import { useRunStatusStore } from '@/stores/run-status';
 import type { WorkflowGraphJSON } from '@/service/types';
 
@@ -33,6 +34,14 @@ const SUMMARY_TYPES = new Set([
  * 节点外壳：拖拽、选中、端口渲染、hover 工具条（悬浮于节点外顶部，不遮挡内容）。
  * 拖拽手柄 = 节点头部；内容区 mousedown 已阻断。
  */
+
+/** 便签色卡（key 落 data.color，CSS 按色上底色） */
+const NOTE_COLORS = [
+  { key: 'yellow', label: '黄' },
+  { key: 'green', label: '绿' },
+  { key: 'blue', label: '蓝' },
+  { key: 'pink', label: '粉' },
+];
 export function BaseNode() {
   const nodeRender = useNodeRender();
   const ctx = useClientContext();
@@ -159,11 +168,19 @@ function NodeWrapper({
       <div
         ref={nodeRef}
         className={`mc-node${selected ? ' selected' : ''}${compact ? ' is-compact' : ''}`}
-        style={{ borderLeftColor: NODE_KIND_META[nodeType as WorkflowNodeTypeValue]?.color }}
+        style={{
+          borderLeftColor:
+            NODE_KIND_META[nodeType as WorkflowNodeTypeValue]?.color,
+        }}
         data-node-id={String(node.id)}
         data-node-type={nodeType}
         data-node-selected={String(selected)}
         data-run-status={runStatusName}
+        data-note-color={
+          nodeType === 'note'
+            ? String(nodeRender.form?.values?.color ?? 'yellow')
+            : undefined
+        }
         draggable
         onDragStart={(e) => startDrag(e)}
         onClick={(e) => {
@@ -184,6 +201,22 @@ function NodeWrapper({
         onBlur={onBlur}
       >
         {children}
+        {runStatusName && nodeType !== 'note' && (
+          <span
+            className={`mc-run-badge run-${runStatusName}`}
+            aria-hidden="true"
+          >
+            {runStatusName === 'running' ? (
+              <LoadingOutlined spin />
+            ) : runStatusName === 'success' ? (
+              <CheckCircleFilled />
+            ) : runStatusName === 'failed' ? (
+              <CloseCircleFilled />
+            ) : (
+              <MinusCircleFilled />
+            )}
+          </span>
+        )}
       </div>
       {!readonly && (
         <div
@@ -212,6 +245,24 @@ function NodeWrapper({
                   onCopy();
                 }}
               />
+            </Tooltip>
+          )}
+          {nodeType === 'note' && (
+            <Tooltip title="便签颜色">
+              <span className="mc-note-colors">
+                {NOTE_COLORS.map((c) => (
+                  <button
+                    key={c.key}
+                    type="button"
+                    className={`mc-note-dot dot-${c.key}`}
+                    aria-label={`便签颜色 ${c.label}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      nodeRender.form?.setValueIn('color', c.key);
+                    }}
+                  />
+                ))}
+              </span>
             </Tooltip>
           )}
           {showDelete && (

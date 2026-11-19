@@ -561,6 +561,15 @@ export function withEndpointSeeds(graph: WorkflowGraphJSON): WorkflowGraphJSON {
 }
 
 /**
+/** 试运行预置高亮范围：executor 子树节点 id（运行开始时全部置 running） */
+export function executableNodeIdsOf(graph: WorkflowGraphJSON): string[] {
+  const supported = new Set(Object.keys(EXECUTOR_TYPE_MAP));
+  return graph.nodes
+    .filter((n) => supported.has(n.type) && !EDITOR_ONLY_TYPES.has(n.type))
+    .map((n) => n.id);
+}
+
+/**
  * 被剔除的（当前还不能试运行的）节点清单，用于试运行前的提示。
  * M3 已支持：start / end / condition / text / llm / knowledge / plugin / code / http。
  */
@@ -657,7 +666,12 @@ export function collectUpstreamVars(
     if (!node) continue;
     const title = String(node.data?.title ?? node.type);
     for (const name of outputsOfNode(node)) {
-      result.push({ nodeId: id, nodeTitle: title, name, type: varTypeOf(node, name) });
+      result.push({
+        nodeId: id,
+        nodeTitle: title,
+        name,
+        type: varTypeOf(node, name),
+      });
     }
     for (const e of graph.edges) {
       if (e.targetNodeID === id) queue.push(e.sourceNodeID);

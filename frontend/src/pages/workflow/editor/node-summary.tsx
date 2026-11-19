@@ -1,6 +1,6 @@
-/* eslint-disable react-hooks/rules-of-hooks -- 与 nodes.tsx 同理：formMeta.render 会被框架当作节点组件渲染，render 内用 hooks 合法 */
-import { useWatch } from '@flowgram.ai/free-layout-editor';
+import { useClientContext, useWatch } from '@flowgram.ai/free-layout-editor';
 import { Tag } from 'antd';
+import type { WorkflowGraphJSON } from '@/service/types';
 import {
   useKnowledgeOptions,
   useModelOptions,
@@ -179,7 +179,11 @@ export function CodeSummary() {
   return (
     <>
       <SummaryRow label="语言">
-        <Chip>{String(language ?? 'javascript') === 'python' ? 'Python' : 'JavaScript'}</Chip>
+        <Chip>
+          {String(language ?? 'javascript') === 'python'
+            ? 'Python'
+            : 'JavaScript'}
+        </Chip>
       </SummaryRow>
       <SummaryRow label="代码">
         <VarPreview text={code} rows={4} placeholder="代码未填写" mono />
@@ -198,7 +202,9 @@ export function HttpSummary() {
       <SummaryRow label="请求">
         <Tag
           className="mc-sum-method"
-          color={method === 'GET' ? 'green' : method === 'POST' ? 'blue' : 'orange'}
+          color={
+            method === 'GET' ? 'green' : method === 'POST' ? 'blue' : 'orange'
+          }
         >
           {method}
         </Tag>
@@ -259,4 +265,158 @@ export function DatabaseSummary() {
       </SummaryRow>
     </>
   );
+}
+
+/** 开始：入参声明清单（name / required） */
+export function StartSummary() {
+  const inputs = useWatch('inputs');
+  const list = (Array.isArray(inputs) ? inputs : []).filter(
+    (item: { name?: string }) => item && String(item.name ?? '').trim(),
+  );
+  return (
+    <SummaryRow label="入参">
+      {list.length > 0 ? (
+        <div className="mc-sum-chips">
+          {list.map((item: { name: string; required?: boolean }, i) => (
+            <Chip key={`${item.name}-${i}`}>
+              {item.name}
+              {item.required ? ' *' : ''}
+            </Chip>
+          ))}
+        </div>
+      ) : (
+        <span className="mc-sum-empty">未声明入参</span>
+      )}
+    </SummaryRow>
+  );
+}
+
+/** 条件分支：每条出边一行「目标 ← 条件摘要」，else 行单独标出 */
+export function ConditionSummary() {
+  const branches = useWatch('branches');
+  const ctx = useClientContext();
+  const opLabel = (op: string) =>
+    CONDITION_OPS.find((o) => o.value === op)?.label ?? op;
+  const titleOf = (targetId: string) => {
+    try {
+      const json = ctx.document.toJSON() as WorkflowGraphJSON;
+      return String(
+        json.nodes.find((n) => n.id === targetId)?.data?.title ?? targetId,
+      );
+    } catch {
+      return targetId;
+    }
+  };
+  const rulesText = (b: {
+    group?: string;
+    conditions: { left?: string; op?: string; right?: string }[];
+  }) => {
+    const parts = (b.conditions ?? []).map((c) => {
+      const right =
+        c.op === 'exists' || c.op === 'empty'
+          ? ''
+          : ` ${String(c.right ?? '')}`;
+      return `${String(c.left ?? '')} ${opLabel(String(c.op ?? 'eq'))}${right}`;
+    });
+    return parts.length > 0
+      ? parts.join(String(b.group ?? 'and') === 'or' ? ' 或 ' : ' 且 ')
+      : '恒真';
+  };
+  const list = Array.isArray(branches) ? branches : [];
+  return (
+    <SummaryRow label="分支">
+      {list.length > 0 ? (
+        <div className="mc-sum-branches">
+          {list.map((b) => (
+            <div key={b.target} className="mc-sum-branch">
+              <VarPreview text={rulesText(b)} rows={1} placeholder="恒真" />
+              <span className="mc-sum-branch-target">
+                → {titleOf(b.target)}
+              </span>
+            </div>
+          ))}
+          <div className="mc-sum-branch mc-sum-branch-else">
+            <span className="mc-sum-empty">其余出边 → else</span>
+          </div>
+        </div>
+      ) : (
+        <span className="mc-sum-empty">拖出分支连线后在面板配置条件</span>
+      )}
+    </SummaryRow>
+  );
+}
+
+/** 文本处理（echo）：模板预览 */
+export function TextSummary() {
+  const template = useWatch('template');
+  return (
+    <SummaryRow label="模板">
+      <VarPreview text={template} rows={3} placeholder="模板未填写" />
+    </SummaryRow>
+  );
+}
+
+/** 结束：输出变量名 */
+export function EndSummary() {
+  const outputs = useWatch('outputs');
+  return (
+    <SummaryRow label="输出">
+      {String(outputs ?? '').trim() ? (
+        <Chip>{String(outputs)}</Chip>
+      ) : (
+        <span className="mc-sum-empty">未设置输出变量</span>
+      )}
+    </SummaryRow>
+  );
+}
+
+/** 变量赋值：变量名 + 赋值预览 */
+export function VariableAssignSummary() {
+  const variable = useWatch('variable');
+  const value = useWatch('value');
+  return (
+    <>
+      <SummaryRow label="变量名">
+        {String(variable ?? '').trim() ? (
+          <Chip>{String(variable)}</Chip>
+        ) : (
+          <span className="mc-sum-empty">未填写变量名</span>
+        )}
+      </SummaryRow>
+      <SummaryRow label="赋值">
+        <VarPreview text={value} rows={2} placeholder="赋值未填写" />
+      </SummaryRow>
+    </>
+  );
+}
+
+/** 变量聚合：策略 + 来源 */
+export function VariableAggSummary() {
+  const strategy = String(useWatch('strategy') ?? 'first');
+  const sources = useWatch('sources');
+  return (
+    <>
+      <SummaryRow label="策略">
+        <Chip>{strategy === 'concat' ? '拼接' : '取第一个非空'}</Chip>
+      </SummaryRow>
+      <SummaryRow label="来源">
+        <VarPreview text={sources} rows={2} placeholder="来源未填写" />
+      </SummaryRow>
+    </>
+  );
+}
+
+/** 消息：内容预览 */
+export function MessageSummary() {
+  const content = useWatch('content');
+  return (
+    <SummaryRow label="内容">
+      <VarPreview text={content} rows={3} placeholder="消息内容未填写" />
+    </SummaryRow>
+  );
+}
+
+/** 非执行类型 badge（intent / database / variable-assign / variable-agg / message：后端执行器尚不支持） */
+export function NotExecutableBadge() {
+  return <span className="mc-exec-badge">暂不支持执行</span>;
 }

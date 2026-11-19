@@ -457,15 +457,18 @@
   font-family: 'SF Mono', Menlo, Consolas, monospace;
 }
 
-/* ---------- 试运行底部抽屉（Dify 预览样式：输入左 / 结果右） ---------- */
+/* ---------- 预览面板（Dify 同款：右侧滑出，预览打开时画布右缩让位） ---------- */
 .testrun-dock {
-  flex-shrink: 0;
+  position: fixed;
+  top: 52px;
+  right: 0;
+  bottom: 0;
+  width: 420px;
   display: flex;
   flex-direction: column;
-  height: 360px;
-  border-top: 1px solid var(--mc-border);
+  border-left: 1px solid var(--mc-border);
   background: var(--mc-bg-container);
-  z-index: 5;
+  z-index: 100; /* 低于节点配置 Drawer（antd 1000），两者同时打开时 antd push 负责错位 */
 }
 
 .testrun-dock-head {
@@ -487,22 +490,19 @@
 
 .testrun-dock-columns {
   display: flex;
+  flex-direction: column;
   height: 100%;
-  gap: 0;
 }
 
 .testrun-dock-left {
-  width: 360px;
   flex-shrink: 0;
-  border-right: 1px solid var(--mc-border);
   padding: 14px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  border-bottom: 1px solid var(--mc-border);
 }
 
 .testrun-dock-right {
   flex: 1;
-  min-width: 0;
+  min-height: 0;
   padding: 14px 16px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -733,10 +733,6 @@
   box-shadow: 0 4px 12px rgb(20 20 40 / 12%);
 }
 
-.node-add-panel-icon {
-  color: #fff;
-}
-
 .node-add-panel-head {
   padding: 8px;
   border-bottom: 1px solid var(--mc-border);
@@ -764,6 +760,7 @@
 .node-add-panel-icon {
   width: 22px;
   height: 22px;
+  color: #fff;
   border-radius: 3px;
   display: flex;
   align-items: center;
@@ -811,10 +808,72 @@
   position: relative;
 }
 
-/* minimap 插件容器是 position:fixed 视口右下（inline right:30 bottom:70），试运行
-   底部抽屉（320px）打开时会被盖住 —— 上移让位；!important 覆盖插件 inline 样式 */
+/* 右侧面板打开时的让位（minimap 插件是 fixed 视口右下 inline 定位，!important 覆盖）：
+   从左至右 minimap → 节点配置面板(460) → 预览面板(420) */
+/* 节点面板打开时画布同样右缩（与预览一致）：minimap/缩放条跟随画布右缘让位 */
+.wf-body.panel-open .wf-canvas-wrap {
+  margin-right: 460px;
+}
+
+.wf-body.testrun-open .wf-canvas-wrap {
+  margin-right: 420px;
+}
+
+.wf-body.panel-open.testrun-open .wf-canvas-wrap {
+  margin-right: 880px;
+}
+
 .wf-body.testrun-open .minimap-container {
-  bottom: 340px !important;
+  right: 450px !important;
+}
+
+.wf-body.panel-open .minimap-container {
+  right: 490px !important;
+}
+
+.wf-body.panel-open.testrun-open .minimap-container {
+  right: 910px !important;
+}
+
+/* 节点配置面板：与预览面板完全同款的自定义 fixed 面板
+   （替换 antd Drawer：portal + 动画 + z 1000 曾导致层级不平/打开抖动卡顿） */
+.node-config-panel {
+  position: fixed;
+  top: 52px;
+  right: 0;
+  bottom: 0;
+  width: 460px;
+  display: flex;
+  flex-direction: column;
+  background: var(--mc-bg-container);
+  border-left: 1px solid var(--mc-border);
+  border-right: 1px solid var(--mc-border);
+  z-index: 100; /* 与预览面板平级 */
+}
+
+/* 预览面板（420px）同时打开时整体左移让出右缘（从左至右 minimap→节点面板→预览） */
+.node-config-panel.shifted {
+  right: 420px;
+}
+
+.node-config-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 0 8px 0 14px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--mc-border);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.node-config-panel-body {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* ---------- 变量自动补全 ---------- */
@@ -972,10 +1031,54 @@
   color: var(--mc-text-tertiary);
 }
 
-/* ---------- 画布工具条 ---------- */
-.canvas-toolbar {
+/* ---------- 画布悬浮工具条（左上：模式/添加/注释/整理） ---------- */
+.canvas-float-bar {
   position: absolute;
+  top: 50%;
   left: 12px;
+  z-index: 20;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: var(--mc-bg-container);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  box-shadow: var(--mc-shadow);
+}
+
+.canvas-float-bar .float-bar-btn {
+  width: 32px;
+  height: 32px;
+  color: var(--mc-text-secondary);
+}
+
+.canvas-float-bar .float-bar-btn.active {
+  color: var(--mc-primary);
+  background: var(--mc-primary-bg);
+}
+
+.float-bar-note-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* 节点选择弹层（工具条「+」弹出；分组行复用 wf-palette-* 样式） */
+.node-picker {
+  width: 240px;
+}
+
+.node-picker-body {
+  max-height: 320px;
+  margin-top: 8px;
+  overflow: auto;
+}
+
+/* ---------- 画布右下 cluster（撤销重做/缩放/适应） ---------- */
+.canvas-zoom-cluster {
+  position: absolute;
+  right: 12px;
   bottom: 12px;
   z-index: 20;
   display: flex;
@@ -987,12 +1090,15 @@
   padding: 2px 6px;
 }
 
+.canvas-zoom-cluster .ant-btn {
+  padding-inline: 6px;
+}
+
 .canvas-toolbar-zoom {
   min-width: 44px;
   text-align: center;
   font-size: 12px;
   color: var(--mc-text-secondary);
-  cursor: pointer;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1001,6 +1107,154 @@
   height: 14px;
   background: var(--mc-border);
   margin: 0 4px;
+}
+
+/* ---------- 便签放置模式 ---------- */
+.wf-canvas-wrap.note-placing .wf-canvas {
+  cursor: crosshair;
+}
+
+.note-placing-tip {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  z-index: 30;
+  padding: 6px 14px;
+  font-size: 12px;
+  color: var(--mc-primary);
+  background: var(--mc-primary-bg);
+  border: 1px solid var(--mc-primary);
+  border-radius: 4px;
+  transform: translateX(-50%);
+}
+
+/* ---------- 便签色卡（data-note-color 由 base-node 写入） ---------- */
+.mc-node[data-node-type='note'][data-note-color='yellow'] {
+  background: #fffbe6;
+}
+
+.mc-node[data-node-type='note'][data-note-color='green'] {
+  background: #f0faf1;
+}
+
+.mc-node[data-node-type='note'][data-note-color='blue'] {
+  background: #f0f7ff;
+}
+
+.mc-node[data-node-type='note'][data-note-color='pink'] {
+  background: #fff1f3;
+}
+
+.mc-note-colors {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.mc-note-dot {
+  width: 12px;
+  height: 12px;
+  cursor: pointer;
+  border: 1px solid var(--mc-border-strong);
+  border-radius: 50%;
+}
+
+.mc-note-dot.dot-yellow {
+  background: #ffe58f;
+}
+
+.mc-note-dot.dot-green {
+  background: #b7eb8f;
+}
+
+.mc-note-dot.dot-blue {
+  background: #91caff;
+}
+
+.mc-note-dot.dot-pink {
+  background: #ffadd2;
+}
+
+/* ---------- 试运行状态角标（节点右上角） ---------- */
+.mc-run-badge {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  z-index: 5;
+  font-size: 15px;
+  line-height: 1;
+  background: var(--mc-bg-container);
+  border-radius: 50%;
+}
+
+.mc-run-badge.run-success {
+  color: var(--mc-success);
+}
+
+.mc-run-badge.run-failed {
+  color: var(--mc-error);
+}
+
+.mc-run-badge.run-running {
+  color: var(--mc-primary);
+}
+
+.mc-run-badge.run-skipped {
+  color: var(--mc-text-tertiary);
+}
+
+/* ---------- 非执行类型 badge ---------- */
+.mc-exec-badge {
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--mc-text-tertiary);
+  background: var(--mc-fill-quaternary);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+/* ---------- 检查清单 ---------- */
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.checklist-item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--mc-bg-subtle);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+.checklist-item-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.checklist-item-msg {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+}
+
+/* ---------- 条件摘要行（画布摘要卡内） ---------- */
+.mc-sum-branches {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+/* ---------- 面板辅助说明 ---------- */
+.mc-panel-hint {
+  margin: -8px 0 12px;
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
 }
 
 /* 工具条「?」快捷操作说明 */
@@ -1068,9 +1322,7 @@
 }
 
 /* 节点 hover 时端口稍放大提示可连线（端口渲染为节点的兄弟元素） */
-.mc-node:hover
-  ~ .workflow-port-render:not(.hovered)
-  .bg:not(.hasError) {
+.mc-node:hover ~ .workflow-port-render:not(.hovered) .bg:not(.hasError) {
   transform: scale(0.6, 0.6);
 }
 

@@ -45,47 +45,56 @@ export interface NodeKindMeta {
   icon: ReactNode;
   color: string;
   description: string;
+  /** M3 起后端执行器支持的类型（false = 摘要卡/面板打「暂不支持执行」badge） */
+  executable?: boolean;
 }
 
 export const NODE_KIND_META: Record<WorkflowNodeTypeValue, NodeKindMeta> = {
   start: {
     title: '开始',
+    executable: true,
     icon: <PlayCircleOutlined />,
     color: '#2b9d8f',
     description: '定义工作流的输入参数',
   },
   end: {
     title: '结束',
+    executable: true,
     icon: <FlagOutlined />,
     color: '#5147e5',
     description: '返回工作流的最终输出',
   },
   llm: {
     title: '大模型',
+    executable: true,
     icon: <RobotOutlined />,
     color: '#6a8dff',
     description: '调用大模型处理输入并生成内容',
   },
   plugin: {
     title: '插件',
+    executable: true,
     icon: <ApiOutlined />,
     color: '#ed8936',
     description: '调用外部插件能力（如搜索、天气）',
   },
   condition: {
     title: '条件分支',
+    executable: true,
     icon: <BranchesOutlined />,
     color: '#d53f8c',
     description: '按表达式走不同分支',
   },
   code: {
     title: '代码',
+    executable: true,
     icon: <CodeOutlined />,
     color: '#38b2ac',
     description: '执行一段 JS/Python 处理数据',
   },
   knowledge: {
     title: '知识库',
+    executable: true,
     icon: <BookOutlined />,
     color: '#805ad5',
     description: '从知识库检索相关内容（RAG）',
@@ -104,6 +113,7 @@ export const NODE_KIND_META: Record<WorkflowNodeTypeValue, NodeKindMeta> = {
   },
   text: {
     title: '文本处理',
+    executable: true,
     icon: <FileTextOutlined />,
     color: '#718096',
     description: '对文本做拼接/截断/模板渲染',
@@ -122,6 +132,7 @@ export const NODE_KIND_META: Record<WorkflowNodeTypeValue, NodeKindMeta> = {
   },
   http: {
     title: 'HTTP 请求',
+    executable: true,
     icon: <GlobalOutlined />,
     color: '#2c7a7b',
     description: '调用外部 HTTP 接口',
@@ -158,4 +169,6 @@ export const ADDABLE_NODE_TYPES: WorkflowNodeTypeValue[] = [
 ];
 
 /** 仅编辑器可见的类型：不进执行器、试运行不警告、不参与连线校验 */
-export const EDITOR_ONLY_TYPES: WorkflowNodeTypeValue[] = [WorkflowNodeType.Note];
+export const EDITOR_ONLY_TYPES: WorkflowNodeTypeValue[] = [
+  WorkflowNodeType.Note,
+];

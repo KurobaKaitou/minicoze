@@ -84,8 +84,7 @@ export function CanvasContextMenu({ registerHandlers, onOpenDetail }: Props) {
         : undefined;
       const json = node?.toJSON() as { data?: { title?: string } } | undefined;
       const meta = node?.getNodeMeta() as
-        | { deleteDisable?: boolean; copyDisable?: boolean }
-        | undefined;
+        { deleteDisable?: boolean; copyDisable?: boolean } | undefined;
       setKeyword('');
       setMenu({
         x: e.clientX,

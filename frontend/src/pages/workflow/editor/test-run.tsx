@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Empty, Input, InputNumber, Segmented, Select, App } from 'antd';
+import {
+  Button,
+  Empty,
+  Input,
+  InputNumber,
+  Segmented,
+  Select,
+  App,
+} from 'antd';
 import {
   AimOutlined,
   CaretRightOutlined,
@@ -14,6 +22,7 @@ import { useClientContext } from '@flowgram.ai/free-layout-editor';
 import { formatTime } from '@/utils/format';
 import type { WorkflowGraphJSON } from '@/service/types';
 import {
+  executableNodeIdsOf,
   NODE_RUN_STATUS,
   startInputsOf,
   toCanvasDocJSON,
@@ -21,10 +30,7 @@ import {
   validateGraph,
   workflowApi,
 } from '@/service/workflow';
-import type {
-  StartInputInfo,
-  WorkflowExecutionInfo,
-} from '@/service/workflow';
+import type { StartInputInfo, WorkflowExecutionInfo } from '@/service/workflow';
 import { useRunStatusStore } from '@/stores/run-status';
 import { NODE_KIND_META, type WorkflowNodeTypeValue } from './nodes/constants';
 
@@ -137,7 +143,8 @@ function formInputsToObject(
     const raw = values[item.name] ?? item.default;
     if (item.type === 'number') {
       const n = Number(String(raw ?? '').trim());
-      out[item.name] = Number.isFinite(n) && String(raw ?? '').trim() !== '' ? n : 0;
+      out[item.name] =
+        Number.isFinite(n) && String(raw ?? '').trim() !== '' ? n : 0;
     } else if (item.type === 'boolean') {
       out[item.name] = String(raw ?? '').trim() === 'true';
     } else {
@@ -159,7 +166,7 @@ export function TestRunDrawer({ open, onClose, workflowId, commitRef }: Props) {
     <div className="testrun-dock">
       <div className="testrun-dock-head">
         <span>
-          <CaretRightOutlined style={{ color: 'var(--mc-primary)' }} /> 试运行
+          <CaretRightOutlined style={{ color: 'var(--mc-primary)' }} /> 预览
         </span>
         <Button
           type="text"
@@ -341,6 +348,12 @@ function TestRunContent({
     setFinishedAt(null);
     setExpandedOutputs(new Set());
     clearRunStatuses();
+    // 过程反馈：执行子树全部先置 running（后端同步返回，结束后按 seq 落终态）
+    setRunStatuses(
+      Object.fromEntries(
+        executableNodeIdsOf(graph).map((id) => [id, NODE_RUN_STATUS.RUNNING]),
+      ),
+    );
     try {
       // 试运行执行的是不可变快照 —— 先自动保存落库，拿到当前 commit_id
       const commitId = await ensureSave();
@@ -378,292 +391,298 @@ function TestRunContent({
     <div className="testrun-dock-columns">
       <div className="testrun-dock-left">
         {unsupported.length === 0 && (
-        <div className="testrun-section">
-          <div className="testrun-section-title">
-            开始节点输入
-            {formAvailable && (
-              <span style={{ float: 'right' }}>
-                <Segmented
-                  size="small"
-                  value={inputMode}
-                  onChange={(v) => setInputMode(v as 'form' | 'json')}
-                  options={[
-                    { value: 'form', label: '表单' },
-                    { value: 'json', label: 'JSON' },
-                  ]}
-                />
-              </span>
-            )}
-          </div>
-
-          {formAvailable && inputMode === 'form' ? (
-            <div className="testrun-form">
-              {declaredInputs.map((item) => (
-                <div key={item.name} className="testrun-form-row">
-                  <span className="testrun-form-name" title={item.type}>
-                    {item.required && <b className="testrun-form-req">*</b>}
-                    {item.name}
-                  </span>
-                  {item.type === 'number' ? (
-                    <InputNumber
-                      size="small"
-                      style={{ width: '100%' }}
-                      value={
-                        formInputs[item.name] !== undefined &&
-                        formInputs[item.name] !== ''
-                          ? Number(formInputs[item.name])
-                          : item.default
-                            ? Number(item.default)
-                            : undefined
-                      }
-                      onChange={(v) =>
-                        setFormInputs((prev) => ({
-                          ...prev,
-                          [item.name]: v === null ? '' : String(v),
-                        }))
-                      }
-                    />
-                  ) : item.type === 'boolean' ? (
-                    <Select
-                      size="small"
-                      style={{ width: '100%' }}
-                      value={
-                        (formInputs[item.name] ?? item.default) === 'true'
-                      }
-                      onChange={(v) =>
-                        setFormInputs((prev) => ({
-                          ...prev,
-                          [item.name]: v ? 'true' : 'false',
-                        }))
-                      }
-                      options={[
-                        { value: true, label: 'true' },
-                        { value: false, label: 'false' },
-                      ]}
-                    />
-                  ) : (
-                    <Input
-                      size="small"
-                      placeholder={item.default || '请输入'}
-                      value={formInputs[item.name] ?? ''}
-                      onChange={(e) =>
-                        setFormInputs((prev) => ({
-                          ...prev,
-                          [item.name]: e.target.value,
-                        }))
-                      }
-                    />
-                  )}
-                </div>
-              ))}
-              <div
-                className="text-tertiary"
-                style={{ fontSize: 11, marginTop: 6 }}
-              >
-                控件按开始节点声明的入参自动生成，default 预填
-              </div>
-            </div>
-          ) : (
-            <>
-              <Input.TextArea
-                rows={3}
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                placeholder='{"x": "go"}'
-                style={{ fontFamily: 'monospace', fontSize: 12 }}
-              />
+          <div className="testrun-section">
+            <div className="testrun-section-title">
+              开始节点输入
               {formAvailable && (
-                <Button
-                  size="small"
-                  type="link"
-                  style={{ float: 'right', padding: 0, height: 'auto' }}
-                  onClick={() =>
-                    setInputText(inputTemplateOf(declaredStartInputs(graphOf())))
-                  }
-                >
-                  按声明生成
-                </Button>
+                <span style={{ float: 'right' }}>
+                  <Segmented
+                    size="small"
+                    value={inputMode}
+                    onChange={(v) => setInputMode(v as 'form' | 'json')}
+                    options={[
+                      { value: 'form', label: '表单' },
+                      { value: 'json', label: 'JSON' },
+                    ]}
+                  />
+                </span>
               )}
-            </>
-          )}
-          <div className="text-tertiary" style={{ fontSize: 11, marginTop: 6 }}>
-            支持 开始 / 文本处理 / 条件分支 / 结束 / 大模型 / 知识库 / 插件；
-            {'{{}}'} 变量按上游节点输出解析（最近上游优先，也可写
-            {' {{nodeId.answer}} '} 指定节点）
-          </div>
-        </div>
-      )}
+            </div>
 
-      {unsupported.length > 0 && (
-        <div className="testrun-section">
-          <div
-            className="testrun-node-error"
-            style={{ display: 'block', marginBottom: 12 }}
-          >
-            <ExclamationCircleFilled /> 画布含 {unsupported.length} 个暂不支持
-            试运行的节点（{unsupported.map((n) => n.title).join('、')}），后续批次补齐后放开
+            {formAvailable && inputMode === 'form' ? (
+              <div className="testrun-form">
+                {declaredInputs.map((item) => (
+                  <div key={item.name} className="testrun-form-row">
+                    <span className="testrun-form-name" title={item.type}>
+                      {item.required && <b className="testrun-form-req">*</b>}
+                      {item.name}
+                    </span>
+                    {item.type === 'number' ? (
+                      <InputNumber
+                        size="small"
+                        style={{ width: '100%' }}
+                        value={
+                          formInputs[item.name] !== undefined &&
+                          formInputs[item.name] !== ''
+                            ? Number(formInputs[item.name])
+                            : item.default
+                              ? Number(item.default)
+                              : undefined
+                        }
+                        onChange={(v) =>
+                          setFormInputs((prev) => ({
+                            ...prev,
+                            [item.name]: v === null ? '' : String(v),
+                          }))
+                        }
+                      />
+                    ) : item.type === 'boolean' ? (
+                      <Select
+                        size="small"
+                        style={{ width: '100%' }}
+                        value={
+                          (formInputs[item.name] ?? item.default) === 'true'
+                        }
+                        onChange={(v) =>
+                          setFormInputs((prev) => ({
+                            ...prev,
+                            [item.name]: v ? 'true' : 'false',
+                          }))
+                        }
+                        options={[
+                          { value: true, label: 'true' },
+                          { value: false, label: 'false' },
+                        ]}
+                      />
+                    ) : (
+                      <Input
+                        size="small"
+                        placeholder={item.default || '请输入'}
+                        value={formInputs[item.name] ?? ''}
+                        onChange={(e) =>
+                          setFormInputs((prev) => ({
+                            ...prev,
+                            [item.name]: e.target.value,
+                          }))
+                        }
+                      />
+                    )}
+                  </div>
+                ))}
+                <div
+                  className="text-tertiary"
+                  style={{ fontSize: 11, marginTop: 6 }}
+                >
+                  控件按开始节点声明的入参自动生成，default 预填
+                </div>
+              </div>
+            ) : (
+              <>
+                <Input.TextArea
+                  rows={3}
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  placeholder='{"x": "go"}'
+                  style={{ fontFamily: 'monospace', fontSize: 12 }}
+                />
+                {formAvailable && (
+                  <Button
+                    size="small"
+                    type="link"
+                    style={{ float: 'right', padding: 0, height: 'auto' }}
+                    onClick={() =>
+                      setInputText(
+                        inputTemplateOf(declaredStartInputs(graphOf())),
+                      )
+                    }
+                  >
+                    按声明生成
+                  </Button>
+                )}
+              </>
+            )}
+            <div
+              className="text-tertiary"
+              style={{ fontSize: 11, marginTop: 6 }}
+            >
+              支持 开始 / 文本处理 / 条件分支 / 结束 / 大模型 / 知识库 / 插件；
+              {'{{}}'} 变量按上游节点输出解析（最近上游优先，也可写
+              {' {{nodeId.answer}} '} 指定节点）
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <Button
-        type="primary"
-        block
-        icon={<CaretRightOutlined />}
-        loading={running}
-        onClick={run}
-        disabled={unsupported.length > 0}
-        style={{ marginBottom: 12 }}
-      >
-        运行
-      </Button>
+        {unsupported.length > 0 && (
+          <div className="testrun-section">
+            <div
+              className="testrun-node-error"
+              style={{ display: 'block', marginBottom: 12 }}
+            >
+              <ExclamationCircleFilled /> 画布含 {unsupported.length} 个暂不支持
+              试运行的节点（{unsupported.map((n) => n.title).join('、')}
+              ），后续批次补齐后放开
+            </div>
+          </div>
+        )}
+
+        <Button
+          type="primary"
+          block
+          icon={<CaretRightOutlined />}
+          loading={running}
+          onClick={run}
+          disabled={unsupported.length > 0}
+          style={{ marginBottom: 12 }}
+        >
+          运行
+        </Button>
       </div>
       <div className="testrun-dock-right">
-      <div className="testrun-section">
-        <div className="testrun-section-title">执行过程</div>
-        {nodeRuns.length === 0 ? (
-          <Empty
-            description="点击「运行」开始试跑"
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-          />
-        ) : (
-          <div className="testrun-node-list">
-            {nodeRuns.map((n) => {
-              const meta =
-                NODE_KIND_META[
-                  (n.node_type === 'echo'
-                    ? 'text'
-                    : n.node_type) as WorkflowNodeTypeValue
-                ];
-              const statusMeta = NODE_STATUS_META[n.status];
-              const duration =
-                n.finished_at > 0 && n.started_at > 0
-                  ? `${n.finished_at - n.started_at}ms`
-                  : null;
-              const output = nodeOutputOf(n);
-              const warnings = nodeWarningsOf(n);
-              return (
-                <div
-                  key={n.id}
-                  className={`testrun-node ${
-                    n.status === NODE_RUN_STATUS.OK
-                      ? 'succeeded'
-                      : n.status === NODE_RUN_STATUS.FAILED
-                        ? 'failed'
-                        : 'skipped'
-                  }`}
-                >
-                  <div className="testrun-node-head">
-                    <span
-                      className="testrun-node-icon"
-                      style={{ background: meta?.color }}
-                    >
-                      {meta?.icon ?? '⚙️'}
-                    </span>
-                    <span className="testrun-node-title">
-                      {meta?.title ?? n.node_id}
-                    </span>
-                    <Button
-                      size="small"
-                      type="text"
-                      icon={<AimOutlined />}
-                      title="在画布中定位该节点"
-                      className="testrun-node-locate"
-                      onClick={() => locateNode(n.node_id)}
-                    />
-                    <span style={{ marginLeft: 'auto' }}>
-                      <StatusTag dot tone={statusMeta.tone}>
-                        {statusMeta.label}
-                      </StatusTag>
-                    </span>
-                  </div>
-                  {duration && (
-                    <span className="testrun-node-duration">{duration}</span>
-                  )}
-                  {warnings.length > 0 && (
-                    <div className="testrun-node-warnings">
-                      {warnings.map((w) => (
-                        <span key={w} className="testrun-node-warning">
-                          {w}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {n.error && (
-                    <div className="testrun-node-error">
-                      <ExclamationCircleFilled /> {n.error}
-                      <Button
-                        size="small"
-                        icon={<RedoOutlined />}
-                        disabled={running}
-                        onClick={run}
+        <div className="testrun-section">
+          <div className="testrun-section-title">执行过程</div>
+          {nodeRuns.length === 0 ? (
+            <Empty
+              description="点击「运行」开始试跑"
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+            />
+          ) : (
+            <div className="testrun-node-list">
+              {nodeRuns.map((n) => {
+                const meta =
+                  NODE_KIND_META[
+                    (n.node_type === 'echo'
+                      ? 'text'
+                      : n.node_type) as WorkflowNodeTypeValue
+                  ];
+                const statusMeta = NODE_STATUS_META[n.status];
+                const duration =
+                  n.finished_at > 0 && n.started_at > 0
+                    ? `${n.finished_at - n.started_at}ms`
+                    : null;
+                const output = nodeOutputOf(n);
+                const warnings = nodeWarningsOf(n);
+                return (
+                  <div
+                    key={n.id}
+                    className={`testrun-node ${
+                      n.status === NODE_RUN_STATUS.OK
+                        ? 'succeeded'
+                        : n.status === NODE_RUN_STATUS.FAILED
+                          ? 'failed'
+                          : 'skipped'
+                    }`}
+                  >
+                    <div className="testrun-node-head">
+                      <span
+                        className="testrun-node-icon"
+                        style={{ background: meta?.color }}
                       >
-                        重试
-                      </Button>
-                    </div>
-                  )}
-                  {output && (
-                    <>
+                        {meta?.icon ?? '⚙️'}
+                      </span>
+                      <span className="testrun-node-title">
+                        {meta?.title ?? n.node_id}
+                      </span>
                       <Button
                         size="small"
                         type="text"
-                        className="testrun-node-output-toggle"
-                        onClick={() => toggleOutput(n.id)}
-                      >
-                        {expandedOutputs.has(n.id) ? (
-                          <UpOutlined />
-                        ) : (
-                          <DownOutlined />
+                        icon={<AimOutlined />}
+                        title="在画布中定位该节点"
+                        className="testrun-node-locate"
+                        onClick={() => locateNode(n.node_id)}
+                      />
+                      <span style={{ marginLeft: 'auto' }}>
+                        <StatusTag dot tone={statusMeta.tone}>
+                          {statusMeta.label}
+                        </StatusTag>
+                      </span>
+                    </div>
+                    {duration && (
+                      <span className="testrun-node-duration">{duration}</span>
+                    )}
+                    {warnings.length > 0 && (
+                      <div className="testrun-node-warnings">
+                        {warnings.map((w) => (
+                          <span key={w} className="testrun-node-warning">
+                            {w}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {n.error && (
+                      <div className="testrun-node-error">
+                        <ExclamationCircleFilled /> {n.error}
+                        <Button
+                          size="small"
+                          icon={<RedoOutlined />}
+                          disabled={running}
+                          onClick={run}
+                        >
+                          重试
+                        </Button>
+                      </div>
+                    )}
+                    {output && (
+                      <>
+                        <Button
+                          size="small"
+                          type="text"
+                          className="testrun-node-output-toggle"
+                          onClick={() => toggleOutput(n.id)}
+                        >
+                          {expandedOutputs.has(n.id) ? (
+                            <UpOutlined />
+                          ) : (
+                            <DownOutlined />
+                          )}
+                          输出
+                        </Button>
+                        {expandedOutputs.has(n.id) && (
+                          <pre className="testrun-node-outputs">{output}</pre>
                         )}
-                        输出
-                      </Button>
-                      {expandedOutputs.has(n.id) && (
-                        <pre className="testrun-node-outputs">{output}</pre>
-                      )}
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {summary && (
-        <div className="testrun-section">
-          <div className="testrun-section-title">
-            执行结果
-            {finishedAt && (
-              <span className="text-tertiary">
-                {' '}
-                {formatTime(finishedAt)}
-                {` · 跳过 ${skippedCount} 节点`}
-              </span>
-            )}
-          </div>
-          <div style={{ marginBottom: 8 }}>
-            <StatusTag
-              dot
-              tone={
-                EXEC_STATUS_META[summary.execution.status]?.tone ?? 'neutral'
-              }
-            >
-              {EXEC_STATUS_META[summary.execution.status]?.label ??
-                summary.execution.status}
-            </StatusTag>
-          </div>
-          {summary.execution.error && (
-            <div className="testrun-node-error" style={{ marginBottom: 8 }}>
-              <ExclamationCircleFilled /> {summary.execution.error}
+                      </>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
-          <pre className="testrun-final">
-            {summary.output_json
-              ? JSON.stringify(JSON.parse(summary.output_json), null, 2)
-              : '—'}
-          </pre>
         </div>
-      )}
+
+        {summary && (
+          <div className="testrun-section">
+            <div className="testrun-section-title">
+              执行结果
+              {finishedAt && (
+                <span className="text-tertiary">
+                  {' '}
+                  {formatTime(finishedAt)}
+                  {` · 跳过 ${skippedCount} 节点`}
+                </span>
+              )}
+            </div>
+            <div style={{ marginBottom: 8 }}>
+              <StatusTag
+                dot
+                tone={
+                  EXEC_STATUS_META[summary.execution.status]?.tone ?? 'neutral'
+                }
+              >
+                {EXEC_STATUS_META[summary.execution.status]?.label ??
+                  summary.execution.status}
+              </StatusTag>
+            </div>
+            {summary.execution.error && (
+              <div className="testrun-node-error" style={{ marginBottom: 8 }}>
+                <ExclamationCircleFilled /> {summary.execution.error}
+              </div>
+            )}
+            <pre className="testrun-final">
+              {summary.output_json
+                ? JSON.stringify(JSON.parse(summary.output_json), null, 2)
+                : '—'}
+            </pre>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,36 +1,28 @@
-/* eslint-disable react-hooks/rules-of-hooks -- FlowGram 的 formMeta.render 会被框架当作组件渲染（官方 demo 同款用法），在 render 内调用 hooks 是合法的 */
 import {
   Field,
-  FieldArray,
   type FormMeta,
-  useClientContext,
   useNodeRender,
 } from '@flowgram.ai/free-layout-editor';
-import { Button, Checkbox, Input, Select } from 'antd';
-import {
-  DeleteOutlined,
-  PlusOutlined,
-  QuestionCircleOutlined,
-} from '@ant-design/icons';
-import { McFormContent, McFormHeader, McFormItem } from './materials';
-import { VariableTextarea } from './variable-textarea';
+import { Input } from 'antd';
+import { QuestionCircleOutlined } from '@ant-design/icons';
+import { McFormContent, McFormHeader } from './materials';
 import { WorkflowNodeType } from './nodes/constants';
 import {
-  CONDITION_OPS,
   CodeSummary,
+  ConditionSummary,
   DatabaseSummary,
+  EndSummary,
   HttpSummary,
   IntentSummary,
   KnowledgeSummary,
   LlmSummary,
+  MessageSummary,
   PluginSummary,
+  StartSummary,
+  TextSummary,
+  VariableAggSummary,
+  VariableAssignSummary,
 } from './node-summary';
-import type { ConditionBranch, ConditionRule } from '@/service/workflow';
-import type { WorkflowGraphJSON } from '@/service/types';
-
-/** 左值/右值支持的路径：input.xxx（运行入参）、nodes.<节点ID>.yyy（上游节点输出） */
-const CONDITION_PATH_HINT =
-  '点分路径：input.xxx 引用运行入参，nodes.<节点ID>.yyy 引用上游节点输出';
 
 /** 节点注册表（对 FlowGram WorkflowNodeRegistry 的宽松封装，便于学习版维护） */
 export interface FlowNodeRegistry {
@@ -44,142 +36,6 @@ export interface FlowNodeRegistry {
 const titleValidate = {
   title: ({ value }: { value?: string }) => (value ? undefined : '标题必填'),
 };
-
-/** 节点内通用的小输入（Field 受控封装，降低样板） */
-function TextField({
-  name,
-  placeholder,
-}: {
-  name: string;
-  placeholder?: string;
-}) {
-  return (
-    <Field name={name}>
-      {({ field: { value, onChange } }) => (
-        <Input
-          size="small"
-          placeholder={placeholder}
-          value={(value as string) ?? ''}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      )}
-    </Field>
-  );
-}
-
-/** OptionsField：字符串选项的下拉（值来自远程/静态列表） */
-function OptionsField({
-  name,
-  options,
-  placeholder,
-}: {
-  name: string;
-  options: { value: string; label: string; disabled?: boolean }[];
-  placeholder?: string;
-}) {
-  return (
-    <Field name={name}>
-      {({ field: { value, onChange } }) => (
-        <Select
-          size="small"
-          allowClear
-          placeholder={placeholder}
-          value={(value as string) || undefined}
-          onChange={(v) => onChange(v ?? '')}
-          options={options}
-          style={{ width: '100%' }}
-        />
-      )}
-    </Field>
-  );
-}
-
-/** 开始节点的输入参数 KV 编辑 */
-function InputsField() {
-  return (
-    <FieldArray name="inputs">
-      {({ field: { value, onChange } }) => {
-        const list =
-          (value as {
-            name?: string;
-            type?: string;
-            required?: boolean;
-            default?: string;
-          }[]) ?? [];
-        return (
-          <div className="mc-kv-list">
-            {list.map((item, idx) => (
-              <div key={idx} className="mc-kv-row">
-                <Input
-                  size="small"
-                  placeholder="变量名"
-                  value={item?.name ?? ''}
-                  onChange={(e) => {
-                    const next = [...list];
-                    next[idx] = { ...next[idx], name: e.target.value };
-                    onChange(next);
-                  }}
-                />
-                <Select
-                  size="small"
-                  style={{ width: 84 }}
-                  value={item?.type ?? 'string'}
-                  onChange={(v) => {
-                    const next = [...list];
-                    next[idx] = { ...next[idx], type: v };
-                    onChange(next);
-                  }}
-                  options={[
-                    { value: 'string', label: 'string' },
-                    { value: 'number', label: 'number' },
-                    { value: 'boolean', label: 'bool' },
-                  ]}
-                />
-                <Checkbox
-                  checked={item?.required ?? false}
-                  onChange={(e) => {
-                    const next = [...list];
-                    next[idx] = { ...next[idx], required: e.target.checked };
-                    onChange(next);
-                  }}
-                >
-                  必填
-                </Checkbox>
-                <Input
-                  size="small"
-                  style={{ width: 72, flexShrink: 0 }}
-                  placeholder="默认值"
-                  value={String(item?.default ?? '')}
-                  onChange={(e) => {
-                    const next = [...list];
-                    next[idx] = { ...next[idx], default: e.target.value };
-                    onChange(next);
-                  }}
-                />
-                <Button
-                  size="small"
-                  type="text"
-                  danger
-                  icon={<DeleteOutlined />}
-                  onClick={() => onChange(list.filter((_, i) => i !== idx))}
-                />
-              </div>
-            ))}
-            <Button
-              size="small"
-              block
-              type="dashed"
-              icon={<PlusOutlined />}
-              onClick={() => onChange([...list, { name: '', required: false }])}
-            >
-              添加参数
-            </Button>
-          </div>
-        );
-      }}
-    </FieldArray>
-  );
-}
 
 /** 节点内当前选中值的只读展示辅助（结束节点引用上游变量名用） */
 function NodeHint({ text }: { text: string }) {
@@ -205,7 +61,7 @@ export const startNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="输入参数">{<InputsField />}</McFormItem>
+          <StartSummary />
         </McFormContent>
       </>
     ),
@@ -228,12 +84,7 @@ export const endNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="输出变量">
-            <TextField
-              name="outputs"
-              placeholder="如 answer（P2 接变量面板）"
-            />
-          </McFormItem>
+          <EndSummary />
           <NodeHint text="结束节点输出工作流最终结果" />
         </McFormContent>
       </>
@@ -282,175 +133,20 @@ export const pluginNodeRegistry: FlowNodeRegistry = {
   },
 };
 
-/**
- * 条件分支的出边 → 分支编辑器：每条出边一行，未配置件的行即 else。
- * 数据模型 data.branches = [{target, group, conditions}]（target = 出边目标节点 id），
- * 保存时经 service.toCanvasDoc 转成 executor 的 config.branches。
- */
-function BranchesField({ nodeId }: { nodeId: string }) {
-  const ctx = useClientContext();
-  return (
-    <Field name="branches">
-      {({ field: { value, onChange } }) => {
-        const branches = (value as ConditionBranch[] | undefined) ?? [];
-        const json = ctx.document.toJSON() as WorkflowGraphJSON;
-        const outTargets = json.edges
-          .filter((e) => e.sourceNodeID === nodeId)
-          .map((e) => e.targetNodeID);
-        const titleOf = (id: string) =>
-          String(json.nodes.find((n) => n.id === id)?.data?.title ?? id);
-        const setBranch = (target: string, next?: ConditionBranch) => {
-          const rest = branches.filter((b) => b.target !== target);
-          onChange(next ? [...rest, next] : rest);
-        };
-        return (
-          <div className="mc-branch-list">
-            {outTargets.length === 0 && (
-              <div className="mc-branch-hint">
-                先从节点右侧锚点拖出分支连线，再回来配置条件
-              </div>
-            )}
-            {outTargets.map((target) => {
-              const branch = branches.find((b) => b.target === target);
-              // 未出现在 branches 里的出边 = else（后端契约：恰好剩一条）
-              if (!branch) {
-                return (
-                  <div key={target} className="mc-branch">
-                    <div className="mc-branch-head">
-                      <span className="mc-branch-target">
-                        → {titleOf(target)}
-                      </span>
-                      <span className="mc-branch-else-tag">else</span>
-                    </div>
-                    <div className="mc-branch-hint">未命中任何分支时走这条</div>
-                  </div>
-                );
-              }
-              const conditions = branch.conditions ?? [];
-              const update = (patch: Partial<ConditionBranch>) =>
-                setBranch(target, { ...branch, ...patch });
-              const patchRule = (i: number, rule: ConditionRule) => {
-                const next = [...conditions];
-                next[i] = rule;
-                update({ conditions: next });
-              };
-              return (
-                <div key={target} className="mc-branch">
-                  <div className="mc-branch-head">
-                    <span className="mc-branch-target">
-                      → {titleOf(target)}
-                    </span>
-                    <Select
-                      size="small"
-                      style={{ width: 64 }}
-                      value={branch.group ?? 'and'}
-                      onChange={(v) => update({ group: v as 'and' | 'or' })}
-                      options={[
-                        { value: 'and', label: '且' },
-                        { value: 'or', label: '或' },
-                      ]}
-                    />
-                    <Button
-                      size="small"
-                      type="text"
-                      icon={<DeleteOutlined />}
-                      title="删除此分支（该出边变为 else）"
-                      onClick={() => setBranch(target)}
-                    />
-                  </div>
-                  {conditions.map((rule, i) => (
-                    <div key={i} className="mc-branch-rule">
-                      <Input
-                        size="small"
-                        placeholder="左值路径"
-                        title={CONDITION_PATH_HINT}
-                        value={rule.left ?? ''}
-                        style={{ flex: 1, minWidth: 90 }}
-                        onChange={(e) =>
-                          patchRule(i, { ...rule, left: e.target.value })
-                        }
-                      />
-                      <Select
-                        size="small"
-                        style={{ width: 90 }}
-                        value={
-                          CONDITION_OPS.some((o) => o.value === rule.op)
-                            ? rule.op
-                            : 'eq'
-                        }
-                        options={CONDITION_OPS}
-                        onChange={(v) => patchRule(i, { ...rule, op: v })}
-                      />
-                      {rule.op !== 'exists' && rule.op !== 'empty' && (
-                        <Input
-                          size="small"
-                          placeholder="右值"
-                          value={rule.right ?? ''}
-                          style={{ flex: 1, minWidth: 70 }}
-                          onChange={(e) =>
-                            patchRule(i, { ...rule, right: e.target.value })
-                          }
-                        />
-                      )}
-                      <Button
-                        size="small"
-                        type="text"
-                        danger
-                        icon={<DeleteOutlined />}
-                        onClick={() =>
-                          update({
-                            conditions: conditions.filter((_, j) => j !== i),
-                          })
-                        }
-                      />
-                    </div>
-                  ))}
-                  <Button
-                    size="small"
-                    type="dashed"
-                    icon={<PlusOutlined />}
-                    style={{ width: '100%' }}
-                    onClick={() =>
-                      update({
-                        conditions: [
-                          ...conditions,
-                          { left: '', op: 'eq', right: '' },
-                        ],
-                      })
-                    }
-                  >
-                    添加条件
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-        );
-      }}
-    </Field>
-  );
-}
-
 export const conditionNodeRegistry: FlowNodeRegistry = {
   type: WorkflowNodeType.Condition,
   meta: {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
   },
   formMeta: {
-    // 分支条件依赖画布出边结构，保留内联编辑（面板里给指引提示）
-    render: () => {
-      const { node } = useNodeRender();
-      return (
-        <>
-          <McFormHeader />
-          <McFormContent>
-            <McFormItem label="分支条件（未配置件的出边作为 else）">
-              <BranchesField nodeId={String(node.id)} />
-            </McFormItem>
-          </McFormContent>
-        </>
-      );
-    },
+    render: () => (
+      <>
+        <McFormHeader />
+        <McFormContent>
+          <ConditionSummary />
+        </McFormContent>
+      </>
+    ),
     validate: titleValidate,
   },
 };
@@ -537,13 +233,7 @@ export const textNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="模板（输入 {{ 引用上游变量）">
-            <VariableTextarea
-              name="template"
-              rows={3}
-              placeholder="{{city}} 的天气是 {{weather}}"
-            />
-          </McFormItem>
+          <TextSummary />
         </McFormContent>
       </>
     ),
@@ -561,12 +251,7 @@ export const variableAssignNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="变量名">
-            <TextField name="variable" placeholder="如 user_city" />
-          </McFormItem>
-          <McFormItem label="赋值（输入 {{ 引用上游变量）">
-            <VariableTextarea name="value" rows={2} placeholder="{{city}}" />
-          </McFormItem>
+          <VariableAssignSummary />
         </McFormContent>
       </>
     ),
@@ -584,22 +269,7 @@ export const variableAggNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="聚合策略">
-            <OptionsField
-              name="strategy"
-              options={[
-                { value: 'first', label: '取第一个非空' },
-                { value: 'concat', label: '拼接' },
-              ]}
-            />
-          </McFormItem>
-          <McFormItem label="来源变量（输入 {{ 引用，逗号分隔）">
-            <VariableTextarea
-              name="sources"
-              rows={2}
-              placeholder="{{answer}}, {{body}}"
-            />
-          </McFormItem>
+          <VariableAggSummary />
         </McFormContent>
       </>
     ),
@@ -635,13 +305,7 @@ export const messageNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="消息内容（输入 {{ 引用上游变量，发送给用户）">
-            <VariableTextarea
-              name="content"
-              rows={3}
-              placeholder="正在为您查询 {{city}} 的天气…"
-            />
-          </McFormItem>
+          <MessageSummary />
         </McFormContent>
       </>
     ),
