@@ -517,8 +517,17 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
   llm `cost = 23` 与 43·27 token × deepseek-flash 定价手算一致）。
   **已知行为**：被跳过的节点没有 `NodeStart` 就没有 `NodeInput`，`input` 落成 `{}`（不是 `{config}`）——
   要在时间线上显示"它本来要做什么"得让 `NodeEnd` 也带 config（M4 按需）。
-- M4 节点级 trace 落 span + SSE `workflow.node.*`（还 v1 的"轨迹里中间步骤不可见"欠账）→
-  M5 试运行 + FlowGram 画布对接真后端（画布前端已存在）。
+- **M4 节点级 trace + 实时进度 🔄（2026-11-20 起）**——目标：还 v1「轨迹里中间步骤不可见」的欠账。
+  **契约与前端已落（assistant）**：`docker/init/15-workflow-span.sql`（`trace_span.execution_id` +
+  `idx_trace_span_execution`，与 `run_id` **互斥**：一个非零另一个必为 0）、IDL `NodeSpan` /
+  `ExecutionSpanData` + `GET /api/workflow/execution/spans`（按 `start_at` 升序）、
+  前端 `pollExecution` 轮询（600ms / 120s 超时，对同步后端也兼容）+ 节点进度实时刷新 +
+  节点耗时与 tokens/cost 展示 + `NodeSpan` 类型 + mock（异步 `finishAt` 模拟 + spans 接口）。
+  **待写（backend）**：`SpanRepository` 加 `CreateNodeSpan` / `FinishSpan` / `ListByExecution`；
+  `Recorder` 按 seq 记 span（NodeStart 插、NodeEnd 更新；**skipped 不产生 span**）；
+  `RunWorkflow` 异步化（立即返回 running + goroutine + recover + 启动补偿遗留 running）；
+  spans handler 与路由；IDL 生成物同步。
+- M5 试运行 + FlowGram 画布对接真后端（画布前端已存在）。
 
 **验收标准**：原验收保留——编排「LLM → 知识检索 → LLM」三节点流，试运行、发布、对话中作为
 智能体的工作流能力被调用，全程执行轨迹可查；**新增**——能对画布工作流跑一次阶段 8 的评测套件，

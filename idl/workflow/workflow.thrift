@@ -251,6 +251,41 @@ struct GetExecutionResponse {
     2: required string msg
     3: required ExecutionDetail data
 }
+
+// ---------------- 节点级 trace（M4）----------------
+// 一个画布节点一条 node span（用 trace_span.execution_id 定位），按 start_at 升序返回。
+// 与 NodeExecution 的分工：node_execution 记「结果」（status / output / error），
+// node span 记「耗时切片」（start / end / duration / tokens / meta）—— M4 的执行时间线读这个。
+// 约定：trace_span 的 run_id 与 execution_id 互斥，workflow 侧 run_id 恒为 0。
+
+struct NodeSpan {
+    1: required i64 id (agw.js_conv = "str", api.js_conv = "true")
+    2: required string node_id
+    3: required string span_type        // 目前恒为 node（llm 等子 span 是后续扩展，用 parent_span_id 挂）
+    4: required string name             // = node_id
+    5: required string status           // ok / error / degraded
+    6: required i64 start_at
+    7: required i64 end_at
+    8: required i64 duration_ms
+    9: required i64 prompt_tokens
+    10: required i64 completion_tokens
+    11: required string meta            // jsonb 文本：{node_type, seq, cost_ms, error}
+}
+
+struct ListExecutionSpansRequest {
+    1: required i64 execution_id (agw.js_conv = "str", api.js_conv = "true")
+}
+
+struct ExecutionSpanData {
+    1: required i64 execution_id (agw.js_conv = "str", api.js_conv = "true")
+    2: required list<NodeSpan> spans   // 按 start_at 升序
+}
+
+struct ListExecutionSpansResponse {
+    1: required i32 code
+    2: required string msg
+    3: required ExecutionSpanData data
+}
 service WorkflowService {
     CreateWorkflowResponse CreateWorkflow(1: CreateWorkflowRequest request) (api.post = "/api/workflow/create")
     GetWorkflowResponse GetWorkflow(1: GetWorkflowRequest request) (api.get = "/api/workflow/get")
@@ -264,4 +299,5 @@ service WorkflowService {
 
     RunWorkflowResponse RunWorkflow(1: RunWorkflowRequest request) (api.post = "/api/workflow/run")
     GetExecutionResponse GetExecution(1: GetExecutionRequest request) (api.get = "/api/workflow/execution/detail")
+    ListExecutionSpansResponse ListExecutionSpans(1: ListExecutionSpansRequest request) (api.get = "/api/workflow/execution/spans")
 }

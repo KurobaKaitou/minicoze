@@ -197,7 +197,17 @@ function metaOf(id: string): WorkflowMeta | undefined {
 /** mock 的执行记录（试运行/详情共享；真后端落在 workflow_execution 表里） */
 const executions = new Map<
   string,
-  { execution: Record<string, unknown>; nodes: Record<string, unknown>[] }
+  {
+    execution: Record<string, unknown>;
+    /** 节点的最终状态；detail 按时间比例揭示，模拟异步执行 */
+    nodes: Record<string, unknown>[];
+    /** 模拟"后台执行完成"的时刻（ms） */
+    finishAt: number;
+    /** 终态：1 success / 2 failed */
+    finalStatus: number;
+    /** 终态的执行输出 JSON 文本 */
+    finalOutput: string;
+  }
 >();
 
 export const workflowHandlers = [
@@ -458,19 +468,29 @@ export const workflowHandlers = [
       started_at: now,
       finished_at: now + 10,
     }));
+    // M4：真后端异步执行（立即返回 running），mock 用 finishAt 模拟后台跑完
+    const finalOutput = JSON.stringify(outputById.get('end') ?? {});
+    const finalStatus = nodeRuns.some((n) => n.status === 2) ? 2 : 1;
+    const finishAt = now + 700;
     const execution = {
       id: executionId,
       workflow_id: body.workflow_id ?? '',
       commit_id: draft.commit_id,
       kind: 1,
-      status: 1,
+      status: 0, // running
       input_json: JSON.stringify(inputObj),
-      output_json: JSON.stringify(outputById.get('end') ?? {}),
+      output_json: '',
       creator_id: '0',
       started_at: now,
-      finished_at: now + 10,
+      finished_at: 0,
     };
-    executions.set(executionId, { execution, nodes: nodeRuns });
+    executions.set(executionId, {
+      execution,
+      nodes: nodeRuns,
+      finishAt,
+      finalStatus,
+      finalOutput,
+    });
     return ok({
       execution,
       output_json: execution.output_json,
@@ -484,9 +504,55 @@ export const workflowHandlers = [
       new URL(request.url).searchParams.get('execution_id') ?? '';
     const record = executions.get(execution_id);
     if (!record) return fail(40411, '执行记录不存在');
+    // 按时间比例揭示节点状态：模拟后台执行，让前端轮询能看到进度
+    const now = Date.now();
+    const finished = now >= record.finishAt;
+    const nodes = [...record.nodes].sort(
+      (a, b) => Number(a.seq) - Number(b.seq),
+    );
+    const startedAt = Number(record.execution.started_at);
+    const window = Math.max(record.finishAt - startedAt, 1);
+    const reveal = finished
+      ? nodes.length
+      : Math.min(
+          nodes.length,
+          Math.floor((nodes.length * (now - startedAt)) / window),
+        );
     return ok({
-      execution: record.execution,
-      nodes: [...record.nodes].sort((a, b) => Number(a.seq) - Number(b.seq)),
+      execution: finished
+        ? {
+            ...record.execution,
+            status: record.finalStatus,
+            output_json: record.finalOutput,
+            finished_at: record.finishAt,
+          }
+        : record.execution,
+      nodes: nodes.map((n, i) =>
+        i < reveal ? n : { ...n, status: 0, finished_at: 0, output_json: '{}' },
+      ),
     });
+  }),
+
+  http.get('/api/workflow/execution/spans', ({ request }) => {
+    const execution_id =
+      new URL(request.url).searchParams.get('execution_id') ?? '';
+    const record = executions.get(execution_id);
+    if (!record) return fail(40411, '执行记录不存在');
+    const spans = [...record.nodes]
+      .sort((a, b) => Number(a.seq) - Number(b.seq))
+      .map((n, i) => ({
+        id: `${execution_id}-s${i}`,
+        node_id: n.node_id,
+        span_type: 'node',
+        name: n.node_id,
+        status: n.status === 2 ? 'error' : n.status === 3 ? 'degraded' : 'ok',
+        start_at: n.started_at,
+        end_at: n.finished_at,
+        duration_ms: Math.max(Number(n.finished_at) - Number(n.started_at), 0),
+        prompt_tokens: n.prompt_tokens ?? 0,
+        completion_tokens: n.completion_tokens ?? 0,
+        meta: JSON.stringify({ node_type: n.node_type, seq: n.seq }),
+      }));
+    return ok({ execution_id, spans });
   }),
 ];

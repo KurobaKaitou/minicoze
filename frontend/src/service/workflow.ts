@@ -792,11 +792,36 @@ export interface WorkflowExecutionDetail {
 
 export interface RunWorkflowResult {
   execution: WorkflowExecutionInfo;
+  /** M4 起执行是异步的：这里可能是空串，结果以 execution/detail 为准 */
   output_json: string;
   /** = 画布节点数 */
   node_total: number;
   /** 分支没走到的节点数 */
   node_skipped: number;
+}
+
+/** 节点级 span（M4）：一个画布节点一条，执行时间线读它 */
+export interface NodeSpan {
+  id: string;
+  node_id: string;
+  /** 目前恒为 node（llm 等子 span 后续用 parent_span_id 挂） */
+  span_type: string;
+  name: string;
+  /** ok / error / degraded */
+  status: string;
+  start_at: number;
+  end_at: number;
+  duration_ms: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  /** jsonb 文本：{node_type, seq, cost_ms, error} */
+  meta: string;
+}
+
+export interface ExecutionSpanData {
+  execution_id: string;
+  /** 按 start_at 升序 */
+  spans: NodeSpan[];
 }
 
 export const workflowApi = {
@@ -846,7 +871,7 @@ export const workflowApi = {
     );
   },
 
-  /** 试运行（M2 同步执行）：commit_id 缺省 = 草稿当前画布；input_json 是 start 节点入参 */
+  /** 试运行：commit_id 缺省 = 草稿当前画布；input_json 是 start 节点入参。M4 起异步返回 running，用 pollExecution 等终态 */
   run: (payload: {
     workflow_id: string;
     commit_id?: string;
@@ -858,7 +883,42 @@ export const workflowApi = {
     get<WorkflowExecutionDetail>(
       `/workflow/execution/detail?execution_id=${encodeURIComponent(executionId)}`,
     ),
+
+  /** 节点级时间线（M4）：一个画布节点一条 node span，按 start_at 升序 */
+  listExecutionSpans: (executionId: string) =>
+    get<ExecutionSpanData>(
+      `/workflow/execution/spans?execution_id=${encodeURIComponent(executionId)}`,
+    ),
 };
+
+/**
+ * 轮询执行详情直到终态（M4 起后端异步执行，`/run` 立即返回 running）。
+ *
+ * 对尚未异步化的后端也兼容：第一次请求就是终态，直接返回。
+ * `onTick` 每轮都触发，页面据此实时刷新节点行与画布状态。
+ */
+export async function pollExecution(
+  executionId: string,
+  options: {
+    /** 轮询间隔，默认 600ms */
+    intervalMs?: number;
+    /** 整体超时，默认 120s */
+    timeoutMs?: number;
+    onTick?: (detail: WorkflowExecutionDetail) => void;
+  } = {},
+): Promise<WorkflowExecutionDetail> {
+  const interval = options.intervalMs ?? 600;
+  const deadline = Date.now() + (options.timeoutMs ?? 120_000);
+  for (;;) {
+    const detail = await workflowApi.getExecution(executionId);
+    options.onTick?.(detail);
+    if (detail.execution.status !== EXECUTION_STATUS.RUNNING) return detail;
+    if (Date.now() > deadline) {
+      throw new Error('试运行超时（轮询 120s 仍未结束）');
+    }
+    await new Promise((resolve) => setTimeout(resolve, interval));
+  }
+}
 
 /** 发布前画布校验：返回错误清单（空数组 = 通过） */
 export interface GraphIssue {

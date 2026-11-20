@@ -23,7 +23,9 @@ import { formatTime } from '@/utils/format';
 import type { WorkflowGraphJSON } from '@/service/types';
 import {
   executableNodeIdsOf,
+  EXECUTION_STATUS,
   NODE_RUN_STATUS,
+  pollExecution,
   startInputsOf,
   toCanvasDocJSON,
   unsupportedNodesOf,
@@ -367,16 +369,29 @@ function TestRunContent({
         input_json: inputJson,
       });
       setSummary(result);
-      const detail = await workflowApi.getExecution(result.execution.id);
+      // M4：后端异步执行，轮询到终态；每轮把节点行与画布高亮刷成最新（这就是执行进度）
+      const detail = await pollExecution(result.execution.id, {
+        onTick: (tick) => {
+          const tickRows = [...(tick.nodes ?? [])].sort(
+            (a, b) => a.seq - b.seq,
+          );
+          setNodeRuns(tickRows);
+          setRunStatuses(
+            Object.fromEntries(tickRows.map((r) => [r.node_id, r.status])),
+          );
+        },
+      });
       const rows = [...(detail.nodes ?? [])].sort((a, b) => a.seq - b.seq);
       setNodeRuns(rows);
       // 结果映射回画布：nodeId → 状态（高亮边框）
       setRunStatuses(
         Object.fromEntries(rows.map((r) => [r.node_id, r.status])),
       );
-      if (result.execution.status === 2) {
+      // 终态以 detail 为准（/run 返回的可能是 running）
+      setSummary({ ...result, execution: detail.execution });
+      if (detail.execution.status === EXECUTION_STATUS.FAILED) {
         message.warning('试运行失败，请查看失败节点的错误信息');
-      } else if (result.execution.status === 1) {
+      } else if (detail.execution.status === EXECUTION_STATUS.SUCCESS) {
         message.success('试运行完成');
       }
       setFinishedAt(Date.now());
@@ -563,6 +578,11 @@ function TestRunContent({
                   n.finished_at > 0 && n.started_at > 0
                     ? `${n.finished_at - n.started_at}ms`
                     : null;
+                // M4：llm 节点的 usage 与成本（cost 是 micro-USD，除以 1e6 得美元）
+                const usageLabel =
+                  (n.prompt_tokens ?? 0) + (n.completion_tokens ?? 0) > 0
+                    ? `${n.prompt_tokens ?? 0}↑ ${n.completion_tokens ?? 0}↓ · $${((n.cost ?? 0) / 1e6).toFixed(6)}`
+                    : null;
                 const output = nodeOutputOf(n);
                 const warnings = nodeWarningsOf(n);
                 return (
@@ -600,8 +620,10 @@ function TestRunContent({
                         </StatusTag>
                       </span>
                     </div>
-                    {duration && (
-                      <span className="testrun-node-duration">{duration}</span>
+                    {(duration || usageLabel) && (
+                      <span className="testrun-node-duration">
+                        {[duration, usageLabel].filter(Boolean).join(' · ')}
+                      </span>
                     )}
                     {warnings.length > 0 && (
                       <div className="testrun-node-warnings">
