@@ -253,6 +253,7 @@ func (r *einoRunnable) Run(ctx context.Context, input map[string]any, sink NodeS
 		out = state
 	}
 	return out, nil
+}
 
 
 func (r *einoRunnable) emitSkipped(rs *runState) {
