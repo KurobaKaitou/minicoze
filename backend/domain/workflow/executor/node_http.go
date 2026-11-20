@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/pkg/conv"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/strs"
 )
 
 const (
@@ -100,7 +101,7 @@ func httpNodeExecute(node *Node, graph *Graph) (nodeExecute, error) {
 	if err != nil {
 		return nil, err
 	}
-	return func(ctx context.Context, state map[string]any) (map[string]any, error) {
+	return func(ctx context.Context, state map[string]any) (map[string]any, nodeMeta, error) {
 		var warnings []string
 		rawURL, urlWarnings := ResolveTemplate(graph, node.ID, config.URL, state)
 		warnings = append(warnings, urlWarnings...)
@@ -112,16 +113,28 @@ func httpNodeExecute(node *Node, graph *Graph) (nodeExecute, error) {
 			warnings = append(warnings, headerWarnings...)
 			headers[name] = resolved
 		}
-
+		if body != "" && headers["Content-Type"] == "" {
+			headers["Content-Type"] = "application/json"
+		}
+		input := map[string]any{
+			"method":  config.Method,
+			"url":     strings.TrimSpace(rawURL),
+			"body":    strs.Truncate(body, maxDebugText),
+			"headers": redactHeaders(headers),
+		}
 		target, err := url.Parse(strings.TrimSpace(rawURL))
 		if err != nil {
-			return state, runtimeError(node.ID, "parse url "+rawURL, err)
+			return state, nodeMeta{
+				Input: input,
+			}, runtimeError(node.ID, "parse url "+rawURL, err)
 		}
 		if target.Scheme != "http" && target.Scheme != "https" {
-			return state, runtimeError(node.ID, "call "+rawURL, fmt.Errorf("url scheme must be http or https"))
+			return state, nodeMeta{
+				Input: input,
+			}, runtimeError(node.ID, "call "+rawURL, fmt.Errorf("url scheme must be http or https"))
 		}
 		if target.Host == "" {
-			return state, runtimeError(node.ID, "call "+rawURL, fmt.Errorf("url host is empty"))
+			return state, nodeMeta{Input: input}, runtimeError(node.ID, "call "+rawURL, fmt.Errorf("url host is empty"))
 		}
 
 		started := time.Now()
@@ -135,10 +148,7 @@ func httpNodeExecute(node *Node, graph *Graph) (nodeExecute, error) {
 		}
 		request, err := http.NewRequestWithContext(reqCtx, config.Method, target.String(), reader)
 		if err != nil {
-			return state, runtimeError(node.ID, "build request", err)
-		}
-		if body != "" && headers["Content-Type"] == "" {
-			headers["Content-Type"] = "application/json"
+			return state, nodeMeta{Input: input}, runtimeError(node.ID, "build request", err)
 		}
 		for name, value := range headers {
 			request.Header.Set(name, value)
@@ -146,18 +156,18 @@ func httpNodeExecute(node *Node, graph *Graph) (nodeExecute, error) {
 
 		resp, err := httpClient.Do(request)
 		if err != nil {
-			return state, runtimeError(node.ID, config.Method+" "+target.String(), err)
+			return state, nodeMeta{Input: input}, runtimeError(node.ID, config.Method+" "+target.String(), err)
 		}
 		defer func() { _ = resp.Body.Close() }()
 
 		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, maxHTTPResponseBytes))
 		costMS := time.Since(started).Milliseconds()
 		if readErr != nil {
-			return state, runtimeError(node.ID, "read response body", readErr)
+			return state, nodeMeta{Input: input}, runtimeError(node.ID, "read response body", readErr)
 		}
 		contentType := resp.Header.Get("Content-Type")
 		if resp.StatusCode >= http.StatusBadRequest {
-			return state, runtimeError(node.ID, config.Method+" "+target.String(),
+			return state, nodeMeta{Input: input}, runtimeError(node.ID, config.Method+" "+target.String(),
 				fmt.Errorf("http %d: %s", resp.StatusCode, truncateForError(string(raw))))
 		}
 
@@ -169,7 +179,7 @@ func httpNodeExecute(node *Node, graph *Graph) (nodeExecute, error) {
 		}
 		mergeWarnings(out, warnings)
 		setNodeOutput(state, node.ID, out)
-		return state, nil
+		return state, nodeMeta{Input: input}, nil
 	}, nil
 }
 

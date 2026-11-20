@@ -28,7 +28,11 @@ func nodeOutputOf(state map[string]any, nodeID string) map[string]any {
 	return out
 }
 
-type nodeExecute func(ctx context.Context, state map[string]any) (map[string]any, error)
+type nodeMeta struct {
+	Input map[string]any
+}
+
+type nodeExecute func(ctx context.Context, state map[string]any) (map[string]any, nodeMeta, error)
 
 func nodeExecuteOf(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
 	switch node.Type {
@@ -54,22 +58,9 @@ func nodeExecuteOf(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
 	}
 }
 
-func builtinNodeExecute(node *Node) (nodeExecute, error) {
-	switch node.Type {
-	case NodeTypeStart:
-		return startNodeExecute(node), nil
-	case NodeTypeEnd:
-		return endNodeExecute(node), nil
-	case NodeTypeEcho:
-		return echoNodeExecute(node), nil
-	default:
-		return nil, errorx.New(errno.ErrWorkflowNodeUnknownCode, errorx.KV("node", node.ID), errorx.KV("type", string(node.Type)))
-	}
-}
-
 func startNodeExecute(node *Node) nodeExecute {
 	declared := parseStartInputs(node.Config)
-	return func(ctx context.Context, state map[string]any) (map[string]any, error) {
+	return func(ctx context.Context, state map[string]any) (map[string]any, nodeMeta, error) {
 		raw, _ := state[StateInputKey].(map[string]any)
 		inputs := make(map[string]any, len(raw)+len(declared))
 		maps.Copy(inputs, raw)
@@ -83,19 +74,19 @@ func startNodeExecute(node *Node) nodeExecute {
 				continue
 			}
 			if input.Required {
-				return state, configError(node.ID, "missing required input %s", input.Name)
+				return state, nodeMeta{}, configError(node.ID, "missing required input %s", input.Name)
 			}
 		}
 		state[StateInputKey] = inputs
 		setNodeOutput(state, node.ID, map[string]any{
 			StateInputKey: inputs,
 		})
-		return state, nil
+		return state, nodeMeta{}, nil
 	}
 }
 
 func endNodeExecute(node *Node) nodeExecute {
-	return func(ctx context.Context, state map[string]any) (map[string]any, error) {
+	return func(ctx context.Context, state map[string]any) (map[string]any, nodeMeta, error) {
 		nodes, _ := state[StateNodesKey].(map[string]any)
 		merged := make(map[string]any, len(nodes))
 		for id, out := range nodes {
@@ -106,24 +97,24 @@ func endNodeExecute(node *Node) nodeExecute {
 		}
 		setNodeOutput(state, node.ID, map[string]any{StateNodesKey: merged})
 		state[StateOutputKey] = merged
-		return state, nil
+		return state, nodeMeta{}, nil
 	}
 }
 func echoNodeExecute(node *Node) nodeExecute {
 	value := node.Config["value"]
-	return func(ctx context.Context, state map[string]any) (map[string]any, error) {
+	return func(ctx context.Context, state map[string]any) (map[string]any, nodeMeta, error) {
 		setNodeOutput(state, node.ID, map[string]any{
 			"value": value,
 		})
-		return state, nil
+		return state, nodeMeta{}, nil
 	}
 }
 
 func conditionNodeExecute(nodeID string, branches []Branch, elseTarget string) nodeExecute {
-	return func(ctx context.Context, state map[string]any) (map[string]any, error) {
+	return func(ctx context.Context, state map[string]any) (map[string]any, nodeMeta, error) {
 		idx, err := EvalBranches(branches, state)
 		if err != nil {
-			return state, err
+			return state, nodeMeta{}, err
 		}
 		target := elseTarget
 		if idx >= 0 {
@@ -135,7 +126,7 @@ func conditionNodeExecute(nodeID string, branches []Branch, elseTarget string) n
 		setNodeOutput(state, nodeID, map[string]any{
 			"branch": target,
 		})
-		return state, nil
+		return state, nodeMeta{}, nil
 	}
 }
 

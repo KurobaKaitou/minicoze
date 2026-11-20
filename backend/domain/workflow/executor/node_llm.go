@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/strs"
 	"github.com/cloudwego/eino/schema"
 )
 
@@ -15,18 +16,25 @@ func llmNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
 	if deps.ChatModel == nil {
 		return nil, configError(node.ID, "llm node is not enabled: chat model factory is not injected")
 	}
-	return func(ctx context.Context, state map[string]any) (map[string]any, error) {
+	return func(ctx context.Context, state map[string]any) (map[string]any, nodeMeta, error) {
 		systemPrompt, warnings := ResolveTemplate(graph, node.ID, config.SystemPrompt, state)
 		prompt, promptWarnings := ResolveTemplate(graph, node.ID, config.Prompt, state)
 		warnings = append(warnings, promptWarnings...)
 
+		input := map[string]any{
+			"model_id": config.ModelID,
+			"prompt":   strs.Truncate(prompt, maxDebugText),
+		}
+		if strings.TrimSpace(config.SystemPrompt) != "" {
+			input["system_prompt"] = strs.Truncate(prompt, maxDebugText)
+		}
 		chatModel, err := deps.ChatModel.Build(ctx, config.ModelID, ModelOptions{
 			Temperature: config.Temperature,
 			TopP:        config.TopP,
 			MaxTokens:   config.MaxTokens,
 		})
 		if err != nil {
-			return state, runtimeError(node.ID, "build chat model", err)
+			return state, nodeMeta{Input: input}, runtimeError(node.ID, "build chat model", err)
 		}
 		messages := make([]*schema.Message, 0, 2)
 		if strings.TrimSpace(systemPrompt) != "" {
@@ -36,7 +44,9 @@ func llmNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
 
 		resp, err := chatModel.Model.Generate(ctx, messages)
 		if err != nil {
-			return state, runtimeError(node.ID, "chat model generate", err)
+			return state, nodeMeta{
+				Input: input,
+			}, runtimeError(node.ID, "chat model generate", err)
 		}
 		out := map[string]any{
 			"answer": "",
@@ -65,6 +75,6 @@ func llmNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
 		}
 		mergeWarnings(out, warnings)
 		setNodeOutput(state, node.ID, out)
-		return state, nil
+		return state, nodeMeta{Input: input}, nil
 	}, nil
 }

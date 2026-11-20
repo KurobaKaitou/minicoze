@@ -305,17 +305,20 @@ func executionDo2To(executionDO *entity.Execution) *workflow.WorkflowExecution {
 
 func nodeExecutionDo2To(nodeExecutionDO *entity.NodeExecution) *workflow.NodeExecution {
 	return &workflow.NodeExecution{
-		ID:          nodeExecutionDO.ID,
-		ExecutionID: nodeExecutionDO.ExecutionID,
-		NodeID:      nodeExecutionDO.NodeID,
-		NodeType:    nodeExecutionDO.NodeType,
-		Seq:         nodeExecutionDO.Seq,
-		Status:      int32(nodeExecutionDO.Status),
-		InputJSON:   jsonString(nodeExecutionDO.Input),
-		OutputJSON:  jsonString(nodeExecutionDO.Output),
-		Error:       optionalString(nodeExecutionDO.Error),
-		StartedAt:   nodeExecutionDO.StartedAt,
-		FinishedAt:  nodeExecutionDO.FinishedAt,
+		ID:               nodeExecutionDO.ID,
+		ExecutionID:      nodeExecutionDO.ExecutionID,
+		NodeID:           nodeExecutionDO.NodeID,
+		NodeType:         nodeExecutionDO.NodeType,
+		Seq:              nodeExecutionDO.Seq,
+		Status:           int32(nodeExecutionDO.Status),
+		InputJSON:        jsonString(nodeExecutionDO.Input),
+		OutputJSON:       jsonString(nodeExecutionDO.Output),
+		Error:            optionalString(nodeExecutionDO.Error),
+		PromptTokens:     nodeExecutionDO.PromptTokens,
+		CompletionTokens: nodeExecutionDO.CompletionTokens,
+		Cost:             nodeExecutionDO.Cost,
+		StartedAt:        nodeExecutionDO.StartedAt,
+		FinishedAt:       nodeExecutionDO.FinishedAt,
 	}
 }
 

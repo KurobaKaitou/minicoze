@@ -6774,8 +6774,10 @@ func (p *ListSnapshotsResponse) String() string {
 
 // ---------------- 试运行 / 执行追踪（M1b + M2）----------------
 //
-// status 与库里一致：workflow_execution 0 running / 1 success / 2 failed / 3 cancelled；
+// status 与库里一致（两张表都是 0 起始，见 docker/init/14-workflow-execution.sql）：
+// workflow_execution 0 running / 1 success / 2 failed / 3 cancelled；
 // node_execution 0 running / 1 success / 2 failed / 3 skipped（executor 侧是字符串，落库时映射）。
+// 注意：这是全仓唯一 0 起始的状态枚举（历史原因），新表不要仿效。
 // 一次执行
 type WorkflowExecution struct {
 	ID         int64 `thrift:"id,1,required" form:"id,required" json:"id,string,required" query:"id,required"`
@@ -7469,13 +7471,16 @@ type NodeExecution struct {
 	NodeID      string `thrift:"node_id,3,required" form:"node_id,required" json:"node_id,required" query:"node_id,required"`
 	NodeType    string `thrift:"node_type,4,required" form:"node_type,required" json:"node_type,required" query:"node_type,required"`
 	// 时间线排序键（= 编译期拓扑序下标）
-	Seq        int32   `thrift:"seq,5,required" form:"seq,required" json:"seq,required" query:"seq,required"`
-	Status     int32   `thrift:"status,6,required" form:"status,required" json:"status,required" query:"status,required"`
-	InputJSON  string  `thrift:"input_json,7,required" form:"input_json,required" json:"input_json,required" query:"input_json,required"`
-	OutputJSON string  `thrift:"output_json,8,required" form:"output_json,required" json:"output_json,required" query:"output_json,required"`
-	Error      *string `thrift:"error,9,optional" form:"error" json:"error,omitempty" query:"error"`
-	StartedAt  int64   `thrift:"started_at,10,required" form:"started_at,required" json:"started_at,required" query:"started_at,required"`
-	FinishedAt int64   `thrift:"finished_at,11,required" form:"finished_at,required" json:"finished_at,required" query:"finished_at,required"`
+	Seq              int32   `thrift:"seq,5,required" form:"seq,required" json:"seq,required" query:"seq,required"`
+	Status           int32   `thrift:"status,6,required" form:"status,required" json:"status,required" query:"status,required"`
+	InputJSON        string  `thrift:"input_json,7,required" form:"input_json,required" json:"input_json,required" query:"input_json,required"`
+	OutputJSON       string  `thrift:"output_json,8,required" form:"output_json,required" json:"output_json,required" query:"output_json,required"`
+	Error            *string `thrift:"error,9,optional" form:"error" json:"error,omitempty" query:"error"`
+	PromptTokens     int64   `thrift:"prompt_tokens,10,required" form:"prompt_tokens,required" json:"prompt_tokens,required" query:"prompt_tokens,required"`
+	CompletionTokens int64   `thrift:"completion_tokens,11,required" form:"completion_tokens,required" json:"completion_tokens,required" query:"completion_tokens,required"`
+	Cost             int64   `thrift:"cost,12,required" form:"cost,required" json:"cost,required" query:"cost,required"`
+	StartedAt        int64   `thrift:"started_at,13,required" form:"started_at,required" json:"started_at,required" query:"started_at,required"`
+	FinishedAt       int64   `thrift:"finished_at,14,required" form:"finished_at,required" json:"finished_at,required" query:"finished_at,required"`
 }
 
 func NewNodeExecution() *NodeExecution {
@@ -7526,6 +7531,18 @@ func (p *NodeExecution) GetError() (v string) {
 	return *p.Error
 }
 
+func (p *NodeExecution) GetPromptTokens() (v int64) {
+	return p.PromptTokens
+}
+
+func (p *NodeExecution) GetCompletionTokens() (v int64) {
+	return p.CompletionTokens
+}
+
+func (p *NodeExecution) GetCost() (v int64) {
+	return p.Cost
+}
+
 func (p *NodeExecution) GetStartedAt() (v int64) {
 	return p.StartedAt
 }
@@ -7544,8 +7561,11 @@ var fieldIDToName_NodeExecution = map[int16]string{
 	7:  "input_json",
 	8:  "output_json",
 	9:  "error",
-	10: "started_at",
-	11: "finished_at",
+	10: "prompt_tokens",
+	11: "completion_tokens",
+	12: "cost",
+	13: "started_at",
+	14: "finished_at",
 }
 
 func (p *NodeExecution) IsSetError() bool {
@@ -7564,6 +7584,9 @@ func (p *NodeExecution) Read(iprot thrift.TProtocol) (err error) {
 	var issetStatus bool = false
 	var issetInputJSON bool = false
 	var issetOutputJSON bool = false
+	var issetPromptTokens bool = false
+	var issetCompletionTokens bool = false
+	var issetCost bool = false
 	var issetStartedAt bool = false
 	var issetFinishedAt bool = false
 
@@ -7666,13 +7689,40 @@ func (p *NodeExecution) Read(iprot thrift.TProtocol) (err error) {
 				if err = p.ReadField10(iprot); err != nil {
 					goto ReadFieldError
 				}
-				issetStartedAt = true
+				issetPromptTokens = true
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
 				goto SkipFieldError
 			}
 		case 11:
 			if fieldTypeId == thrift.I64 {
 				if err = p.ReadField11(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetCompletionTokens = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 12:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField12(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetCost = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 13:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField13(iprot); err != nil {
+					goto ReadFieldError
+				}
+				issetStartedAt = true
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 14:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField14(iprot); err != nil {
 					goto ReadFieldError
 				}
 				issetFinishedAt = true
@@ -7732,13 +7782,28 @@ func (p *NodeExecution) Read(iprot thrift.TProtocol) (err error) {
 		goto RequiredFieldNotSetError
 	}
 
-	if !issetStartedAt {
+	if !issetPromptTokens {
 		fieldId = 10
 		goto RequiredFieldNotSetError
 	}
 
-	if !issetFinishedAt {
+	if !issetCompletionTokens {
 		fieldId = 11
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetCost {
+		fieldId = 12
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetStartedAt {
+		fieldId = 13
+		goto RequiredFieldNotSetError
+	}
+
+	if !issetFinishedAt {
+		fieldId = 14
 		goto RequiredFieldNotSetError
 	}
 	return nil
@@ -7866,10 +7931,43 @@ func (p *NodeExecution) ReadField10(iprot thrift.TProtocol) error {
 	} else {
 		_field = v
 	}
-	p.StartedAt = _field
+	p.PromptTokens = _field
 	return nil
 }
 func (p *NodeExecution) ReadField11(iprot thrift.TProtocol) error {
+
+	var _field int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.CompletionTokens = _field
+	return nil
+}
+func (p *NodeExecution) ReadField12(iprot thrift.TProtocol) error {
+
+	var _field int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.Cost = _field
+	return nil
+}
+func (p *NodeExecution) ReadField13(iprot thrift.TProtocol) error {
+
+	var _field int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = v
+	}
+	p.StartedAt = _field
+	return nil
+}
+func (p *NodeExecution) ReadField14(iprot thrift.TProtocol) error {
 
 	var _field int64
 	if v, err := iprot.ReadI64(); err != nil {
@@ -7929,6 +8027,18 @@ func (p *NodeExecution) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField11(oprot); err != nil {
 			fieldId = 11
+			goto WriteFieldError
+		}
+		if err = p.writeField12(oprot); err != nil {
+			fieldId = 12
+			goto WriteFieldError
+		}
+		if err = p.writeField13(oprot); err != nil {
+			fieldId = 13
+			goto WriteFieldError
+		}
+		if err = p.writeField14(oprot); err != nil {
+			fieldId = 14
 			goto WriteFieldError
 		}
 	}
@@ -8105,10 +8215,10 @@ WriteFieldEndError:
 }
 
 func (p *NodeExecution) writeField10(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("started_at", thrift.I64, 10); err != nil {
+	if err = oprot.WriteFieldBegin("prompt_tokens", thrift.I64, 10); err != nil {
 		goto WriteFieldBeginError
 	}
-	if err := oprot.WriteI64(p.StartedAt); err != nil {
+	if err := oprot.WriteI64(p.PromptTokens); err != nil {
 		return err
 	}
 	if err = oprot.WriteFieldEnd(); err != nil {
@@ -8122,10 +8232,10 @@ WriteFieldEndError:
 }
 
 func (p *NodeExecution) writeField11(oprot thrift.TProtocol) (err error) {
-	if err = oprot.WriteFieldBegin("finished_at", thrift.I64, 11); err != nil {
+	if err = oprot.WriteFieldBegin("completion_tokens", thrift.I64, 11); err != nil {
 		goto WriteFieldBeginError
 	}
-	if err := oprot.WriteI64(p.FinishedAt); err != nil {
+	if err := oprot.WriteI64(p.CompletionTokens); err != nil {
 		return err
 	}
 	if err = oprot.WriteFieldEnd(); err != nil {
@@ -8136,6 +8246,57 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 11 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 11 end error: ", p), err)
+}
+
+func (p *NodeExecution) writeField12(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("cost", thrift.I64, 12); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.Cost); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 12 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 12 end error: ", p), err)
+}
+
+func (p *NodeExecution) writeField13(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("started_at", thrift.I64, 13); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.StartedAt); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 13 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 13 end error: ", p), err)
+}
+
+func (p *NodeExecution) writeField14(oprot thrift.TProtocol) (err error) {
+	if err = oprot.WriteFieldBegin("finished_at", thrift.I64, 14); err != nil {
+		goto WriteFieldBeginError
+	}
+	if err := oprot.WriteI64(p.FinishedAt); err != nil {
+		return err
+	}
+	if err = oprot.WriteFieldEnd(); err != nil {
+		goto WriteFieldEndError
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 14 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 14 end error: ", p), err)
 }
 
 func (p *NodeExecution) String() string {

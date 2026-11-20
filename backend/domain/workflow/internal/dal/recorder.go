@@ -50,6 +50,13 @@ func (r *Recorder) NodeStart(nodeID string, nodeType string, seq int, input map[
 	})
 }
 
+func (r *Recorder) NodeInput(nodeID string, seq int, input map[string]any) {
+	payload := entity.JSONObject(input)
+	if err := r.nodeExecDao.UpdateInput(r.ctx, r.executionID, int32(seq), &payload); err != nil {
+		logs.CtxErrorf(r.ctx, "[workflow] persist node input %s#%d failed: %v", nodeID, seq, err)
+	}
+}
+
 func (r *Recorder) NodeEnd(nodeID string, nodeType string, seq int, status executor.NodeStatus, output map[string]any, err error) {
 	now := time.Now().UnixMilli()
 	startedAt := now

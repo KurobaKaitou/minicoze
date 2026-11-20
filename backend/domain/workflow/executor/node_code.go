@@ -59,14 +59,21 @@ func codeNodeExecute(node *Node, graph *Graph) (nodeExecute, error) {
 	if err != nil {
 		return nil, err
 	}
-	return func(ctx context.Context, state map[string]any) (map[string]any, error) {
+	return func(ctx context.Context, state map[string]any) (map[string]any, nodeMeta, error) {
+		inputs := codeInputs(graph, node.ID, state)
+		meta := nodeMeta{
+			Input: map[string]any{
+				"input_keys": sortedKeys(inputs),
+			},
+		}
+
 		vm := goja.New()
 		if _, runErr := vm.RunProgram(config.Program); runErr != nil {
-			return state, runtimeError(node.ID, "load code", runErr)
+			return state, meta, runtimeError(node.ID, "load code", runErr)
 		}
 		entry, ok := goja.AssertFunction(vm.Get("main"))
 		if !ok {
-			return state, runtimeError(node.ID, "run code", errors.New("function main(inputs) is not defined"))
+			return state, meta, runtimeError(node.ID, "run code", errors.New("function main(inputs) is not defined"))
 		}
 
 		timer := time.AfterFunc(time.Duration(config.TimeoutMS)*time.Millisecond, func() {
@@ -78,14 +85,14 @@ func codeNodeExecute(node *Node, graph *Graph) (nodeExecute, error) {
 		if callErr != nil {
 			var interrupted *goja.InterruptedError
 			if errors.As(callErr, &interrupted) {
-				return state, runtimeError(node.ID, fmt.Sprintf("code timeout after %dms", config.TimeoutMS), callErr)
+				return state, meta, runtimeError(node.ID, fmt.Sprintf("code timeout after %dms", config.TimeoutMS), callErr)
 			}
-			return state, runtimeError(node.ID, "run code", callErr)
+			return state, meta, runtimeError(node.ID, "run code", callErr)
 		}
 
 		out := map[string]any{"result": exportCode(result)}
 		setNodeOutput(state, node.ID, out)
-		return state, nil
+		return state, meta, nil
 	}, nil
 }
 

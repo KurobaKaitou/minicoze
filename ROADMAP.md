@@ -481,7 +481,7 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
   后端按 `config` 执行 → 面板显示节点时间线与最终输出。
   前端：`EXECUTOR_OUTPUTS` 单一出处（补全与 `validateGraph` 变量校验共用）、knowledge 多选 +
   `min_rerank`、plugin 工具下拉、llm `system_prompt` / `top_p` / `max_tokens`、start 入参 `default`、
-  试运行面板必填报错 + 「按声明生成」入参模板。契约：[docs/workflow/M3-NODE-CONTRACT.md](docs/workflow/M3-NODE-CONTRACT.md)。
+  试运行面板必填报错 + 「按声明生成」入参模板。
 - **M3 · 节点类型第二批 ✅（2026-11-19）**——`code`（goja JS）/ `http` 两节点 + `node_execution.cost` 回填收尾。
   `node_code.go`：入口 `function main(inputs)`，`inputs = {input, <上游节点id>: 输出}`（与 `{{nodeId.field}}`
   同一寻址），返回值包成 `{result}`；语法错在执行期编译阶段报 → `1100000013`；超时走 `vm.Interrupt`。
@@ -499,12 +499,24 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
   依赖：新增 `github.com/dop251/goja`（纯 Go ES5.1+，默认不暴露 `require`/`fetch`/`process` ⇒ 只能纯计算），
   它要求 **go 1.26.0**，故 `backend/go.mod` 的 go 指令 1.25.8 → 1.26.0（x/text、x/crypto、x/mod、x/net、
   x/sync、x/sys、x/tools 随之小版本抬升）。前端补 `EXECUTOR_TYPE_MAP` / `EDITOR_TYPE_MAP` / `EXECUTOR_OUTPUTS`
-  的 code + http，code 语言下拉里 python 标为不可选。契约文档已落盘：
-  [docs/workflow/M3-NODE-CONTRACT.md](docs/workflow/M3-NODE-CONTRACT.md)（此前只被引用、文件不存在）。
+  的 code + http，code 语言下拉里 python 标为不可选。契约要点写进 `domain/workflow/executor` 的代码注释
+  （`node_config.go` 校验 / `vars.go` 变量 / `ports.go` 注入）；原计划的 `docs/workflow/M3-NODE-CONTRACT.md` 未落地。
 - **M3 余账**：`intent` / `database` / `variable-*` / `message` 仍未进执行器（保存时剔除 + 试运行前提示）；
   `code` 只有 JS（python 需外部 code runner）；`http` 未做 SSRF 白名单（内网地址可访问）；
-  `node_execution` 的 `cost` / token 列还没进 IDL（M4 时间线要显示时再加字段）；`workflow_reference`
+  ~~`node_execution` 的 `cost` / token 列还没进 IDL~~（2026-11-19 已补：IDL 10/11/12 + 生成物 + `nodeExecutionDo2To` 映射，
+  前端 `NodeExecutionInfo` 同步三个字段）；`workflow_reference`
   仍无写入路径（画布没有 `sub_workflow` 节点）；`probe/` 不在工作区，验收脚本是本机 scratch 脚本。
+- **M3 · IO 分离（A2）✅ 已验收（2026-11-19）**——`nodeExecute` 改三返回值 `(state, nodeMeta, error)`，
+  `nodeMeta.Input` 由各节点在「模板解析完、真正动作之前」构造（失败路径也带，所以 502 也能看到它本来要打
+  哪个 URL），`wrapNode` 合并成 `{config, resolved}` 经 `NodeSink.NodeInput` 落 `node_execution.input`
+  （`UpdateInput` 走独立 UPDATE + `status=0` 守卫 + `RowsAffected==0` 报错，不复用 `Upsert` 的 DoUpdates）；
+  http header 脱敏（`Authorization` → `***`）、8KB rune 安全截断（`strs.Truncate`，按字节切中文会让 jsonb 拒写）。
+  实测：单测 `eino_test.go` **23 个用例全绿**（A2 新增四项：input 在 end 之前上报 / 空 meta 不上报 /
+  失败也上报 / http 的 `resolved.url` 是解析后地址 + header 脱敏）；真实链路 **24 OK / 0 FAIL / 0 SKIP**
+  （DB `input` = `{config, resolved}`、`resolved.url` 是完整请求地址、`resolved.prompt` 渲染后无 `{{}}`、
+  llm `cost = 23` 与 43·27 token × deepseek-flash 定价手算一致）。
+  **已知行为**：被跳过的节点没有 `NodeStart` 就没有 `NodeInput`，`input` 落成 `{}`（不是 `{config}`）——
+  要在时间线上显示"它本来要做什么"得让 `NodeEnd` 也带 config（M4 按需）。
 - M4 节点级 trace 落 span + SSE `workflow.node.*`（还 v1 的"轨迹里中间步骤不可见"欠账）→
   M5 试运行 + FlowGram 画布对接真后端（画布前端已存在）。
 

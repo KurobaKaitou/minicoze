@@ -19,12 +19,28 @@ type sinkEvent struct {
 }
 
 type recordSink struct {
+	// events 只记 NodeEnd：现有断言（len/ find / count）依赖这个语义，别往这里塞 start/input
 	events []sinkEvent
+	// trace 记录 start / input / end 的调用顺序
+	trace []string
+	// inputs 按 seq 存 NodeInput 上报的内容（{config, resolved}）
+	inputs map[int]map[string]any
 }
 
-func (s *recordSink) NodeStart(nodeID string, nodeType string, seq int, input map[string]any) {}
+func (s *recordSink) NodeStart(nodeID string, nodeType string, seq int, input map[string]any) {
+	s.trace = append(s.trace, "start:"+nodeID)
+}
+
+func (s *recordSink) NodeInput(nodeID string, seq int, input map[string]any) {
+	s.trace = append(s.trace, "input:"+nodeID)
+	if s.inputs == nil {
+		s.inputs = make(map[int]map[string]any)
+	}
+	s.inputs[seq] = input
+}
 
 func (s *recordSink) NodeEnd(nodeID string, nodeType string, seq int, status NodeStatus, output map[string]any, err error) {
+	s.trace = append(s.trace, "end:"+nodeID)
 	s.events = append(s.events, sinkEvent{nodeID: nodeID, seq: seq, status: status})
 }
 
@@ -222,8 +238,8 @@ func TestNodeFailureReportedToSink(t *testing.T) {
 	rs := &runState{sink: sink, executed: map[string]bool{}, decisions: map[string]string{}}
 	ctx := withRunState(context.Background(), rs)
 
-	failing := wrapNode(&Node{ID: "boom", Type: NodeTypeEcho}, 0, func(ctx context.Context, st map[string]any) (map[string]any, error) {
-		return nil, errors.New("llm timeout")
+	failing := wrapNode(&Node{ID: "boom", Type: NodeTypeEcho}, 0, func(ctx context.Context, st map[string]any) (map[string]any, nodeMeta, error) {
+		return nil, nodeMeta{Input: map[string]any{"prompt": "hi"}}, errors.New("llm timeout")
 	})
 	if _, err := failing(ctx, map[string]any{}); err == nil {
 		t.Fatal("expected node error")
@@ -415,4 +431,118 @@ func TestStartInputsRequiredAndDefault(t *testing.T) {
 	sink := &recordSink{}
 	_, err = runnable.Run(context.Background(), map[string]any{}, sink)
 	assertErrContains(t, err, "missing required input q")
+}
+
+// ---- M3 IO 分离：nodeMeta.Input → NodeSink.NodeInput ----
+
+func nodeInputCtx(sink NodeSink) context.Context {
+	return withRunState(context.Background(), &runState{
+		sink:      sink,
+		executed:  map[string]bool{},
+		decisions: map[string]string{},
+	})
+}
+
+func TestNodeInputReportedBeforeEnd(t *testing.T) {
+	sink := &recordSink{}
+	run := wrapNode(&Node{ID: "n1", Type: NodeTypeEcho}, 7, func(ctx context.Context, state map[string]any) (map[string]any, nodeMeta, error) {
+		return state, nodeMeta{Input: map[string]any{"prompt": "hi"}}, nil
+	})
+	if _, err := run(nodeInputCtx(sink), map[string]any{}); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if got := strings.Join(sink.trace, ","); got != "start:n1,input:n1,end:n1" {
+		t.Fatalf("trace = %q, want start/input/end", got)
+	}
+	recorded, ok := sink.inputs[7]
+	if !ok {
+		t.Fatal("node input was not reported")
+	}
+	// wrapNode 负责把编辑态 config 与运行态 resolved 合并成一个 payload
+	if _, ok := recorded["config"]; !ok {
+		t.Fatalf("reported input must keep config: %v", recorded)
+	}
+	resolved, _ := recorded["resolved"].(map[string]any)
+	if resolved["prompt"] != "hi" {
+		t.Fatalf("resolved = %v, want prompt hi", recorded["resolved"])
+	}
+}
+
+func TestNodeInputSkippedWhenMetaEmpty(t *testing.T) {
+	sink := &recordSink{}
+	run := wrapNode(&Node{ID: "n2", Type: NodeTypeEcho}, 8, func(ctx context.Context, state map[string]any) (map[string]any, nodeMeta, error) {
+		return state, nodeMeta{}, nil
+	})
+	if _, err := run(nodeInputCtx(sink), map[string]any{}); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	// meta 为空就不发 NodeInput（省一次 UPDATE），但 start/end 照旧
+	if got := strings.Join(sink.trace, ","); got != "start:n2,end:n2" {
+		t.Fatalf("trace = %q, want no input event", got)
+	}
+	if len(sink.inputs) != 0 {
+		t.Fatalf("inputs = %v, want empty", sink.inputs)
+	}
+}
+
+func TestNodeInputReportedOnFailure(t *testing.T) {
+	sink := &recordSink{}
+	run := wrapNode(&Node{ID: "n3", Type: NodeTypeHTTP}, 9, func(ctx context.Context, state map[string]any) (map[string]any, nodeMeta, error) {
+		return state, nodeMeta{Input: map[string]any{"url": "http://127.0.0.1/fail"}}, errors.New("http 502")
+	})
+	if _, err := run(nodeInputCtx(sink), map[string]any{}); err == nil {
+		t.Fatal("expected error")
+	}
+	// 失败路径也要能看到它本来要打哪儿 —— 这是 meta 用返回值而不是提前写库的价值
+	if got := strings.Join(sink.trace, ","); got != "start:n3,input:n3,end:n3" {
+		t.Fatalf("trace = %q, want input reported on failure too", got)
+	}
+	if event, ok := sink.find("n3"); !ok || event.status != NodeStatusFailure {
+		t.Fatalf("want failed end event, got %+v", sink.events)
+	}
+	resolved, _ := sink.inputs[9]["resolved"].(map[string]any)
+	if resolved["url"] != "http://127.0.0.1/fail" {
+		t.Fatalf("resolved = %v, want url kept on failure", sink.inputs[9])
+	}
+}
+
+// 真实 http 节点：input 里必须是「解析后的地址 + 脱敏 header」，不是模板原文
+func TestHTTPNodeInputIsResolvedAndRedacted(t *testing.T) {
+	var gotAuth, gotTrace string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		gotTrace = r.Header.Get("X-Trace")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer server.Close()
+
+	sink := &recordSink{}
+	canvas := httpCanvasOf(`{"method":"POST","url":"{{input.base}}/echo","body":"{\"q\":\"{{input.base}}\"}","headers":{"Authorization":"Bearer secret","X-Trace":"abc"}}`)
+	if _, err := mustCompile(t, canvas).Run(context.Background(), map[string]any{"base": server.URL}, sink); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	// 脱敏只作用于「上报/落库」，不影响真正发出的请求
+	if gotAuth != "Bearer secret" || gotTrace != "abc" {
+		t.Fatalf("server got auth=%q trace=%q, want original values", gotAuth, gotTrace)
+	}
+
+	recorded, ok := sink.inputs[1] // seq: start=0 → h1=1
+	if !ok {
+		t.Fatalf("http node did not report node input: %v", sink.trace)
+	}
+	resolved, _ := recorded["resolved"].(map[string]any)
+	if want := server.URL + "/echo"; resolved["url"] != want {
+		t.Fatalf("resolved.url = %v, want %s (must not be the raw template)", resolved["url"], want)
+	}
+	headers, _ := resolved["headers"].(map[string]any)
+	if headers["Authorization"] != "***" {
+		t.Fatalf("Authorization must be redacted, got %v", headers["Authorization"])
+	}
+	if headers["X-Trace"] != "abc" {
+		t.Fatalf("X-Trace = %v, want abc", headers["X-Trace"])
+	}
+	if body, _ := resolved["body"].(string); body != `{"q":"`+server.URL+`"}` {
+		t.Fatalf("resolved.body = %s", body)
+	}
 }

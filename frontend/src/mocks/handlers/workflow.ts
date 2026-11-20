@@ -450,6 +450,10 @@ export const workflowHandlers = [
       status: statusById.get(n.id) ?? 3,
       input_json: JSON.stringify({ input: inputObj }),
       output_json: JSON.stringify(outputById.get(n.id) ?? {}),
+      // M4 时间线要显示的 usage：llm 节点给一条像样的假数（42·0.15 + 18·0.6 ≈ 17 micro-USD）
+      prompt_tokens: n.type === 'llm' ? 42 : 0,
+      completion_tokens: n.type === 'llm' ? 18 : 0,
+      cost: n.type === 'llm' ? 17 : 0,
       creator_id: '0',
       started_at: now,
       finished_at: now + 10,

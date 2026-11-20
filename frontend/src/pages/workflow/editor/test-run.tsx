@@ -78,6 +78,10 @@ interface NodeRunRow {
   status: number;
   output_json: string;
   error?: string;
+  /** M4 节点时间线用；老 execution 没有这三列时按 0 处理 */
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  cost?: number;
   started_at: number;
   finished_at: number;
 }
@@ -86,7 +90,7 @@ interface NodeRunRow {
  * 节点时间线展示的输出。
  *
  * M3 起后端落库的 output_json 就是**该节点自己的输出**（IO 已收窄，见
- * docs/workflow/M3-NODE-CONTRACT.md §7）；历史 execution 里仍是全 state 快照
+ * backend/domain/workflow/executor/eino.go 的 wrapNode）；历史 execution 里仍是全 state 快照
  * （{"input":…, "nodes":{…}}），两种形状都要能读。
  */
 function nodeOutputOf(row: NodeRunRow): string | null {

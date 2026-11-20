@@ -475,10 +475,10 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 
 > **状态时标**（2026-11-18）：阶段 0~8 全部完成（阶段 8 的 M1~M5 均已验收，M5 = 检索层评测
 > hit@k / MRR@k / recall@k / nDCG@k）。**阶段 9 走到 M3**：M0 编排抽象 / M1a 三态快照 / M1b 执行追踪 /
-> M2 DAG 解释器 / **M3 `llm`+`knowledge`+`plugin` 三节点（28 OK / 0 FAIL，含 UI 往返）** 均已验收；
+> M2 DAG 解释器 / **M3 五节点（`llm`+`knowledge`+`plugin`+`code`+`http`，28 OK + 23 OK，含 UI 往返）** 均已验收；
 > 下一步 **M4 节点级 trace + SSE `workflow.node.*`**。
 > 路线图为 **v2**（定位：可版本化、可观测、可评测的 Agent 架构平台）。
-> 分阶段进度以 **`ROADMAP.md`（v2）** 为准；M3 节点契约见 `docs/workflow/M3-NODE-CONTRACT.md`。
+> 分阶段进度以 **`ROADMAP.md`（v2）** 为准；M3 节点契约见 `backend/domain/workflow/executor`（`node_config.go` / `vars.go` / `eino.go`）。
 > 原阶段 6 交接文档 `docs/knowledge/PLAN.md` 已从工作区删除，其要点已并入本文 §5。
 
 ### 已完成（按 git 历史）

@@ -135,7 +135,7 @@ const EDITOR_ONLY_TYPES = new Set(['note']);
  *
  * 阶段 9 M3 接入 llm / knowledge / plugin 三种真实现节点，第二批补 code（JS，goja）/ http；
  * intent / database / variable-* / message 仍只留在 editor 字段（不进执行器子树，试运行前会提示）。
- * 契约见 docs/workflow/M3-NODE-CONTRACT.md。
+ * 契约见 backend/domain/workflow/executor（node_config.go 校验 / vars.go 变量）。
  */
 const EXECUTOR_TYPE_MAP: Record<string, string> = {
   start: 'start',
@@ -591,7 +591,7 @@ export function unsupportedNodesOf(graph: WorkflowGraphJSON): {
 // ---------------- 变量系统：输出名表 / 上游收集 / 模板解析（契约 §2 §3） ----------------
 
 /**
- * 每种节点的输出变量名 = executor 的 output 键（docs/workflow/M3-NODE-CONTRACT.md §2）。
+ * 每种节点的输出变量名 = executor 的 output 键（= executor/vars.go 的 Outputs()）。
  * `start` 不在此表：它的可引用变量来自用户声明的入参名。
  * 这张表是**唯一事实来源**：变量补全（VariableTextarea）与保存前校验（validateGraph）共用。
  */
@@ -776,6 +776,11 @@ export interface NodeExecutionInfo {
   input_json: string;
   output_json: string;
   error?: string;
+  /** LLM 节点的 usage 回填（非 llm 节点恒 0） */
+  prompt_tokens: number;
+  completion_tokens: number;
+  /** micro-USD：定价快照 × usage，算式见 executor/ports.go 的 Pricing.CostMicroUSD */
+  cost: number;
   started_at: number;
   finished_at: number;
 }
@@ -920,7 +925,7 @@ export function validateGraph(graph: WorkflowGraphJSON): GraphIssue[] {
       }
     }
     if (node.type === 'knowledge') {
-      // 契约（docs/workflow/M3-NODE-CONTRACT.md §1）：knowledge_ids 至少 1 个、query 必填
+      // 契约（executor/canvas.go）：knowledge_ids 至少 1 个、query 必填
       if (asStringArray(node.data?.knowledge_ids).length === 0) {
         issues.push({
           nodeId: node.id,

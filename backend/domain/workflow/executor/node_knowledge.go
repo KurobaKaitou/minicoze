@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/strs"
 )
 
 func knowledgeNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
@@ -14,10 +16,19 @@ func knowledgeNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, err
 	if deps.Retriever == nil {
 		return nil, configError(node.ID, "knowledge node is not enabled: retriever is not injected")
 	}
-	return func(ctx context.Context, state map[string]any) (map[string]any, error) {
+	return func(ctx context.Context, state map[string]any) (map[string]any, nodeMeta, error) {
 		query, warnings := ResolveTemplate(graph, node.ID, config.Query, state)
+
+		input := map[string]any{
+			"knowledge_ids": config.KnowledgeIDs,
+			"query":         strs.Truncate(query, maxDebugText),
+			"top_k":         config.TopK,
+		}
+		if config.MinRerank != nil {
+			input["min_rerank"] = *config.MinRerank
+		}
 		if strings.TrimSpace(query) == "" {
-			return state, configError(node.ID, "knowledge node query resolved to empty text")
+			return state, nodeMeta{Input: input}, configError(node.ID, "knowledge node query resolved to empty text")
 		}
 		result, err := deps.Retriever.Retrieve(ctx, RetrieveParams{
 			KnowledgeIDs: config.KnowledgeIDs,
@@ -26,7 +37,7 @@ func knowledgeNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, err
 			MinRerank:    config.MinRerank,
 		})
 		if err != nil {
-			return state, runtimeError(node.ID, "knowledge retrieve", err)
+			return state, nodeMeta{Input: input}, runtimeError(node.ID, "knowledge retrieve", err)
 		}
 		chunks, hits := chunksOf(result)
 		out := map[string]any{
@@ -40,7 +51,7 @@ func knowledgeNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, err
 		}
 		mergeWarnings(out, warnings)
 		setNodeOutput(state, node.ID, out)
-		return state, nil
+		return state, nodeMeta{Input: input}, nil
 	}, nil
 }
 

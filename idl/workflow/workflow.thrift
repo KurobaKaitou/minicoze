@@ -210,8 +210,11 @@ struct NodeExecution {
     7: required string input_json
     8: required string output_json
     9: optional string error
-    10: required i64 started_at
-    11: required i64 finished_at
+    10: required i64 prompt_tokens
+    11: required i64 completion_tokens
+    12: required i64 cost
+    13: required i64 started_at
+    14: required i64 finished_at
 }
 
 // 试运行：commit_id 缺省 = 用当前草稿最近一次保存的快照

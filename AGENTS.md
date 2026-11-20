@@ -50,7 +50,7 @@
 - 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
   （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、最多 3 条并排对比
 - 下一步：**阶段 9 · M4**（节点级 trace 落 `trace_span` + SSE `workflow.node.*`，并决定试运行是否异步化）。
-  M3 已收口（见下），回归网 `domain/workflow/executor/eino_test.go` 19 个用例已就位；`chat` 包单测仍未补。
+  M3 已收口（见下），`eino_test.go` **23 个用例全绿**（A2 加了三返回值签名 + 4 条 input 上报断言）；`chat` 包单测仍未补。
   阶段 8 余账：`scoring_test.go` 未补、`m5e2e` 脚本待写
 - **阶段 9 M2 已验收**（2026-11-16）：DAG 执行器落在 `domain/workflow/executor`（`ParseCanvas` 编译校验层
   + eino compose 内核 + `builtin` 节点 start/end/echo/condition + `NodeSink`→`Recorder` 渐进落库），
@@ -84,10 +84,11 @@
   `llm`（Generate + usage）/ `knowledge`（复用 `RetrieveForChat`）/ `plugin`（`ToolInvoker`）/
   `code`（goja JS，`main(inputs)`，无 `require`/`fetch`/`process`，`vm.Interrupt` 超时）/
   `http`（模板 url/body/header、256KB 截断、非 2xx 失败）。配置解析与执行期校验共用 `node_config.go`，
-  变量系统在 `vars.go`，对外只经 `ports.go` 的 `Deps`。契约（画布形状 / 输出名表 / 模板规则 / 错误码 /
-  落库形状 / 余账）唯一出处：[docs/workflow/M3-NODE-CONTRACT.md](docs/workflow/M3-NODE-CONTRACT.md)。
+  （画布形状 / 输出名表 / 模板规则 / 错误码 / 落库形状）见 `domain/workflow/executor` 的代码注释与
+  `internal/dal/recorder.go`。
   实测：第一批 28 OK、第二批 23 OK（都是本机端到端脚本，含 http→code 链路、502 负向、code 语法错、
-  llm `cost = 36` micro-USD = 43·50 token × deepseek-flash 定价手算）；单测 `eino_test.go` 19 个用例。
+  llm `cost = 36` micro-USD = 43·50 token × deepseek-flash 定价手算）；单测 `eino_test.go` 23 个用例全绿
+  （A2 加了三返回值签名 + 4 条 input 上报断言）。
   **本轮修掉 3 个 bug**：①`start` 节点必填判断写反（传了值也报 missing required input）；
   ②`node_execution` 的 `cost` 从未落库（`Upsert` 的 `DoUpdates` 漏列，`prompt_tokens` 早前同坑）；
   ③IDL 里 node/execution status 的注释写成 1 起始（实际 0 起始，已改）。

@@ -23,9 +23,6 @@ type NodeExecutionDAO struct {
 	query *query.Query
 }
 
-// Upsert 一个画布节点一行：NodeStart 插入（status running），NodeEnd 走 ON CONFLICT 更新。
-// ⚠️ DoUpdates 列清单必须覆盖 NodeEnd 会填的每一个字段 —— 漏一列就是静默丢数据
-// （踩过两次：prompt/completion_tokens、cost）。加字段时同步这里。
 func (dao *NodeExecutionDAO) Upsert(ctx context.Context, nodeExecDO *entity.NodeExecution) error {
 	nodeExecPO := nodeExecDo2Po(nodeExecDO)
 	if err := dao.query.NodeExecution.WithContext(ctx).Clauses(clause.OnConflict{
@@ -49,6 +46,19 @@ func (dao *NodeExecutionDAO) ListByExecutionID(ctx context.Context, executionID 
 	return slices.Transform(nodeExecPOs, nodeExecPo2Do), nil
 }
 
+func (dao *NodeExecutionDAO) UpdateInput(ctx context.Context, executionID int64, seq int32, input *entity.JSONObject) error {
+	n := dao.query.NodeExecution
+	nodeExecPO := &model.NodeExecution{Input: input}
+	res, err := n.WithContext(ctx).Where(n.ExecutionID.Eq(executionID), n.Seq.Eq(seq), n.Status.Eq(int16(entity.NodeExecRunning))).Select(n.Input).Updates(nodeExecPO)
+	if err != nil {
+		return fmt.Errorf("update node input %d#%d: %w", executionID, seq, err)
+	}
+	if res.RowsAffected == 0 {
+		return fmt.Errorf("update node input %d#%d: no running row matched", executionID, seq)
+	}
+	return nil
+}
+
 func nodeExecDo2Po(nodeExecDO *entity.NodeExecution) *model.NodeExecution {
 	return &model.NodeExecution{
 		ExecutionID:        nodeExecDO.ExecutionID,
@@ -60,8 +70,8 @@ func nodeExecDo2Po(nodeExecDO *entity.NodeExecution) *model.NodeExecution {
 		ParentNodeID:       nodeExecDO.ParentNodeID,
 		CompositeNodeIndex: nodeExecDO.CompositeNodeIndex,
 		Status:             int16(nodeExecDO.Status),
-		Input:              ptr.Of(nodeExecDO.Input),
-		Output:             ptr.Of(nodeExecDO.Output),
+		Input:              new(nodeExecDO.Input),
+		Output:             new(nodeExecDO.Output),
 		Error:              nodeExecDO.Error,
 		PromptTokens:       nodeExecDO.PromptTokens,
 		CompletionTokens:   nodeExecDO.CompletionTokens,

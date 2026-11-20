@@ -140,9 +140,11 @@ type runState struct {
 	mu sync.Mutex
 }
 
-func toLambda(execute nodeExecute) *compose.Lambda {
+type nodeRunner func(ctx context.Context, state map[string]any) (map[string]any, error)
+
+func toLambda(runner nodeRunner) *compose.Lambda {
 	return compose.InvokableLambda(func(ctx context.Context, input map[string]any) (output map[string]any, err error) {
-		return execute(ctx, input)
+		return runner(ctx, input)
 	})
 }
 
@@ -184,22 +186,30 @@ func (rs *runState) decision(nodeID string) (string, bool) {
 }
 
 // wrapNode
-func wrapNode(node *Node, seq int, execute nodeExecute) nodeExecute {
+func wrapNode(node *Node, seq int, execute nodeExecute) nodeRunner {
 	return func(ctx context.Context, in map[string]any) (map[string]any, error) {
 		rs := runStateFrom(ctx)
 		if rs == nil {
-			return execute(ctx, in) // 裸调用（单测场景）
+			out, _, err := execute(ctx, in)
+			return out, err
 		}
 		rs.markExecuted(node.ID)
-		if rs.sink != nil {
-			rs.sink.NodeStart(node.ID, string(node.Type), seq, map[string]any{"config": node.Config})
+		sink := rs.sink
+		if sink != nil {
+			sink.NodeStart(node.ID, string(node.Type), seq, map[string]any{"config": node.Config})
 		}
-		out, err := execute(ctx, in)
-		if rs.sink != nil {
+		out, meta, err := execute(ctx, in)
+		if sink != nil {
+			if len(meta.Input) > 0 {
+				sink.NodeInput(node.ID, seq, map[string]any{
+					"config":   node.Config,
+					"resolved": meta.Input,
+				})
+			}
 			if err != nil {
-				rs.sink.NodeEnd(node.ID, string(node.Type), seq, NodeStatusFailure, nil, err)
+				sink.NodeEnd(node.ID, string(node.Type), seq, NodeStatusFailure, nil, err)
 			} else {
-				rs.sink.NodeEnd(node.ID, string(node.Type), seq, NodeStatusSuccess, nodeOutputOf(out, node.ID), nil)
+				sink.NodeEnd(node.ID, string(node.Type), seq, NodeStatusSuccess, nodeOutputOf(out, node.ID), nil)
 			}
 		}
 		return out, err
@@ -243,7 +253,7 @@ func (r *einoRunnable) Run(ctx context.Context, input map[string]any, sink NodeS
 		out = state
 	}
 	return out, nil
-}
+
 
 func (r *einoRunnable) emitSkipped(rs *runState) {
 	if rs.sink == nil {

@@ -1,10 +1,14 @@
 package strs
 
-// Truncate 截断到 n 字节并加省略号；n<=0 或已足够短时原样返回。
-// 语义与旧 chat.truncateForMeta 完全一致（span meta 用，宁短勿长）。
-func Truncate(s string, n int) string {
-	if n <= 0 || len(s) <= n {
-		return s
+import "unicode/utf8"
+
+func Truncate(text string, max int) string {
+	if len(text) <= max {
+		return text
 	}
-	return s[:n] + "..."
+	cut := max
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut] + "…(truncated)"
 }
