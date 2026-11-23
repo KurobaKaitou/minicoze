@@ -2,16 +2,30 @@ package executor
 
 import (
 	"context"
+)
 
-	"github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
+type SegmentType string
+
+const (
+	SegmentTypeLLM      SegmentType = "llm"
+	SegmentTypeTool     SegmentType = "tool"
+	SegmentTypeRetrieve SegmentType = "retrieve"
+)
+
+type SegmentStatus string
+
+const (
+	SegmentStatusOK       SegmentStatus = "ok"
+	SegmentStatusError    SegmentStatus = "error"
+	SegmentStatusDegraded SegmentStatus = "degraded"
 )
 
 type Segment struct {
-	SpanType         entity.SpanType // llm / tool / retrieve ...
-	Name             string          // 片段名（模型名 / 工具名）
+	SpanType         SegmentType // llm / tool / retrieve ...
+	Name             string      // 片段名（模型名 / 工具名）
 	StartAt          int64
 	EndAt            int64
-	Status           entity.SpanStatus // ok / error / degraded
+	Status           SegmentStatus // ok / error / degraded
 	PromptTokens     int64
 	CompletionTokens int64
 	Meta             map[string]any // 额外信息，落 jsonb

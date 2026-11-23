@@ -52,24 +52,24 @@ func initBasicServices(ctx context.Context, infra *appinfra.AppDependencies) (*b
 	userSVC, userDomain := user.InitService(ctx, infra.DB, infra.IDGenSVC, infra.CacheCli, infra.SessionHMACKey)
 	// model domain
 	modelSVC, modelDomain := modelmgr.InitService(ctx, infra.DB, infra.Enc)
-	// agent
-	agentSVC, agentDomain := agent.InitService(ctx, infra.DB, infra.IDGenSVC, userDomain)
-	// conversation
-	conversationSVC, conversationDomain := conversation.InitService(ctx, infra.DB, infra.IDGenSVC, modelDomain, agentDomain)
-	// plugin
-	pluginSVC, pluginDomain := plugin.InitService(ctx, infra.DB, userDomain, modelDomain, infra.IDGenSVC, infra.Enc, infra.Parser, infra.Executor)
 	// knowledge
 	knowledgeSVC, knowledgeDomain := knowledge.InitService(ctx, infra.DB, infra.Storage, infra.IDGenSVC, infra.Producer, infra.Consumer, infra.DocParser, infra.Embedder, infra.VectorStore, infra.ESClient, infra.Reranker, userDomain)
+	// plugin
+	pluginSVC, pluginDomain := plugin.InitService(ctx, infra.DB, userDomain, modelDomain, infra.IDGenSVC, infra.Enc, infra.Parser, infra.Executor)
+	// workflow
+	workflowSVC, workflowDomain := workflow.InitService(ctx, infra.DB, infra.IDGenSVC, userDomain, modelDomain, knowledgeDomain, pluginDomain, infra.Executor)
+	// agent
+	agentSVC, agentDomain := agent.InitService(ctx, infra.DB, infra.IDGenSVC, workflowDomain, userDomain)
+	// conversation
+	conversationSVC, conversationDomain := conversation.InitService(ctx, infra.DB, infra.IDGenSVC, modelDomain, agentDomain)
 	// chat
-	chatSVC := chat.InitService(ctx, conversationDomain, modelDomain, agentDomain, pluginDomain, knowledgeDomain, infra.Executor)
+	chatSVC := chat.InitService(ctx, conversationDomain, modelDomain, agentDomain, pluginDomain, knowledgeDomain, workflowDomain, infra.Executor)
 	// prompt
 	promptSVC := prompt.InitService(ctx, infra.DB, userDomain)
 	// observability
 	observabilitySVC := observability.InitService(conversationDomain, userDomain, agentDomain, modelDomain)
 	// eval
 	evalSVC := eval.InitService(ctx, infra.DB, userDomain, modelDomain, conversationDomain, agentDomain, chatSVC, knowledgeDomain)
-	// workflow
-	workflowSVC := workflow.InitService(ctx, infra.DB, infra.IDGenSVC, userDomain, modelDomain, knowledgeDomain, pluginDomain, infra.Executor)
 	return &basicServices{
 		infra:            infra,
 		userSVC:          userSVC,

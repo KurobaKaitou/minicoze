@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/strs"
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
@@ -51,15 +50,15 @@ func llmNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
 		answer, usage, genErr := chatModelGenerate(ctx, chatModel.Model, messages)
 		endAt := time.Now().UnixMilli()
 		segment := Segment{
-			SpanType: entity.SpanTypeLLM,
+			SpanType: SegmentTypeLLM,
 			Name:     chatModel.Name,
 			StartAt:  startAt,
 			EndAt:    endAt,
-			Status:   entity.SpanStatusOK,
+			Status:   SegmentStatusOK,
 			Meta:     map[string]any{"model_id": config.ModelID},
 		}
 		if genErr != nil {
-			segment.Status = entity.SpanStatusError
+			segment.Status = SegmentStatusError
 			segment.Meta["error"] = genErr.Error()
 			return state, nodeMeta{
 				Input:    input,
@@ -110,13 +109,16 @@ func chatModelGenerate(ctx context.Context, chatModel model.BaseChatModel, messa
 	}
 
 	stream, err := chatModel.Stream(ctx, messages)
-	if err != nil || stream == nil {
+	if err != nil {
+		return "", nil, err
+	}
+	if stream == nil {
 		resp, genErr := chatModel.Generate(ctx, messages)
 		if genErr != nil {
 			return "", nil, genErr
 		}
 		if resp == nil {
-			return "", nil, err
+			return "", nil, nil
 		}
 		if resp.Content != "" {
 			emit(resp.Content)

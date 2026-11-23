@@ -93,6 +93,12 @@ func (c *Graph) validate() error {
 		pairs[key] = true
 	}
 
+	for id, n := range outDegree {
+		if n > 1 {
+			return errorx.New(errno.ErrWorkflowInvalidCanvasCode, errorx.KVf("msg", "node %s has %d outgoing edges; only condition nodes can branch", id, n))
+		}
+	}
+
 	adj := buildAdj(c)
 	if _, ok := topoOrder(c.Nodes, adj, inDegreeOf(c)); !ok {
 		return errorx.New(errno.ErrWorkflowCanvasCycleCode)

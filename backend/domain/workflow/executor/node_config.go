@@ -291,3 +291,34 @@ func (c *Graph) validateNodeConfigs() error {
 	}
 	return nil
 }
+
+type StartInputSpec struct {
+	Name        string
+	Type        string
+	Required    bool
+	Default     any
+	Description string
+}
+
+func StartInputSpecs(graph *Graph) []StartInputSpec {
+	if graph == nil {
+		return nil
+	}
+	for _, node := range graph.Nodes {
+		if node == nil || node.Type != NodeTypeStart {
+			continue
+		}
+		declared := parseStartInputs(node.Config)
+		out := make([]StartInputSpec, 0, len(declared))
+		for _, input := range declared {
+			out = append(out, StartInputSpec{
+				Name:     input.Name,
+				Type:     input.Type,
+				Required: input.Required,
+				Default:  input.Default,
+			})
+		}
+		return out
+	}
+	return nil
+}

@@ -234,6 +234,24 @@ func (s *serviceImpl) PublishWorkflow(ctx context.Context, params PublishWorkflo
 	return nil, commitID, lastErr
 }
 
+func (s *serviceImpl) GetPublishedVersion(ctx context.Context, workflowID int64) (*entity.Meta, *entity.Version, error) {
+	if workflowID <= 0 {
+		return nil, nil, errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "workflow id is required"))
+	}
+	metaDO, err := s.MetaRepo.GetByID(ctx, workflowID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if strings.TrimSpace(metaDO.LatestVersion) == "" {
+		return metaDO, nil, nil
+	}
+	versionDO, err := s.VersionRepo.GetLatest(ctx, workflowID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return metaDO, versionDO, nil
+}
+
 func (s *serviceImpl) ListVersions(ctx context.Context, workflowID int64) ([]*entity.Version, error) {
 	if workflowID <= 0 {
 		return nil, errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "workflow id is required"))
@@ -252,57 +270,13 @@ func (s *serviceImpl) RunWorkflow(ctx context.Context, params RunWorkflowParams)
 	if params.WorkflowID <= 0 {
 		return nil, errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "workflow id is required"))
 	}
-	metaDO, err := s.MetaRepo.GetByID(ctx, params.WorkflowID)
-	if err != nil {
-		return nil, err
-	}
-	commitID := params.CommitID
-	if commitID == 0 {
-		draftDO, getErr := s.DraftRepo.GetByWorkflowID(ctx, params.WorkflowID)
-		if getErr != nil {
-			return nil, getErr
-		}
-		commitID = draftDO.CommitID
-	}
-	if commitID == 0 {
-		return nil, errorx.New(errno.ErrWorkflowEmptyCanvasCode)
-	}
-	snapshotDO, err := s.SnapshotRepo.GetByCommitID(ctx, params.WorkflowID, commitID)
-	if err != nil {
-		return nil, err
-	}
-	canvas, err := executor.ParseCanvas(marshalCanvas(snapshotDO.Schema))
-	if err != nil {
-		return nil, err
-	}
-	runnable, err := s.Executor.Compile(ctx, canvas)
-	if err != nil {
-		return nil, err
-	}
-
 	input, err := parseRunInput(params.InputJSON)
 	if err != nil {
 		return nil, err
 	}
-	executionDO := &entity.Execution{
-		SpaceID:    metaDO.SpaceID,
-		WorkflowID: metaDO.ID,
-		CommitID:   commitID,
-		Kind:       entity.ExecutionKindTrial,
-		Status:     entity.ExecutionStatusRunning,
-		Input:      input,
-		CreatorID:  params.CreatorID,
-		StartedAt:  time.Now().UnixMilli(),
-	}
-	if err := s.ExecutionRepo.Create(ctx, executionDO); err != nil {
+	executionDO, runnable, nodeConfigs, nodeTotal, err := s.prepareExecution(ctx, params.WorkflowID, params.CommitID, params.CreatorID, entity.ExecutionKindTrial, input)
+	if err != nil {
 		return nil, err
-	}
-
-	nodeConfigs := make(map[string]map[string]any, len(canvas.Nodes))
-	for _, node := range canvas.Nodes {
-		if node != nil {
-			nodeConfigs[node.ID] = node.Config
-		}
 	}
 
 	asyncCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -311,8 +285,41 @@ func (s *serviceImpl) RunWorkflow(ctx context.Context, params RunWorkflowParams)
 
 	return &RunWorkflowResult{
 		Execution: executionDO,
-		NodeTotal: int32(len(canvas.Nodes)),
+		NodeTotal: nodeTotal,
 	}, nil
+}
+
+func (s *serviceImpl) RunWorkflowSync(ctx context.Context, params RunWorkflowSyncParams) (*RunWorkflowResult, error) {
+	if params.WorkflowID <= 0 {
+		return nil, errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "workflow id is required"))
+	}
+	input := params.Input
+	if input == nil {
+		input = map[string]any{}
+	}
+	kind := params.Kind
+	if kind == 0 {
+		kind = entity.ExecutionKindFormal
+	}
+	executionDO, runnable, nodeConfigs, nodeTotal, err := s.prepareExecution(ctx, params.WorkflowID, params.CommitID, params.CreatorID, kind, input)
+	if err != nil {
+		return nil, err
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	s.runs.Store(executionDO.ID, cancel)
+	output, runErr := s.executeOnce(runCtx, runnable, executionDO, input, nodeConfigs)
+	s.runs.Delete(executionDO.ID)
+
+	result := &RunWorkflowResult{
+		Execution: executionDO,
+		Output:    output,
+		NodeTotal: nodeTotal,
+	}
+	result.NodeSkipped = s.countSkipped(ctx, executionDO.ID)
+	if runErr != nil {
+		return result, runErr
+	}
+	return result, nil
 }
 
 func (s *serviceImpl) GetExecution(ctx context.Context, executionID int64) (*entity.Execution, []*entity.NodeExecution, error) {
@@ -445,7 +452,7 @@ func (s *serviceImpl) StreamExecution(ctx context.Context, executionID int64, em
 			}
 			if executionDO.Status != entity.ExecutionStatusRunning {
 				_ = drainDeltas()
-				_ = emit("workflow.node.end", executor.ExecutionEvent{
+				_ = emit("workflow.execution.end", executor.ExecutionEvent{
 					Status: int32(executionDO.Status),
 					Error:  executionDO.Error,
 				})
@@ -485,39 +492,101 @@ func (s *serviceImpl) countSkipped(ctx context.Context, executionID int64) int32
 	return skipped
 }
 
-func (s *serviceImpl) asyncExecute(ctx context.Context, runnable executor.Runnable, executionDO *entity.Execution, input map[string]any, nodeConfigs map[string]map[string]any) {
+func (s *serviceImpl) prepareExecution(ctx context.Context, workflowID, commitID, creatorID int64, kind entity.ExecutionKind, input map[string]any) (*entity.Execution, executor.Runnable, map[string]map[string]any, int32, error) {
+	metaDO, err := s.MetaRepo.GetByID(ctx, workflowID)
+	if err != nil {
+		return nil, nil, nil, 0, err
+	}
+	if commitID == 0 {
+		draftDO, getErr := s.DraftRepo.GetByWorkflowID(ctx, workflowID)
+		if getErr != nil {
+			return nil, nil, nil, 0, getErr
+		}
+		commitID = draftDO.CommitID
+	}
+	if commitID == 0 {
+		return nil, nil, nil, 0, errorx.New(errno.ErrWorkflowEmptyCanvasCode)
+	}
+	snapshotDO, err := s.SnapshotRepo.GetByCommitID(ctx, workflowID, commitID)
+	if err != nil {
+		return nil, nil, nil, 0, err
+	}
+	canvas, err := executor.ParseCanvas(marshalCanvas(snapshotDO.Schema))
+	if err != nil {
+		return nil, nil, nil, 0, err
+	}
+	runnable, err := s.Executor.Compile(ctx, canvas)
+	if err != nil {
+		return nil, nil, nil, 0, err
+	}
+	executionDO := &entity.Execution{
+		SpaceID:    metaDO.SpaceID,
+		WorkflowID: metaDO.ID,
+		CommitID:   commitID,
+		Kind:       kind,
+		Status:     entity.ExecutionStatusRunning,
+		Input:      input,
+		CreatorID:  creatorID,
+		StartedAt:  time.Now().UnixMilli(),
+	}
+	if err := s.ExecutionRepo.Create(ctx, executionDO); err != nil {
+		return nil, nil, nil, 0, err
+	}
+
+	nodeConfigs := make(map[string]map[string]any, len(canvas.Nodes))
+	for _, node := range canvas.Nodes {
+		if node != nil {
+			nodeConfigs[node.ID] = node.Config
+		}
+	}
+	return executionDO, runnable, nodeConfigs, int32(len(canvas.Nodes)), nil
+}
+
+func (s *serviceImpl) executeOnce(ctx context.Context, runnable executor.Runnable, executionDO *entity.Execution, input map[string]any, nodeConfig map[string]map[string]any) (output map[string]any, runErr error) {
 	writeCtx := context.WithoutCancel(ctx)
-	defer s.runs.Delete(executionDO.ID)
-	finish := func(status entity.ExecutionStatus, output *entity.JSONObject, msg string) {
+	finish := func(status entity.ExecutionStatus, result *entity.JSONObject, msg string) {
 		if current, err := s.ExecutionRepo.GetByID(writeCtx, executionDO.ID); err == nil &&
 			current.Status != entity.ExecutionStatusRunning {
-			return
+			return // 已被取消/别处落过终态，不覆盖
 		}
-		if _, err := s.ExecutionRepo.Finish(writeCtx, executionDO.ID, status, output, msg); err != nil {
+		if _, err := s.ExecutionRepo.Finish(writeCtx, executionDO.ID, status, result, msg); err != nil {
 			logs.CtxErrorf(writeCtx, "[workflow] finish execution %d failed: %v", executionDO.ID, err)
 		}
 	}
-
 	defer func() {
 		if rec := recover(); rec != nil {
 			msg := fmt.Sprintf("workflow panic: %v", rec)
 			logs.CtxErrorf(writeCtx, "[workflow] execution %d panicked: %s", executionDO.ID, msg)
 			finish(entity.ExecutionStatusFailed, nil, msg)
+			runErr = fmt.Errorf("%s", msg)
 		}
 	}()
 
-	recorder := s.NodeExecutionRepo.NewRecorder(writeCtx, executionDO, s.SpanTracer, nodeConfigs, s.EventSink)
-	state, runErr := runnable.Run(ctx, input, recorder)
-	if runErr != nil {
-		finish(entity.ExecutionStatusFailed, nil, runErr.Error())
-		return
+	recorder := s.NodeExecutionRepo.NewRecorder(writeCtx, executionDO, s.SpanTracer, nodeConfig, s.EventSink)
+	state, err := runnable.Run(ctx, input, recorder)
+	if err != nil {
+		finish(entity.ExecutionStatusFailed, nil, err.Error())
+		executionDO.Status = entity.ExecutionStatusFailed
+		executionDO.Error = err.Error()
+		return nil, err
 	}
-	output := executor.OutputOf(state)
-	if output == nil {
-		output = map[string]any{}
+	result := executor.OutputOf(state)
+	if result == nil {
+		result = map[string]any{}
 	}
-	outputJSON := entity.JSONObject(output)
+
+	outputJSON := entity.JSONObject(result)
 	finish(entity.ExecutionStatusSuccess, &outputJSON, "")
+	executionDO.Status = entity.ExecutionStatusSuccess
+	executionDO.Output = outputJSON
+	return result, nil
+}
+
+func (s *serviceImpl) asyncExecute(ctx context.Context, runnable executor.Runnable, executionDO *entity.Execution, input map[string]any, nodeConfigs map[string]map[string]any) {
+	defer s.runs.Delete(executionDO.ID)
+	if _, err := s.executeOnce(ctx, runnable, executionDO, input, nodeConfigs); err != nil {
+		logs.CtxErrorf(ctx, "[workflow] async execute execution %d failed: %v", executionDO.ID, err)
+	}
 }
 
 func marshalCanvas(canvas entity.Canvas) string {

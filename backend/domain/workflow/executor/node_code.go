@@ -87,7 +87,7 @@ func codeNodeExecute(node *Node, graph *Graph) (nodeExecute, error) {
 			return state, meta, runtimeError(node.ID, "run code", errors.New("function main(inputs) is not defined"))
 		}
 
-		result, callErr := callCode(entry, vm, codeInputs(graph, node.ID, state))
+		result, callErr := callCode(entry, vm, inputs)
 		if callErr != nil {
 			if _, ok := errors.AsType[*goja.InterruptedError](callErr); ok {
 				return state, meta, runtimeError(node.ID, fmt.Sprintf("code timeout after %dms", config.TimeoutMS), callErr)

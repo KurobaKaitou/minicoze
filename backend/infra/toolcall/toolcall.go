@@ -21,14 +21,19 @@ type Binding struct {
 	ToolInfo   *schema.ToolInfo
 	CallName   string
 
-	exec oparser.Executor
+	exec   oparser.Executor
+	custom InvokeFunc
 }
+
+type InvokeFunc func(ctx context.Context, argumentsJSON string) *InvokeResult
 
 type InvokeResult struct {
 	Text   string
 	Status int
 	CostMS int64
 	ErrMsg string
+
+	RefID string
 }
 
 func BuildBindings(pluginDO *pluginEntity.Plugin, exec oparser.Executor) (bindings []*Binding) {
@@ -53,6 +58,27 @@ func BuildBindings(pluginDO *pluginEntity.Plugin, exec oparser.Executor) (bindin
 	return bindings
 }
 
+func NewWorkflowBinding(callName, displayName, description string, params map[string]*schema.ParameterInfo, custom InvokeFunc) *Binding {
+	toolInfo := &schema.ToolInfo{
+		Name: callName,
+		Desc: description,
+		Extra: map[string]any{
+			"kind":         "workflow",
+			"display_name": displayName,
+		},
+	}
+	if len(params) > 0 {
+		toolInfo.ParamsOneOf = schema.NewParamsOneOfByParams(params)
+	}
+	return &Binding{
+		PluginName: "",
+		CallName:   callName,
+		ToolInfo:   toolInfo,
+		custom:     custom,
+	}
+
+}
+
 func ToolInfos(bindings []*Binding) []*schema.ToolInfo {
 	return slices.Transform(bindings, func(binding *Binding) *schema.ToolInfo {
 		return binding.ToolInfo
@@ -75,6 +101,9 @@ func Names(bindings []*Binding) string {
 }
 
 func (b *Binding) Invoke(ctx context.Context, argumentsInJson string) *InvokeResult {
+	if b.custom != nil {
+		return b.custom(ctx, argumentsInJson)
+	}
 	res, err := b.exec.Do(ctx, b.PluginDO, b.ToolDO, argumentsInJson)
 	if err != nil {
 		return &InvokeResult{
@@ -111,6 +140,9 @@ func buildCallName(pluginID int64, toolName string) string {
 }
 
 func buildToolInfo(binding *Binding) *schema.ToolInfo {
+	if binding.PluginDO == nil || binding.ToolDO == nil {
+		return binding.ToolInfo
+	}
 	info := &schema.ToolInfo{
 		Name: binding.CallName,
 		Desc: buildDesc(binding),

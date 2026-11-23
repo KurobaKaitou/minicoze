@@ -50,6 +50,14 @@ type RunWorkflowResult struct {
 	NodeSkipped int32
 }
 
+type RunWorkflowSyncParams struct {
+	WorkflowID int64
+	CreatorID  int64
+	CommitID   int64
+	Kind       entity.ExecutionKind
+	Input      map[string]any
+}
+
 type WorkflowService interface {
 	CreateWorkflow(ctx context.Context, params CreateWorkflowParams) (*entity.Meta, error)
 	GetWorkflow(ctx context.Context, workflowID int64) (*entity.Meta, *entity.Draft, error)
@@ -59,10 +67,12 @@ type WorkflowService interface {
 	SaveDraft(ctx context.Context, params SaveDraftParams) (*entity.Snapshot, error)
 
 	PublishWorkflow(ctx context.Context, params PublishWorkflowParams) (*entity.Version, int64, error)
+	GetPublishedVersion(ctx context.Context, workflowID int64) (*entity.Meta, *entity.Version, error)
 	ListVersions(ctx context.Context, workflowID int64) ([]*entity.Version, error)
 	ListSnapshots(ctx context.Context, workflowID int64, limit int32) ([]*entity.Snapshot, error)
 
 	RunWorkflow(ctx context.Context, params RunWorkflowParams) (*RunWorkflowResult, error)
+	RunWorkflowSync(ctx context.Context, params RunWorkflowSyncParams) (*RunWorkflowResult, error)
 	GetExecution(ctx context.Context, executionID int64) (*entity.Execution, []*entity.NodeExecution, error)
 
 	MarkInterruptedExecutions(ctx context.Context) (int64, error)

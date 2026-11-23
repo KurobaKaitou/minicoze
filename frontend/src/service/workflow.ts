@@ -1032,6 +1032,20 @@ export function validateGraph(graph: WorkflowGraphJSON): GraphIssue[] {
         });
       }
     }
+    // 出边规则对齐 executor（canvas.go 的 outDegree 校验）：
+    // 只有条件分支节点允许有多条出边，其余节点分叉会被后端拒绝
+    if (node.type !== 'condition' && !EDITOR_ONLY_TYPES.has(node.type)) {
+      const outCount = graph.edges.filter(
+        (e) => e.sourceNodeID === node.id,
+      ).length;
+      if (outCount > 1) {
+        issues.push({
+          nodeId: node.id,
+          nodeTitle: titleOf(node.id),
+          message: `节点有 ${outCount} 条出边：只有条件分支可以分叉，请改用条件分支或删掉多余连线`,
+        });
+      }
+    }
     if (node.type === 'llm') {
       if (!String(node.data?.model_id ?? '').trim()) {
         issues.push({

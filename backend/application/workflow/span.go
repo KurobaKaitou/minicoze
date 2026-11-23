@@ -55,9 +55,9 @@ func (n *nodeSpanAdapter) Child(ctx context.Context, executionID, spaceID, paren
 		SpaceID:          spaceID,
 		ParentSpanID:     parentSpanID,
 		ExecutionID:      executionID,
-		SpanType:         segment.SpanType,
+		SpanType:         toSpanType(segment.SpanType),
 		Name:             segment.Name,
-		Status:           segment.Status,
+		Status:           toSpanStatus(segment.Status),
 		StartAt:          segment.StartAt,
 		EndAt:            segment.EndAt,
 		DurationMs:       ternary.IFElse(duration < 0, 0, duration),
@@ -78,9 +78,10 @@ func (n *nodeSpanAdapter) ListByExecution(ctx context.Context, executionID int64
 		return &workflowEntity.SpanView{
 			ID:               spanDO.ID,
 			NodeID:           spanDO.Name,
+			Name:             spanDO.Name,
 			ParentSpanID:     spanDO.ParentSpanID,
-			SpanType:         spanDO.SpanType,
-			Status:           spanDO.Status,
+			SpanType:         string(spanDO.SpanType),
+			Status:           string(spanDO.Status),
 			StartAt:          spanDO.StartAt,
 			EndAt:            spanDO.EndAt,
 			DurationMs:       spanDO.DurationMs,
@@ -89,4 +90,29 @@ func (n *nodeSpanAdapter) ListByExecution(ctx context.Context, executionID int64
 			Meta:             spanDO.Meta,
 		}
 	}), nil
+}
+
+// toSpanType / toSpanStatus：executor 词汇 → trace_span 枚举（映射只在这里做）
+func toSpanType(t workflowExecutor.SegmentType) conversationEntity.SpanType {
+	switch t {
+	case workflowExecutor.SegmentTypeLLM:
+		return conversationEntity.SpanTypeLLM
+	case workflowExecutor.SegmentTypeTool:
+		return conversationEntity.SpanTypeTool
+	case workflowExecutor.SegmentTypeRetrieve:
+		return conversationEntity.SpanTypeRetrieve
+	default:
+		return conversationEntity.SpanTypeNode
+	}
+}
+
+func toSpanStatus(s workflowExecutor.SegmentStatus) conversationEntity.SpanStatus {
+	switch s {
+	case workflowExecutor.SegmentStatusOK:
+		return conversationEntity.SpanStatusOK
+	case workflowExecutor.SegmentStatusDegraded:
+		return conversationEntity.SpanStatusDegraded
+	default:
+		return conversationEntity.SpanStatusError
+	}
 }

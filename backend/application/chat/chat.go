@@ -17,6 +17,7 @@ import (
 	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	modelmgr "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/service"
 	pluginService "github.com/KurobaKaitou/minicoze/backend/domain/plugin/service"
+	workflowService "github.com/KurobaKaitou/minicoze/backend/domain/workflow/service"
 	"github.com/KurobaKaitou/minicoze/backend/infra/llm"
 	"github.com/KurobaKaitou/minicoze/backend/infra/oparser"
 	"github.com/KurobaKaitou/minicoze/backend/infra/toolcall"
@@ -38,6 +39,7 @@ type ApplicationService struct {
 	SingleAgentSVC  singleagent.SingleAgentService
 	PluginSVC       pluginService.PluginService
 	KnowledgeSVC    knowledgeService.KnowledgeService
+	WorkflowSVC     workflowService.WorkflowService
 	Executor        oparser.Executor
 	Orchestrators   *orchestrator.Registry
 }
@@ -464,9 +466,10 @@ func (s *ApplicationService) resolveAgentTarget(ctx context.Context, agentID int
 		}
 	}
 	bindings, bindErr := s.loadBindings(ctx, draftDO.Plugin)
-	if err != nil {
+	if bindErr != nil {
 		logs.CtxErrorf(ctx, "[chat] agent %d load bindings failed: %v", agentID, bindErr)
 	}
+	bindings = append(bindings, s.loadWorkflowBindings(ctx, userID, draftDO.Workflow)...)
 	return &chatTarget{
 		conversationDO:      conversationDO,
 		modelID:             modelID,
@@ -544,6 +547,7 @@ func (s *ApplicationService) resolveAgentVersionTarget(ctx context.Context, agen
 	if bindErr != nil {
 		logs.CtxErrorf(ctx, "[chat] agent %d version %d load bindings failed: %v", agentID, versionID, bindErr)
 	}
+	bindings = append(bindings, s.loadWorkflowBindings(ctx, userID, versionDO.Workflow)...)
 	return &chatTarget{
 		conversationDO:      conversationDO,
 		modelID:             modelID,

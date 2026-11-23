@@ -41,6 +41,7 @@ type invokeOutcome struct {
 	status     int
 	costMS     int64
 	errMsg     string
+	refID      string
 }
 
 func (r *toolRunner) run(ctx context.Context, full *schema.Message, round int) (next []*schema.Message, persisted []*conversationEntity.Message, err error) {
@@ -70,7 +71,7 @@ func (r *toolRunner) run(ctx context.Context, full *schema.Message, round int) (
 	for _, toolCall := range full.ToolCalls {
 		toolStart := time.Now().UnixMilli()
 		invokeResult := r.invoke(ctx, toolCall)
-		recordToolSpan(r.tracer, toolStart, time.Now().UnixMilli(), toolCall.Function.Name, toolSpanStatus(invokeResult.errMsg), map[string]any{
+		meta := map[string]any{
 			"call_id":    toolCall.ID,
 			"tool_name":  invokeResult.toolName,
 			"plugin":     invokeResult.pluginName,
@@ -78,7 +79,11 @@ func (r *toolRunner) run(ctx context.Context, full *schema.Message, round int) (
 			"status":     invokeResult.status,
 			"arguments":  strs.Truncate(toolCall.Function.Arguments, 200),
 			"output_len": len(invokeResult.text),
-		})
+		}
+		if invokeResult.refID != "" {
+			meta["execution_id"] = invokeResult.refID
+		}
+		recordToolSpan(r.tracer, toolStart, time.Now().UnixMilli(), toolCall.Function.Name, toolSpanStatus(invokeResult.errMsg), meta)
 		toolMsg := &schema.Message{
 			Role:       schema.Tool,
 			ToolCallID: toolCall.ID,
@@ -139,14 +144,15 @@ func (r *toolRunner) invoke(ctx context.Context, toolCall schema.ToolCall) invok
 		return out
 	}
 
-	out.toolName = binding.ToolDO.Name
-	out.pluginName = binding.PluginName
+	out.toolName = bindingToolName(binding)
+	out.pluginName = bindingPluginName(binding)
 
 	result := binding.Invoke(ctx, toolCall.Function.Arguments)
 	out.text = result.Text
 	out.status = result.Status
 	out.costMS = result.CostMS
 	out.errMsg = result.ErrMsg
+	out.refID = result.RefID
 
 	if sendErr := r.sink.ToolResult(ToolResultEvent{
 		CallID:     toolCall.ID,
@@ -165,15 +171,29 @@ func (r *toolRunner) invoke(ctx context.Context, toolCall schema.ToolCall) invok
 }
 
 func bindingToolName(b *toolcall.Binding) string {
-	if b == nil || b.ToolDO == nil {
+	if b == nil {
 		return ""
 	}
-	return b.ToolDO.Name
+	if b.ToolDO != nil {
+		return b.ToolDO.Name
+	}
+	if b.ToolInfo != nil {
+		return b.ToolInfo.Name
+	}
+	return b.CallName
 }
 
 func bindingPluginName(b *toolcall.Binding) string {
 	if b == nil {
 		return ""
 	}
-	return b.PluginName
+	if b.PluginName != "" {
+		return b.PluginName
+	}
+	if b.ToolInfo != nil {
+		if kind, ok := b.ToolInfo.Extra["kind"].(string); ok && kind == "workflow" {
+			return "workflow"
+		}
+	}
+	return ""
 }

@@ -17,13 +17,13 @@ import (
 	"gorm.io/gorm"
 )
 
-func InitService(ctx context.Context, db *gorm.DB, idGen idgen.IDGenerator, userSVC userService.UserService, modelSVC modelmgrService.ModelService, knowledgeSVC knowledgeService.KnowledgeService, pluginSVC pluginService.PluginService, exec oparser.Executor) *ApplicationService {
+func InitService(ctx context.Context, db *gorm.DB, idGen idgen.IDGenerator, userSVC userService.UserService, modelSVC modelmgrService.ModelService, knowledgeSVC knowledgeService.KnowledgeService, pluginSVC pluginService.PluginService, exec oparser.Executor) (*ApplicationService, workflowService.WorkflowService) {
 	spanRepo := conversationRepository.NewSpanRepo(db)
 	spanAdapter := &nodeSpanAdapter{
 		spanRepo: spanRepo,
 	}
 	events := newExecutionHub()
-	ApplicationSVC.DomainSVC = workflowService.NewWorkflowDomain(ctx, &workflowService.Components{
+	workflowDomain := workflowService.NewWorkflowDomain(ctx, &workflowService.Components{
 		DraftRepo:         repository.NewDraftRepo(db),
 		MetaRepo:          repository.NewMetaRepo(db),
 		ReferenceRepo:     repository.NewReferenceRepo(db),
@@ -45,6 +45,7 @@ func InitService(ctx context.Context, db *gorm.DB, idGen idgen.IDGenerator, user
 		}),
 		IDGen: idGen,
 	})
+	ApplicationSVC.DomainSVC = workflowDomain
 	ApplicationSVC.UserSVC = userSVC
 
 	if n, err := ApplicationSVC.DomainSVC.MarkInterruptedExecutions(ctx); err != nil {
@@ -52,5 +53,5 @@ func InitService(ctx context.Context, db *gorm.DB, idGen idgen.IDGenerator, user
 	} else if n > 0 {
 		logs.CtxWarnf(ctx, "[workflow] marked %d interrupted executions as failed", n)
 	}
-	return ApplicationSVC
+	return ApplicationSVC, workflowDomain
 }
