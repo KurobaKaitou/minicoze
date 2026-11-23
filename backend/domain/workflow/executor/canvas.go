@@ -68,6 +68,7 @@ func (c *Graph) validate() error {
 		return invalidParams("canvas must have at least one end node")
 	}
 
+	outDegree := make(map[string]int, len(c.Nodes))
 	pairs := make(map[string]bool, len(c.Edges))
 	for _, edge := range c.Edges {
 		if edge == nil {
@@ -78,6 +79,9 @@ func (c *Graph) validate() error {
 		}
 		if _, ok := nodeMap[edge.Target]; !ok {
 			return invalidParams("edge target not found: " + edge.Target)
+		}
+		if nodeMap[edge.Source].Type != NodeTypeCondition {
+			outDegree[edge.Source]++
 		}
 		if nodeMap[edge.Source] == nodeMap[edge.Target] {
 			return invalidParams("self loop on node: " + edge.Source)

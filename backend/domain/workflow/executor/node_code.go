@@ -68,6 +68,17 @@ func codeNodeExecute(node *Node, graph *Graph) (nodeExecute, error) {
 		}
 
 		vm := goja.New()
+
+		timer := time.AfterFunc(time.Duration(config.TimeoutMS)*time.Millisecond, func() {
+			vm.Interrupt("timeout")
+		})
+		defer timer.Stop()
+
+		stopWatch := context.AfterFunc(ctx, func() {
+			vm.Interrupt("cancelled")
+		})
+		defer stopWatch()
+
 		if _, runErr := vm.RunProgram(config.Program); runErr != nil {
 			return state, meta, runtimeError(node.ID, "load code", runErr)
 		}
@@ -76,15 +87,9 @@ func codeNodeExecute(node *Node, graph *Graph) (nodeExecute, error) {
 			return state, meta, runtimeError(node.ID, "run code", errors.New("function main(inputs) is not defined"))
 		}
 
-		timer := time.AfterFunc(time.Duration(config.TimeoutMS)*time.Millisecond, func() {
-			vm.Interrupt("timeout")
-		})
-		defer timer.Stop()
-
 		result, callErr := callCode(entry, vm, codeInputs(graph, node.ID, state))
 		if callErr != nil {
-			var interrupted *goja.InterruptedError
-			if errors.As(callErr, &interrupted) {
+			if _, ok := errors.AsType[*goja.InterruptedError](callErr); ok {
 				return state, meta, runtimeError(node.ID, fmt.Sprintf("code timeout after %dms", config.TimeoutMS), callErr)
 			}
 			return state, meta, runtimeError(node.ID, "run code", callErr)

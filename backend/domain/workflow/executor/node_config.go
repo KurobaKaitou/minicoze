@@ -224,7 +224,7 @@ func parsePluginConfig(node *Node) (*pluginConfig, error) {
 		ToolName: configString(config, "tool_name"),
 		Params:   configString(config, "params"),
 	}
-	if value, ok := conv.ToInt64(config["tool_params"]); ok {
+	if value, ok := conv.ToInt64(config["tool_id"]); ok {
 		out.ToolID = value
 	}
 	return out, nil

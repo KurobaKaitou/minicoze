@@ -60,11 +60,11 @@ func llmNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
 		}
 		if genErr != nil {
 			segment.Status = entity.SpanStatusError
-			segment.Meta["error"] = err.Error()
+			segment.Meta["error"] = genErr.Error()
 			return state, nodeMeta{
 				Input:    input,
 				Segments: []Segment{segment},
-			}, runtimeError(node.ID, "chat model generate", err)
+			}, runtimeError(node.ID, "chat model generate", genErr)
 		}
 		out := map[string]any{
 			"answer": answer,
