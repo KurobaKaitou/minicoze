@@ -23,6 +23,7 @@ type Recorder struct {
 	spaceID         int64
 
 	nodeConfigs map[string]map[string]any
+	events      executor.EventSink
 
 	startedAt sync.Map
 	spanIDs   sync.Map
@@ -31,7 +32,7 @@ type Recorder struct {
 
 var _ executor.NodeSink = (*Recorder)(nil)
 
-func (dao *NodeExecutionDAO) NewRecorder(ctx context.Context, execution *entity.Execution, tracer executor.SpanTracer, nodeConfigs map[string]map[string]any) executor.NodeSink {
+func (dao *NodeExecutionDAO) NewRecorder(ctx context.Context, execution *entity.Execution, tracer executor.SpanTracer, nodeConfigs map[string]map[string]any, events executor.EventSink) executor.NodeSink {
 	return &Recorder{
 		nodeExecDao:     dao,
 		tracer:          tracer,
@@ -41,6 +42,7 @@ func (dao *NodeExecutionDAO) NewRecorder(ctx context.Context, execution *entity.
 		workflowID:      execution.WorkflowID,
 		spaceID:         execution.SpaceID,
 		nodeConfigs:     nodeConfigs,
+		events:          events,
 	}
 }
 
@@ -83,6 +85,19 @@ func (r *Recorder) NodeSegment(nodeID string, seq int, segments []executor.Segme
 		return
 	}
 	r.segments.Store(seq, segments)
+}
+
+func (r *Recorder) NodeDelta(nodeID string, seq int, delta string) {
+	if r.events == nil || delta == "" {
+		return
+	}
+	r.events.Publish(executor.ExecutionEvent{
+		Type:        "workflow.node.delta",
+		ExecutionID: r.executionID,
+		NodeID:      nodeID,
+		Seq:         int32(seq),
+		Delta:       delta,
+	})
 }
 
 func (r *Recorder) NodeEnd(nodeID string, nodeType string, seq int, status executor.NodeStatus, output map[string]any, err error) {

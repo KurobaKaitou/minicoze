@@ -931,9 +931,16 @@ export async function pollExecution(
  * 终态仍由 pollExecution 兜底 —— 后端没启用 SSE 时 onerror 会直接关闭，不影响执行。
  * 返回取消订阅函数。
  */
+export interface ExecutionWatchHandlers {
+  /** 节点状态变化（前端据此拉一次 detail 刷新） */
+  onNode?: () => void;
+  /** 节点内的流式增量（LLM token 级） */
+  onDelta?: (delta: { nodeId: string; seq: number; text: string }) => void;
+}
+
 export function watchExecution(
   executionId: string,
-  onUpdate: () => void,
+  handlers: ExecutionWatchHandlers,
 ): () => void {
   if (typeof EventSource === 'undefined') return () => {};
   const source = new EventSource(
@@ -946,11 +953,31 @@ export function watchExecution(
     source.close();
   };
   source.onmessage = () => {
-    if (!closed) onUpdate();
+    if (!closed) handlers.onNode?.();
   };
   // 节点事件（A1 后端契约：每个节点状态变化一个具名事件）
   source.addEventListener('workflow.node', () => {
-    if (!closed) onUpdate();
+    if (!closed) handlers.onNode?.();
+  });
+  // 流式增量：data 形如 {"node_id":"l1","seq":1,"delta":"Hello"}
+  source.addEventListener('workflow.node.delta', (event) => {
+    if (closed) return;
+    try {
+      const raw = JSON.parse((event as MessageEvent<string>).data) as {
+        node_id?: string;
+        seq?: number;
+        delta?: string;
+      };
+      const nodeId = String(raw.node_id ?? '');
+      if (!nodeId) return;
+      handlers.onDelta?.({
+        nodeId,
+        seq: Number(raw.seq ?? 0),
+        text: String(raw.delta ?? ''),
+      });
+    } catch {
+      // 坏事件忽略：增量只是体验，节点状态仍由 detail 兜底
+    }
   });
   source.addEventListener('workflow.execution.end', close);
   source.onerror = close;

@@ -243,6 +243,11 @@ function TestRunContent({
     {},
   );
   const [expandedSpans, setExpandedSpans] = useState<Set<string>>(new Set());
+  /**
+   * LLM 节点流式输出（打字机）：按画布节点累积 SSE 的 `workflow.node.delta`。
+   * 只是「过程中」的观感，节点到终态就清掉 —— 完整内容从「输出」里看，避免两份真相。
+   */
+  const [nodeDeltas, setNodeDeltas] = useState<Record<string, string>>({});
   /** C2：running 时 500ms 重渲染一次，让耗时条随时间增长 */
   const [, setClock] = useState(0);
 
@@ -277,6 +282,28 @@ function TestRunContent({
     const to = Math.max(from + 1, ...ends);
     return { from, span: to - from };
   }, [nodeRuns]);
+
+  /**
+   * 节点行 → 时间线 + 画布高亮，同时清掉已到终态的节点的流式增量。
+   * SSE 事件与轮询都走这一个入口，保证两边行为一致。
+   */
+  const applyNodeRows = (rows: NodeRunRow[]) => {
+    const sorted = [...rows].sort((a, b) => a.seq - b.seq);
+    setNodeRuns(sorted);
+    setRunStatuses(
+      Object.fromEntries(sorted.map((r) => [r.node_id, r.status])),
+    );
+    setNodeDeltas((prev) => {
+      const done = sorted
+        .filter((r) => r.status !== NODE_RUN_STATUS.RUNNING)
+        .map((r) => r.node_id)
+        .filter((id) => prev[id] !== undefined);
+      if (done.length === 0) return prev;
+      const next = { ...prev };
+      for (const id of done) delete next[id];
+      return next;
+    });
+  };
 
   /** 时间线 → 画布定位：选中并居中该节点 */
   const locateNode = (nodeId: string) => {
@@ -391,6 +418,7 @@ function TestRunContent({
     setNodeRuns([]);
     setFinishedAt(null);
     setExpandedOutputs(new Set());
+    setNodeDeltas({});
     clearRunStatuses();
     // 过程反馈：执行子树全部先置 running（后端同步返回，结束后按 seq 落终态）
     setRunStatuses(
@@ -409,42 +437,31 @@ function TestRunContent({
       });
       setSummary(result);
       setRunningExecutionId(result.execution.id);
-      // M4 A1：SSE 事件 → 立刻拉一次 detail 刷新节点行（失败无所谓，轮询会补上）
-      closeWatch = watchExecution(result.execution.id, () => {
-        void workflowApi
-          .getExecution(result.execution.id)
-          .then((tick) => {
-            const tickRows = [...(tick.nodes ?? [])].sort(
-              (a, b) => a.seq - b.seq,
-            );
-            setNodeRuns(tickRows);
-            setRunStatuses(
-              Object.fromEntries(tickRows.map((r) => [r.node_id, r.status])),
-            );
-          })
-          .catch(() => undefined);
+      // M4 A1：SSE 事件 → 拉一次 detail 刷新节点行（失败无所谓，轮询会补上）；
+      // 同一条流上还带 LLM 的 token 增量（workflow.node.delta），累积成打字机
+      closeWatch = watchExecution(result.execution.id, {
+        onNode: () => {
+          void workflowApi
+            .getExecution(result.execution.id)
+            .then((tick) => applyNodeRows(tick.nodes ?? []))
+            .catch(() => undefined);
+        },
+        onDelta: ({ nodeId, text }) => {
+          if (!text) return;
+          setNodeDeltas((prev) => ({
+            ...prev,
+            [nodeId]: (prev[nodeId] ?? '') + text,
+          }));
+        },
       });
       // M4：后端异步执行，轮询到终态；每轮把节点行与画布高亮刷成最新（这就是执行进度）
       const detail = await pollExecution(result.execution.id, {
         // 有 SSE 时事件驱动即时刷新，轮询只做兜底
         intervalMs: 1500,
-        onTick: (tick) => {
-          const tickRows = [...(tick.nodes ?? [])].sort(
-            (a, b) => a.seq - b.seq,
-          );
-          setNodeRuns(tickRows);
-          setRunStatuses(
-            Object.fromEntries(tickRows.map((r) => [r.node_id, r.status])),
-          );
-        },
+        onTick: (tick) => applyNodeRows(tick.nodes ?? []),
       });
-      const rows = [...(detail.nodes ?? [])].sort((a, b) => a.seq - b.seq);
-      setNodeRuns(rows);
-      // 结果映射回画布：nodeId → 状态（高亮边框）
-      setRunStatuses(
-        Object.fromEntries(rows.map((r) => [r.node_id, r.status])),
-      );
       // 终态以 detail 为准（/run 返回的可能是 running）
+      applyNodeRows(detail.nodes ?? []);
       setSummary({ ...result, execution: detail.execution });
       // M4：终态后拉一次 span（node span + 子 span），节点行的「轨迹」用它
       try {
@@ -467,6 +484,7 @@ function TestRunContent({
       message.error(e instanceof Error ? e.message : '试运行请求失败');
     } finally {
       closeWatch?.();
+      setNodeDeltas({});
       setRunning(false);
       setRunningExecutionId(null);
     }
@@ -703,6 +721,8 @@ function TestRunContent({
                 const nodeSpans = spansByNode[n.node_id] ?? [];
                 const spansOpen = expandedSpans.has(n.id);
                 const warnings = nodeWarningsOf(n);
+                // 流式增量（LLM 节点的 token 级打字机文本，终态后清空）
+                const streaming = nodeDeltas[n.node_id];
                 return (
                   <div
                     key={n.id}
@@ -752,6 +772,18 @@ function TestRunContent({
                       <span className="testrun-node-duration">
                         {[duration, usageLabel].filter(Boolean).join(' · ')}
                       </span>
+                    )}
+                    {streaming && (
+                      <pre
+                        className="testrun-node-delta"
+                        // 每次重渲染都贴底：增量文本只关心最新几行
+                        ref={(el) => {
+                          if (el) el.scrollTop = el.scrollHeight;
+                        }}
+                      >
+                        {streaming}
+                        <span className="testrun-node-delta-caret" />
+                      </pre>
                     )}
                     {warnings.length > 0 && (
                       <div className="testrun-node-warnings">

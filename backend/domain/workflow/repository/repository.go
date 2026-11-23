@@ -86,7 +86,7 @@ type ExecutionRepository interface {
 }
 
 type NodeExecutionRepository interface {
-	NewRecorder(ctx context.Context, execution *entity.Execution, tracer executor.SpanTracer, nodeConfigs map[string]map[string]any) executor.NodeSink
+	NewRecorder(ctx context.Context, execution *entity.Execution, tracer executor.SpanTracer, nodeConfigs map[string]map[string]any, events executor.EventSink) executor.NodeSink
 	ListByExecutionID(ctx context.Context, executionID int64) ([]*entity.NodeExecution, error)
 }
 

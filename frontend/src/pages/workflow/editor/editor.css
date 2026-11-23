@@ -516,6 +516,37 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* LLM 节点流式输出（打字机）：只显示「过程中」的增量，节点终态后由「输出」接替 */
+.testrun-node-delta {
+  margin: 8px 0 0;
+  padding: 8px;
+  border-radius: 4px;
+  border-left: 2px solid var(--mc-primary);
+  background: var(--mc-fill-quaternary);
+  font-size: 11px;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.testrun-node-delta-caret {
+  display: inline-block;
+  width: 6px;
+  height: 11px;
+  margin-left: 1px;
+  vertical-align: text-bottom;
+  background: var(--mc-primary);
+  animation: testrun-delta-blink 1s steps(2, start) infinite;
+}
+
+@keyframes testrun-delta-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
 /* M4：节点耗时条（相对整次执行起止的偏移 + 长度） */
 .testrun-node-timeline {
   position: relative;

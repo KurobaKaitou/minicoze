@@ -198,7 +198,12 @@ func wrapNode(node *Node, seq int, execute nodeExecute) nodeRunner {
 		if sink != nil {
 			sink.NodeStart(node.ID, string(node.Type), seq, map[string]any{"config": node.Config})
 		}
-		out, meta, err := execute(ctx, in)
+		out, meta, err := execute(WithDeltaEmitter(ctx, func(delta string) {
+			if sink == nil || delta == "" {
+				return
+			}
+			sink.NodeDelta(node.ID, seq, delta)
+		}), in)
 		if sink != nil {
 			if len(meta.Segments) > 0 {
 				sink.NodeSegment(node.ID, seq, meta.Segments)

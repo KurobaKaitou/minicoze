@@ -59,6 +59,17 @@ type Condition struct {
 	Right any    `json:"right"`
 }
 
+type ExecutionEvent struct {
+	Type        string `json:"type"`
+	ExecutionID int64  `json:"execution_id"`
+	NodeID      string `json:"node_id,omitempty"`
+	NodeType    string `json:"node_type,omitempty"`
+	Seq         int32  `json:"seq"`
+	Status      int32  `json:"status"`
+	Error       string `json:"error,omitempty"`
+	Delta       string `json:"delta,omitempty"`
+}
+
 type Executor interface {
 	Compile(ctx context.Context, canvas *Graph) (Runnable, error)
 }
@@ -71,7 +82,16 @@ type NodeSink interface {
 	NodeStart(nodeID string, nodeType string, seq int, input map[string]any)
 	NodeInput(nodeID string, seq int, input map[string]any)
 	NodeSegment(nodeID string, seq int, segments []Segment)
+	NodeDelta(nodeID string, seq int, delta string)
 	NodeEnd(nodeID string, nodeType string, seq int, status NodeStatus, output map[string]any, err error)
+}
+
+type EventSink interface {
+	Publish(event ExecutionEvent)
+}
+
+type EventSource interface {
+	Subscribe(executionID int64) (<-chan ExecutionEvent, func())
 }
 
 type NodeStatus string

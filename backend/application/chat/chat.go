@@ -192,7 +192,7 @@ func (s *ApplicationService) StreamChat(ctx context.Context, req *chat.StreamCha
 			logs.CtxWarnf(ctx, "[chat] knowledge retrieve failed, degrade to plain chat: %v", recallErr)
 		} else {
 			recall = recallResult
-			if len(recall.Citations) > 0 {
+			if recall != nil && len(recall.Citations) > 0 {
 				messages = injectKnowledgeContext(messages, recall.Citations)
 				if cardBody := buildKnowledgeRecallContent(recall, recallStatusCode); cardBody != "" {
 					if _, cardErr := s.ConversationSVC.CreateMessage(ctx, conversationService.CreateMessageParams{

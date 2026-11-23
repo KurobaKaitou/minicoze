@@ -28,6 +28,8 @@ type Components struct {
 	ExecutionRepo     repository.ExecutionRepository
 	NodeExecutionRepo repository.NodeExecutionRepository
 	SpanReader        repository.NodeSpanReader
+	EventSink         executor.EventSink
+	EventSource       executor.EventSource
 	Executor          executor.Executor
 	SpanTracer        executor.SpanTracer
 	IDGen             idgen.IDGenerator
@@ -375,56 +377,96 @@ func (s *serviceImpl) StreamExecution(ctx context.Context, executionID int64, em
 		return errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "execution id is required"))
 	}
 	known := make(map[int32]entity.NodeExec, 16)
-	ticker := time.NewTicker(200 * time.Millisecond)
+	const pollInterval = 200 * time.Millisecond
+	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 
-	for {
-		executionDO, nodes, err := s.GetExecution(ctx, executionID)
-		if err != nil {
-			return err
-		}
-		for _, node := range nodes {
-			prev, seen := known[node.Seq]
-			// running
-			if node.Status == entity.NodeExecRunning {
-				if !seen {
-					if err := emit("workflow.node", map[string]any{
-						"node_id":   node.NodeID,
-						"node_type": node.NodeType,
-						"seq":       node.Seq,
-						"status":    int32(node.Status),
-					}); err != nil {
-						return err
-					}
-					known[node.Seq] = node.Status
+	var events <-chan executor.ExecutionEvent
+	if s.EventSource != nil {
+		ch, unsubscribe := s.EventSource.Subscribe(executionID)
+		events = ch
+		defer unsubscribe()
+	}
+
+	drainDeltas := func() error {
+		for {
+			select {
+			case evt, ok := <-events:
+				if !ok {
+					events = nil
+					return nil
 				}
-				continue
+				if err := emit("workflow.node.delta", evt); err != nil {
+					return err
+				}
+			default:
+				return nil
 			}
-			if seen && prev == node.Status {
-				continue
-			}
-			if err := emit("workflow.node", map[string]any{
-				"node_id":   node.NodeID,
-				"node_type": node.NodeType,
-				"seq":       node.Seq,
-				"status":    int32(node.Status),
-				"error":     node.Error,
-			}); err != nil {
+		}
+	}
+
+	lastPoll := time.Time{}
+	for {
+		if time.Since(lastPoll) >= pollInterval {
+			lastPoll = time.Now()
+			executionDO, nodes, err := s.GetExecution(ctx, executionID)
+			if err != nil {
 				return err
 			}
-			known[node.Seq] = node.Status
-		}
-		if executionDO.Status != entity.ExecutionStatusRunning {
-			_ = emit("workflow.execution.end", map[string]any{
-				"status": int32(executionDO.Status),
-				"error":  executionDO.Error,
-			})
-			return nil
+			for _, node := range nodes {
+				prev, seen := known[node.Seq]
+				if node.Status == entity.NodeExecRunning {
+					if !seen {
+						if err := emit("workflow.node", executor.ExecutionEvent{
+							NodeID:   node.NodeID,
+							NodeType: node.NodeType,
+							Seq:      node.Seq,
+							Status:   int32(node.Status),
+						}); err != nil {
+							return err
+						}
+						known[node.Seq] = node.Status
+					}
+					continue
+				}
+				if seen && prev == node.Status {
+					continue
+				}
+				if err := emit("workflow.node", executor.ExecutionEvent{
+					NodeID:   node.NodeID,
+					NodeType: node.NodeType,
+					Seq:      node.Seq,
+					Status:   int32(node.Status),
+					Error:    node.Error,
+				}); err != nil {
+					return err
+				}
+				known[node.Seq] = node.Status
+			}
+			if executionDO.Status != entity.ExecutionStatusRunning {
+				_ = drainDeltas()
+				_ = emit("workflow.node.end", executor.ExecutionEvent{
+					Status: int32(executionDO.Status),
+					Error:  executionDO.Error,
+				})
+				return nil
+			}
 		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
+		case evt, ok := <-events:
+			if !ok {
+				events = nil
+				continue
+			}
+			if err := emit("workflow.node.delta", evt); err != nil {
+				return err
+			}
+			if err := drainDeltas(); err != nil {
+				return err
+			}
 		}
 	}
 }
@@ -464,7 +506,7 @@ func (s *serviceImpl) asyncExecute(ctx context.Context, runnable executor.Runnab
 		}
 	}()
 
-	recorder := s.NodeExecutionRepo.NewRecorder(writeCtx, executionDO, s.SpanTracer, nodeConfigs)
+	recorder := s.NodeExecutionRepo.NewRecorder(writeCtx, executionDO, s.SpanTracer, nodeConfigs, s.EventSink)
 	state, runErr := runnable.Run(ctx, input, recorder)
 	if runErr != nil {
 		finish(entity.ExecutionStatusFailed, nil, runErr.Error())

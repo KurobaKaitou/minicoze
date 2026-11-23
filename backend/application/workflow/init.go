@@ -22,6 +22,7 @@ func InitService(ctx context.Context, db *gorm.DB, idGen idgen.IDGenerator, user
 	spanAdapter := &nodeSpanAdapter{
 		spanRepo: spanRepo,
 	}
+	events := newExecutionHub()
 	ApplicationSVC.DomainSVC = workflowService.NewWorkflowDomain(ctx, &workflowService.Components{
 		DraftRepo:         repository.NewDraftRepo(db),
 		MetaRepo:          repository.NewMetaRepo(db),
@@ -32,6 +33,8 @@ func InitService(ctx context.Context, db *gorm.DB, idGen idgen.IDGenerator, user
 		NodeExecutionRepo: repository.NewNodeExecutionRepo(db),
 		SpanTracer:        spanAdapter,
 		SpanReader:        spanAdapter,
+		EventSink:         events,
+		EventSource:       events,
 		Executor: executor.NewEinoExecutor(executor.Deps{
 			ChatModel: &modelRuntime{ModelSVC: modelSVC},
 			Retriever: &knowledgeRuntime{KnowledgeSVC: knowledgeSVC},
