@@ -516,6 +516,68 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* M4：节点耗时条（相对整次执行起止的偏移 + 长度） */
+.testrun-node-timeline {
+  position: relative;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: var(--mc-fill-quaternary);
+  overflow: hidden;
+}
+
+.testrun-node-timeline > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--mc-primary);
+  opacity: 0.5;
+}
+
+.testrun-node.succeeded .testrun-node-timeline > span {
+  background: var(--mc-success);
+  opacity: 0.6;
+}
+
+.testrun-node.failed .testrun-node-timeline > span {
+  background: var(--mc-error);
+  opacity: 0.7;
+}
+
+/* M4：节点轨迹（node span + 子 span，如一次 llm 调用） */
+.testrun-node-spans {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--mc-fill-quaternary);
+}
+
+.testrun-node-span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--mc-text-secondary);
+}
+
+.testrun-node-span.child {
+  padding-left: 14px;
+  color: var(--mc-text-tertiary);
+}
+
+.testrun-node-span-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.testrun-node-span-meta {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
 /* 时间线定位按钮 + 输出折叠开关 */
 .testrun-node-locate,
 .testrun-node-output-toggle {

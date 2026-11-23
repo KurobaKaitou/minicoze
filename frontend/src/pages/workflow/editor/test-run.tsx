@@ -30,9 +30,14 @@ import {
   toCanvasDocJSON,
   unsupportedNodesOf,
   validateGraph,
+  watchExecution,
   workflowApi,
 } from '@/service/workflow';
-import type { StartInputInfo, WorkflowExecutionInfo } from '@/service/workflow';
+import type {
+  NodeSpan,
+  StartInputInfo,
+  WorkflowExecutionInfo,
+} from '@/service/workflow';
 import { useRunStatusStore } from '@/stores/run-status';
 import { NODE_KIND_META, type WorkflowNodeTypeValue } from './nodes/constants';
 
@@ -225,9 +230,27 @@ function TestRunContent({
     new Set(),
   );
   const [running, setRunning] = useState(false);
+  /** 运行中的 execution id：「停止」按钮用它 */
+  const [runningExecutionId, setRunningExecutionId] = useState<string | null>(
+    null,
+  );
   const [summary, setSummary] = useState<WorkflowRunSummary | null>(null);
   const [nodeRuns, setNodeRuns] = useState<NodeRunRow[]>([]);
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
+
+  /** M4：按画布节点分组的 span（节点 span + 其子 span），节点行展开「轨迹」 */
+  const [spansByNode, setSpansByNode] = useState<Record<string, NodeSpan[]>>(
+    {},
+  );
+  const [expandedSpans, setExpandedSpans] = useState<Set<string>>(new Set());
+  /** C2：running 时 500ms 重渲染一次，让耗时条随时间增长 */
+  const [, setClock] = useState(0);
+
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => setClock((n) => n + 1), 500);
+    return () => window.clearInterval(timer);
+  }, [running]);
 
   const graphOf = (): WorkflowGraphJSON => {
     try {
@@ -239,6 +262,21 @@ function TestRunContent({
 
   const declaredInputs = declaredStartInputs(graphOf());
   const formAvailable = declaredInputs.length > 0;
+
+  /**
+   * M4：执行时间线窗口 —— 相对执行起点的偏移，用于节点耗时条。
+   * 数据来自 execution/detail 的 started_at / finished_at，不额外请求 span 接口。
+   */
+  const timelineWindow = useMemo(() => {
+    const startedAt = nodeRuns.map((n) => n.started_at).filter((at) => at > 0);
+    if (startedAt.length === 0) return null;
+    const from = Math.min(...startedAt);
+    const ends = nodeRuns
+      .map((n) => (n.finished_at > 0 ? n.finished_at : n.started_at))
+      .filter((at) => at > 0);
+    const to = Math.max(from + 1, ...ends);
+    return { from, span: to - from };
+  }, [nodeRuns]);
 
   /** 时间线 → 画布定位：选中并居中该节点 */
   const locateNode = (nodeId: string) => {
@@ -360,6 +398,7 @@ function TestRunContent({
         executableNodeIdsOf(graph).map((id) => [id, NODE_RUN_STATUS.RUNNING]),
       ),
     );
+    let closeWatch: (() => void) | null = null;
     try {
       // 试运行执行的是不可变快照 —— 先自动保存落库，拿到当前 commit_id
       const commitId = await ensureSave();
@@ -369,8 +408,26 @@ function TestRunContent({
         input_json: inputJson,
       });
       setSummary(result);
+      setRunningExecutionId(result.execution.id);
+      // M4 A1：SSE 事件 → 立刻拉一次 detail 刷新节点行（失败无所谓，轮询会补上）
+      closeWatch = watchExecution(result.execution.id, () => {
+        void workflowApi
+          .getExecution(result.execution.id)
+          .then((tick) => {
+            const tickRows = [...(tick.nodes ?? [])].sort(
+              (a, b) => a.seq - b.seq,
+            );
+            setNodeRuns(tickRows);
+            setRunStatuses(
+              Object.fromEntries(tickRows.map((r) => [r.node_id, r.status])),
+            );
+          })
+          .catch(() => undefined);
+      });
       // M4：后端异步执行，轮询到终态；每轮把节点行与画布高亮刷成最新（这就是执行进度）
       const detail = await pollExecution(result.execution.id, {
+        // 有 SSE 时事件驱动即时刷新，轮询只做兜底
+        intervalMs: 1500,
         onTick: (tick) => {
           const tickRows = [...(tick.nodes ?? [])].sort(
             (a, b) => a.seq - b.seq,
@@ -389,16 +446,40 @@ function TestRunContent({
       );
       // 终态以 detail 为准（/run 返回的可能是 running）
       setSummary({ ...result, execution: detail.execution });
+      // M4：终态后拉一次 span（node span + 子 span），节点行的「轨迹」用它
+      try {
+        const spanData = await workflowApi.listExecutionSpans(
+          result.execution.id,
+        );
+        setSpansByNode(groupSpansByNode(spanData.spans ?? []));
+      } catch {
+        // span 是附加信息，拉不到不影响结果展示
+      }
       if (detail.execution.status === EXECUTION_STATUS.FAILED) {
         message.warning('试运行失败，请查看失败节点的错误信息');
       } else if (detail.execution.status === EXECUTION_STATUS.SUCCESS) {
         message.success('试运行完成');
+      } else if (detail.execution.status === EXECUTION_STATUS.CANCELLED) {
+        message.info('试运行已取消');
       }
       setFinishedAt(Date.now());
     } catch (e) {
       message.error(e instanceof Error ? e.message : '试运行请求失败');
     } finally {
+      closeWatch?.();
       setRunning(false);
+      setRunningExecutionId(null);
+    }
+  };
+
+  /** M4：取消执行；轮询会很快拿到 cancelled 终态 */
+  const cancelRun = async () => {
+    if (!runningExecutionId) return;
+    try {
+      await workflowApi.cancelExecution(runningExecutionId);
+      message.info('已请求取消，正在停止…');
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '取消失败');
     }
   };
 
@@ -544,17 +625,23 @@ function TestRunContent({
           </div>
         )}
 
-        <Button
-          type="primary"
-          block
-          icon={<CaretRightOutlined />}
-          loading={running}
-          onClick={run}
-          disabled={unsupported.length > 0}
-          style={{ marginBottom: 12 }}
-        >
-          运行
-        </Button>
+        {running && runningExecutionId ? (
+          <Button danger block onClick={cancelRun} style={{ marginBottom: 12 }}>
+            停止
+          </Button>
+        ) : (
+          <Button
+            type="primary"
+            block
+            icon={<CaretRightOutlined />}
+            loading={running}
+            onClick={run}
+            disabled={unsupported.length > 0}
+            style={{ marginBottom: 12 }}
+          >
+            运行
+          </Button>
+        )}
       </div>
       <div className="testrun-dock-right">
         <div className="testrun-section">
@@ -583,7 +670,38 @@ function TestRunContent({
                   (n.prompt_tokens ?? 0) + (n.completion_tokens ?? 0) > 0
                     ? `${n.prompt_tokens ?? 0}↑ ${n.completion_tokens ?? 0}↓ · $${((n.cost ?? 0) / 1e6).toFixed(6)}`
                     : null;
+                // M4：该节点在整次执行里的相对位置与长短（时间条）
+                const bar =
+                  timelineWindow &&
+                  n.started_at > 0 &&
+                  n.status !== NODE_RUN_STATUS.SKIPPED
+                    ? {
+                        left: Math.max(
+                          0,
+                          Math.min(
+                            98,
+                            ((n.started_at - timelineWindow.from) /
+                              timelineWindow.span) *
+                              100,
+                          ),
+                        ),
+                        width: Math.max(
+                          1.5,
+                          Math.min(
+                            100,
+                            ((n.finished_at > 0
+                              ? n.finished_at - n.started_at
+                              : 0) /
+                              timelineWindow.span) *
+                              100 || 0,
+                          ),
+                        ),
+                      }
+                    : null;
                 const output = nodeOutputOf(n);
+                // M4：该节点的 span（节点 span + 子 span），有才显示「轨迹」
+                const nodeSpans = spansByNode[n.node_id] ?? [];
+                const spansOpen = expandedSpans.has(n.id);
                 const warnings = nodeWarningsOf(n);
                 return (
                   <div
@@ -620,6 +738,16 @@ function TestRunContent({
                         </StatusTag>
                       </span>
                     </div>
+                    {bar && (
+                      <div className="testrun-node-timeline">
+                        <span
+                          style={{
+                            left: `${bar.left}%`,
+                            width: `${bar.width}%`,
+                          }}
+                        />
+                      </div>
+                    )}
                     {(duration || usageLabel) && (
                       <span className="testrun-node-duration">
                         {[duration, usageLabel].filter(Boolean).join(' · ')}
@@ -664,6 +792,54 @@ function TestRunContent({
                         </Button>
                         {expandedOutputs.has(n.id) && (
                           <pre className="testrun-node-outputs">{output}</pre>
+                        )}
+                      </>
+                    )}
+                    {nodeSpans.length > 0 && (
+                      <>
+                        <Button
+                          size="small"
+                          type="text"
+                          className="testrun-node-output-toggle"
+                          onClick={() =>
+                            setExpandedSpans((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(n.id)) next.delete(n.id);
+                              else next.add(n.id);
+                              return next;
+                            })
+                          }
+                        >
+                          {spansOpen ? <UpOutlined /> : <DownOutlined />}
+                          轨迹 {nodeSpans.length}
+                        </Button>
+                        {spansOpen && (
+                          <div className="testrun-node-spans">
+                            {nodeSpans.map((span) => {
+                              const child =
+                                (span.parent_span_id ?? '0') !== '0';
+                              const tokens =
+                                span.prompt_tokens + span.completion_tokens;
+                              return (
+                                <div
+                                  key={span.id}
+                                  className={`testrun-node-span${child ? ' child' : ''}`}
+                                >
+                                  <span className="testrun-node-span-name">
+                                    {child ? '↳ ' : ''}
+                                    {span.name}
+                                  </span>
+                                  <span className="testrun-node-span-meta">
+                                    {span.duration_ms}ms
+                                    {tokens > 0 ? ` · ${tokens} tok` : ''}
+                                    {span.status !== 'ok'
+                                      ? ` · ${span.status}`
+                                      : ''}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
                         )}
                       </>
                     )}
@@ -712,4 +888,31 @@ function TestRunContent({
       </div>
     </div>
   );
+}
+
+/**
+ * span 按画布节点分组：node span（parent_span_id 为 0 / 缺省）自己归属，
+ * 子 span（如 llm 调用）按 parent_span_id 挂到所属节点下。
+ * 后端还没有 parent_span_id 时退化成按 span.node_id 分组，不会崩。
+ */
+function groupSpansByNode(spans: NodeSpan[]): Record<string, NodeSpan[]> {
+  const nodeIdBySpan = new Map<string, string>();
+  for (const span of spans) {
+    if ((span.parent_span_id ?? '0') === '0') {
+      nodeIdBySpan.set(span.id, span.node_id);
+    }
+  }
+  const grouped: Record<string, NodeSpan[]> = {};
+  for (const span of spans) {
+    const parent = span.parent_span_id ?? '0';
+    const owner =
+      parent === '0'
+        ? span.node_id
+        : (nodeIdBySpan.get(parent) ?? span.node_id);
+    (grouped[owner] ??= []).push(span);
+  }
+  for (const list of Object.values(grouped)) {
+    list.sort((a, b) => a.start_at - b.start_at);
+  }
+  return grouped;
 }

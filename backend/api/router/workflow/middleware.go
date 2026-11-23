@@ -90,3 +90,18 @@ func _getexecutionMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _listexecutionspansMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _cancelexecutionMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _streamexecutionMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}

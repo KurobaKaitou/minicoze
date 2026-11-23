@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/entity"
@@ -13,6 +14,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/workflow/repository"
 	"github.com/KurobaKaitou/minicoze/backend/infra/idgen"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/pagination"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 )
@@ -25,7 +27,9 @@ type Components struct {
 	VersionRepo       repository.VersionRepository
 	ExecutionRepo     repository.ExecutionRepository
 	NodeExecutionRepo repository.NodeExecutionRepository
+	SpanReader        repository.NodeSpanReader
 	Executor          executor.Executor
+	SpanTracer        executor.SpanTracer
 	IDGen             idgen.IDGenerator
 }
 
@@ -37,6 +41,9 @@ func NewWorkflowDomain(ctx context.Context, c *Components) WorkflowService {
 
 type serviceImpl struct {
 	*Components
+
+	// running map
+	runs sync.Map
 }
 
 const maxPublishRetries = 2
@@ -289,49 +296,21 @@ func (s *serviceImpl) RunWorkflow(ctx context.Context, params RunWorkflowParams)
 		return nil, err
 	}
 
-	recorder := s.NodeExecutionRepo.NewRecorder(ctx, executionDO)
+	nodeConfigs := make(map[string]map[string]any, len(canvas.Nodes))
+	for _, node := range canvas.Nodes {
+		if node != nil {
+			nodeConfigs[node.ID] = node.Config
+		}
+	}
 
-	var runErr error
-	var state map[string]any
-	func() {
-		defer func() {
-			if rec := recover(); rec != nil {
-				runErr = fmt.Errorf("workflow panic: %v", rec)
-			}
-		}()
-		state, runErr = runnable.Run(ctx, input, recorder)
-	}()
+	asyncCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	s.runs.Store(executionDO.ID, cancel)
+	go s.asyncExecute(asyncCtx, runnable, executionDO, input, nodeConfigs)
 
-	result := &RunWorkflowResult{
+	return &RunWorkflowResult{
 		Execution: executionDO,
 		NodeTotal: int32(len(canvas.Nodes)),
-	}
-
-	if runErr != nil {
-		now, _ := s.ExecutionRepo.Finish(ctx, executionDO.ID, entity.ExecutionStatusFailed, nil, runErr.Error())
-		executionDO.FinishedAt = now
-		executionDO.Status = entity.ExecutionStatusFailed
-		executionDO.Error = runErr.Error()
-		result.NodeSkipped = s.countSkipped(ctx, executionDO.ID)
-		return result, nil
-	}
-
-	output := executor.OutputOf(state)
-	if output == nil {
-		output = map[string]any{}
-	}
-	outputJSON := entity.JSONObject(output)
-	now, err := s.ExecutionRepo.Finish(ctx, executionDO.ID, entity.ExecutionStatusSuccess, &outputJSON, "")
-	if err != nil {
-		return nil, err
-	}
-	executionDO.FinishedAt = now
-	executionDO.Status = entity.ExecutionStatusSuccess
-	executionDO.Output = outputJSON
-
-	result.Output = output
-	result.NodeSkipped = s.countSkipped(ctx, executionDO.ID)
-	return result, nil
+	}, nil
 }
 
 func (s *serviceImpl) GetExecution(ctx context.Context, executionID int64) (*entity.Execution, []*entity.NodeExecution, error) {
@@ -349,6 +328,107 @@ func (s *serviceImpl) GetExecution(ctx context.Context, executionID int64) (*ent
 	return executionDO, nodes, nil
 }
 
+func (s *serviceImpl) MarkInterruptedExecutions(ctx context.Context) (int64, error) {
+	return s.ExecutionRepo.MarkInterrupted(ctx)
+}
+
+func (s *serviceImpl) ListExecutionSpans(ctx context.Context, executionID int64) (int64, []*entity.SpanView, error) {
+	if executionID <= 0 {
+		return 0, nil, errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "execution id is required"))
+	}
+	executionDO, err := s.ExecutionRepo.GetByID(ctx, executionID)
+	if err != nil {
+		return 0, nil, err
+	}
+	if s.SpanReader == nil {
+		return executionDO.SpaceID, nil, nil
+	}
+	spans, err := s.SpanReader.ListByExecution(ctx, executionDO.ID)
+	if err != nil {
+		return 0, nil, err
+	}
+	return executionDO.SpaceID, spans, nil
+}
+
+func (s *serviceImpl) CancelExecution(ctx context.Context, executionID int64) error {
+	if executionID <= 0 {
+		return errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "execution id is required"))
+	}
+	executionDO, err := s.ExecutionRepo.GetByID(ctx, executionID)
+	if err != nil {
+		return err
+	}
+	if executionDO.Status != entity.ExecutionStatusRunning {
+		return errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "execution is not running"))
+	}
+	if _, err := s.ExecutionRepo.Finish(ctx, executionDO.ID, entity.ExecutionStatusCancelled, nil, "cancelled by user"); err != nil {
+		return err
+	}
+	if value, loaded := s.runs.LoadAndDelete(executionDO.ID); loaded {
+		value.(context.CancelFunc)()
+	}
+	return nil
+}
+
+func (s *serviceImpl) StreamExecution(ctx context.Context, executionID int64, emit func(event string, data any) error) error {
+	if executionID <= 0 {
+		return errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "execution id is required"))
+	}
+	known := make(map[int32]entity.NodeExec, 16)
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		executionDO, nodes, err := s.GetExecution(ctx, executionID)
+		if err != nil {
+			return err
+		}
+		for _, node := range nodes {
+			prev, seen := known[node.Seq]
+			// running
+			if node.Status == entity.NodeExecRunning {
+				if !seen {
+					if err := emit("workflow.node", map[string]any{
+						"node_id":   node.NodeID,
+						"node_type": node.NodeType,
+						"seq":       node.Seq,
+						"status":    int32(node.Status),
+					}); err != nil {
+						return err
+					}
+					known[node.Seq] = node.Status
+				}
+				continue
+			}
+			if seen && prev == node.Status {
+				continue
+			}
+			if err := emit("workflow.node", map[string]any{
+				"node_id":   node.NodeID,
+				"node_type": node.NodeType,
+				"seq":       node.Seq,
+				"status":    int32(node.Status),
+				"error":     node.Error,
+			}); err != nil {
+				return err
+			}
+			known[node.Seq] = node.Status
+		}
+		if executionDO.Status != entity.ExecutionStatusRunning {
+			_ = emit("workflow.execution.end", map[string]any{
+				"status": int32(executionDO.Status),
+				"error":  executionDO.Error,
+			})
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
+}
+
 func (s *serviceImpl) countSkipped(ctx context.Context, executionID int64) int32 {
 	nodes, err := s.NodeExecutionRepo.ListByExecutionID(ctx, executionID)
 	if err != nil {
@@ -361,6 +441,41 @@ func (s *serviceImpl) countSkipped(ctx context.Context, executionID int64) int32
 		}
 	}
 	return skipped
+}
+
+func (s *serviceImpl) asyncExecute(ctx context.Context, runnable executor.Runnable, executionDO *entity.Execution, input map[string]any, nodeConfigs map[string]map[string]any) {
+	writeCtx := context.WithoutCancel(ctx)
+	defer s.runs.Delete(executionDO.ID)
+	finish := func(status entity.ExecutionStatus, output *entity.JSONObject, msg string) {
+		if current, err := s.ExecutionRepo.GetByID(writeCtx, executionDO.ID); err == nil &&
+			current.Status != entity.ExecutionStatusRunning {
+			return
+		}
+		if _, err := s.ExecutionRepo.Finish(writeCtx, executionDO.ID, status, output, msg); err != nil {
+			logs.CtxErrorf(writeCtx, "[workflow] finish execution %d failed: %v", executionDO.ID, err)
+		}
+	}
+
+	defer func() {
+		if rec := recover(); rec != nil {
+			msg := fmt.Sprintf("workflow panic: %v", rec)
+			logs.CtxErrorf(writeCtx, "[workflow] execution %d panicked: %s", executionDO.ID, msg)
+			finish(entity.ExecutionStatusFailed, nil, msg)
+		}
+	}()
+
+	recorder := s.NodeExecutionRepo.NewRecorder(writeCtx, executionDO, s.SpanTracer, nodeConfigs)
+	state, runErr := runnable.Run(ctx, input, recorder)
+	if runErr != nil {
+		finish(entity.ExecutionStatusFailed, nil, runErr.Error())
+		return
+	}
+	output := executor.OutputOf(state)
+	if output == nil {
+		output = map[string]any{}
+	}
+	outputJSON := entity.JSONObject(output)
+	finish(entity.ExecutionStatusSuccess, &outputJSON, "")
 }
 
 func marshalCanvas(canvas entity.Canvas) string {

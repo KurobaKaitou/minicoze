@@ -39,6 +39,10 @@ func (s *recordSink) NodeInput(nodeID string, seq int, input map[string]any) {
 	s.inputs[seq] = input
 }
 
+func (s *recordSink) NodeSegment(nodeID string, seq int, segments []Segment) {
+	s.trace = append(s.trace, "segment:"+nodeID)
+}
+
 func (s *recordSink) NodeEnd(nodeID string, nodeType string, seq int, status NodeStatus, output map[string]any, err error) {
 	s.trace = append(s.trace, "end:"+nodeID)
 	s.events = append(s.events, sinkEvent{nodeID: nodeID, seq: seq, status: status})

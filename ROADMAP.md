@@ -517,16 +517,32 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
   llm `cost = 23` 与 43·27 token × deepseek-flash 定价手算一致）。
   **已知行为**：被跳过的节点没有 `NodeStart` 就没有 `NodeInput`，`input` 落成 `{}`（不是 `{config}`）——
   要在时间线上显示"它本来要做什么"得让 `NodeEnd` 也带 config（M4 按需）。
-- **M4 节点级 trace + 实时进度 🔄（2026-11-20 起）**——目标：还 v1「轨迹里中间步骤不可见」的欠账。
-  **契约与前端已落（assistant）**：`docker/init/15-workflow-span.sql`（`trace_span.execution_id` +
-  `idx_trace_span_execution`，与 `run_id` **互斥**：一个非零另一个必为 0）、IDL `NodeSpan` /
-  `ExecutionSpanData` + `GET /api/workflow/execution/spans`（按 `start_at` 升序）、
-  前端 `pollExecution` 轮询（600ms / 120s 超时，对同步后端也兼容）+ 节点进度实时刷新 +
-  节点耗时与 tokens/cost 展示 + `NodeSpan` 类型 + mock（异步 `finishAt` 模拟 + spans 接口）。
-  **待写（backend）**：`SpanRepository` 加 `CreateNodeSpan` / `FinishSpan` / `ListByExecution`；
-  `Recorder` 按 seq 记 span（NodeStart 插、NodeEnd 更新；**skipped 不产生 span**）；
-  `RunWorkflow` 异步化（立即返回 running + goroutine + recover + 启动补偿遗留 running）；
-  spans handler 与路由；IDL 生成物同步。
+- **M4 节点级 trace + 实时进度 ✅（2026-11-23）**——还了 v1「轨迹里中间步骤不可见」的欠账。
+  数据层：`docker/init/15-workflow-span.sql` 给 `trace_span` 加 `execution_id` + `idx_trace_span_execution`，
+  与 `run_id` **互斥**（一个非零另一个必为 0，chat 的 `ListByRun` 不受影响）。一个画布节点一条 `node` span，
+  `name` = 节点 id、`meta` = `{node_type, seq, cost_micro_usd, error}`；**skipped 不产生 span**（没有 NodeStart）。
+  写侧 `executor.SpanTracer`（与 `NodeSink` 同侧）、读侧 `repository.NodeSpanReader` + `entity.SpanView`，
+  跨域由 `application/workflow/span.go` 的 `nodeSpanAdapter` 桥接（domain 不 import conversation，
+  也绕开 `conversation/internal` 的包边界）。接口：`GET /api/workflow/execution/spans?execution_id=`
+  （按 `start_at` 升序，带空间权限校验）。
+  **执行异步化**：`RunWorkflow` 建完执行立即返回 `running`，后台 goroutine（`WithoutCancel` + `recover` +
+  任何路径都落终态）；启动时 `MarkInterrupted` 把遗留 `running` 标成 `failed / interrupted by restart`。
+  前端：`pollExecution` 轮询（600ms / 120s 超时，对同步后端也兼容）、节点行实时刷新即进度、
+  耗时条（按 `started_at/finished_at` 相对执行起点画，不额外请求）、llm 的 `tokens↑↓ · $cost` 展示。
+  实测（本机端到端）：**21 OK / 0 FAIL** —— `/run` 立即返回 `status=0`、轮询到终态、4 条 node span 且
+  duration/meta 齐、spans 接口与 DB 逐字段一致、llm span `43|30|1144ms`、`run_id` 泄漏 0；
+  启动补偿手验（把执行 status 改回 0 → 重启 → `status=2 / error=interrupted by restart`）。
+  修掉一个真 bug：`trace_span.meta` 是 jsonb 列，插入时空串被 PG 拒（`22P02`）→ span 一条都没落库
+  （只进日志），改为插入 `"{}"`、Finish 时覆盖成真正的 JSON。
+  **收尾补齐（同日）**：B1 取消执行（`POST /execution/cancel` + 进程内 cancel 表 + **先落终态再中断**）、
+  D2 skipped 节点落 `{config}`、D1 `node_skipped` 标废弃；A2 LLM 子 span（`executor.Segment` →
+  `NodeSink.NodeSegment` → `Recorder` 挂到 node span 下、`trace_span.parent_span_id`、spans 接口带
+  `parent_span_id`，前端轨迹显示 `↳ 模型名`）；A1 SSE `GET /execution/stream`（200ms 轮询 DB 推
+  `workflow.node` / `workflow.execution.end`，前端 EventSource 事件驱动 + 1.5s 轮询兜底）。
+  实测：取消 **16 OK**、A1/A2 **17 OK**（子 span 的 parent 精确指向 `l1` 的 node span、llm span 带 tokens、
+  SSE 对「运行中 / 已完成 / 已取消」三种执行都能正确收尾；取消后 6s 状态仍是 3 不被 failed 覆盖）。
+  余账：`StreamExecution` 事件体里 `node_id` 填的是 `node_execution.id`（应为 `node.NodeID`；前端不读 data
+  所以不影响展示，等要用增量事件时再改）。
 - M5 试运行 + FlowGram 画布对接真后端（画布前端已存在）。
 
 **验收标准**：原验收保留——编排「LLM → 知识检索 → LLM」三节点流，试运行、发布、对话中作为

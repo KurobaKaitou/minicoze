@@ -270,6 +270,7 @@ struct NodeSpan {
     9: required i64 prompt_tokens
     10: required i64 completion_tokens
     11: required string meta            // jsonb 文本：{node_type, seq, cost_ms, error}
+    12: required i64 parent_span_id (agw.js_conv = "str", api.js_conv = "true") // 0 = 节点自己的 span；非 0 = 挂在某个 node span 下
 }
 
 struct ListExecutionSpansRequest {
@@ -286,6 +287,25 @@ struct ListExecutionSpansResponse {
     2: required string msg
     3: required ExecutionSpanData data
 }
+
+struct CancelExecutionRequest {
+    1: required i64 execution_id (agw.js_conv = "str", api.js_conv = "true")
+}
+
+struct CancelExecutionResponse {
+    1: required i32 code
+    2: required string msg
+}
+
+struct StreamExecutionRequest {
+    1: required i64 execution_id (agw.js_conv = "str", api.js_conv = "true")
+}
+
+struct StreamExecutionResponse {
+    1: required i32 code
+    2: required string msg
+}
+
 service WorkflowService {
     CreateWorkflowResponse CreateWorkflow(1: CreateWorkflowRequest request) (api.post = "/api/workflow/create")
     GetWorkflowResponse GetWorkflow(1: GetWorkflowRequest request) (api.get = "/api/workflow/get")
@@ -300,4 +320,7 @@ service WorkflowService {
     RunWorkflowResponse RunWorkflow(1: RunWorkflowRequest request) (api.post = "/api/workflow/run")
     GetExecutionResponse GetExecution(1: GetExecutionRequest request) (api.get = "/api/workflow/execution/detail")
     ListExecutionSpansResponse ListExecutionSpans(1: ListExecutionSpansRequest request) (api.get = "/api/workflow/execution/spans")
+    CancelExecutionResponse CancelExecution(1: CancelExecutionRequest request) (api.post = "/api/workflow/execution/cancel")
+
+    StreamExecutionResponse StreamExecution(1: StreamExecutionRequest request) (api.get = "/api/workflow/execution/stream")
 }

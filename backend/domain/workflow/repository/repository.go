@@ -81,9 +81,15 @@ type ExecutionRepository interface {
 	Create(ctx context.Context, execution *entity.Execution) error
 	Finish(ctx context.Context, executionID int64, status entity.ExecutionStatus, output *entity.JSONObject, errMsg string) (int64, error)
 	GetByID(ctx context.Context, executionID int64) (*entity.Execution, error)
+
+	MarkInterrupted(ctx context.Context) (int64, error)
 }
 
 type NodeExecutionRepository interface {
-	NewRecorder(ctx context.Context, execution *entity.Execution) executor.NodeSink
+	NewRecorder(ctx context.Context, execution *entity.Execution, tracer executor.SpanTracer, nodeConfigs map[string]map[string]any) executor.NodeSink
 	ListByExecutionID(ctx context.Context, executionID int64) ([]*entity.NodeExecution, error)
+}
+
+type NodeSpanReader interface {
+	ListByExecution(ctx context.Context, executionID int64) ([]*entity.SpanView, error)
 }

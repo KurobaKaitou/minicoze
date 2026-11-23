@@ -200,6 +200,9 @@ func wrapNode(node *Node, seq int, execute nodeExecute) nodeRunner {
 		}
 		out, meta, err := execute(ctx, in)
 		if sink != nil {
+			if len(meta.Segments) > 0 {
+				sink.NodeSegment(node.ID, seq, meta.Segments)
+			}
 			if len(meta.Input) > 0 {
 				sink.NodeInput(node.ID, seq, map[string]any{
 					"config":   node.Config,
@@ -254,7 +257,6 @@ func (r *einoRunnable) Run(ctx context.Context, input map[string]any, sink NodeS
 	}
 	return out, nil
 }
-
 
 func (r *einoRunnable) emitSkipped(rs *runState) {
 	if rs.sink == nil {

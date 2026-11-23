@@ -29,7 +29,8 @@ func nodeOutputOf(state map[string]any, nodeID string) map[string]any {
 }
 
 type nodeMeta struct {
-	Input map[string]any
+	Input    map[string]any
+	Segments []Segment
 }
 
 type nodeExecute func(ctx context.Context, state map[string]any) (map[string]any, nodeMeta, error)

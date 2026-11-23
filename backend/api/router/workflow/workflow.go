@@ -33,7 +33,10 @@ func Register(r *server.Hertz) {
 			}
 			{
 				_execution := _workflow.Group("/execution", _executionMw()...)
+				_execution.POST("/cancel", append(_cancelexecutionMw(), workflow.CancelExecution)...)
 				_execution.GET("/detail", append(_getexecutionMw(), workflow.GetExecution)...)
+				_execution.GET("/spans", append(_listexecutionspansMw(), workflow.ListExecutionSpans)...)
+				_execution.GET("/stream", append(_streamexecutionMw(), workflow.StreamExecution)...)
 			}
 			{
 				_snapshot := _workflow.Group("/snapshot", _snapshotMw()...)

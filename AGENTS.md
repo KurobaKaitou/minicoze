@@ -49,9 +49,8 @@
   `{input, output, cache_read}`（同步自 `models.json` 的 `cost`）；验收脚本 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
 - 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
   （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、最多 3 条并排对比
-- 下一步：**阶段 9 · M4**（节点级 trace 落 `trace_span` + SSE `workflow.node.*`，并决定试运行是否异步化）。
-  M3 已收口（见下），`eino_test.go` **23 个用例全绿**（A2 加了三返回值签名 + 4 条 input 上报断言）；`chat` 包单测仍未补。
-  阶段 8 余账：`scoring_test.go` 未补、`m5e2e` 脚本待写
+- 下一步：**阶段 9 · M5**（试运行 UI 收尾 + FlowGram 画布对接真后端 + 发布/引用）；M4 已验收（见下）。
+  `chat` 包单测仍未补；阶段 8 余账：`scoring_test.go` 未补、`m5e2e` 脚本待写
 - **阶段 9 M2 已验收**（2026-11-16）：DAG 执行器落在 `domain/workflow/executor`（`ParseCanvas` 编译校验层
   + eino compose 内核 + `builtin` 节点 start/end/echo/condition + `NodeSink`→`Recorder` 渐进落库），
   M1b 两张执行表随 M2 定形入库；IDL 加 `POST /api/workflow/run` + `GET /api/workflow/execution/detail`。
@@ -93,6 +92,17 @@
   ②`node_execution` 的 `cost` 从未落库（`Upsert` 的 `DoUpdates` 漏列，`prompt_tokens` 早前同坑）；
   ③IDL 里 node/execution status 的注释写成 1 起始（实际 0 起始，已改）。
   ⚠️ 加 goja 把 `backend/go.mod` 的 go 指令从 1.25.8 抬到 **1.26.0**（goja 自身要求）。
+- **阶段 9 M4 ✅（2026-11-23）**——节点级 trace + 执行异步化。`trace_span` 加 `execution_id`
+  （与 `run_id` 互斥，chat 的 `ListByRun` 不受影响），一个画布节点一条 `node` span，skipped 无 span；
+  写侧 `executor.SpanTracer`、读侧 `repository.NodeSpanReader` + `entity.SpanView`，跨域用
+  `application/workflow/span.go` 的 `nodeSpanAdapter` 桥接（domain 不 import conversation）；
+  接口 `GET /api/workflow/execution/spans`。`RunWorkflow` 改异步（立即返回 running + goroutine +
+  recover + 启动 `MarkInterrupted` 补偿）。前端 `pollExecution` 轮询 + 节点耗时条 + tokens/cost。
+  实测 21 OK / 0 FAIL（本机端到端）+ 补偿手验。修的 bug：`trace_span.meta` 是 jsonb，插入空串被 PG 拒
+  （`22P02`）导致 span 全丢（只进日志），改成插 `"{}"`。
+  **收尾补齐**：B1 取消执行、D2 skipped 落 config、A2 LLM 子 span（`parent_span_id`）、A1 SSE
+  `GET /execution/stream`（前端 EventSource + 1.5s 轮询兜底）。实测取消 16 OK、A1/A2 17 OK。
+  余账：SSE 事件体 `node_id` 现填 `node_execution.id`（应为 `node.NodeID`，前端不读 data 暂不影响）。
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +
   给补丁；`docker/`、`frontend/`、`docs/`、`ROADMAP.md`、`AGENTS.md` 由 assistant 维护
 

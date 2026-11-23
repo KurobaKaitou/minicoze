@@ -809,6 +809,8 @@ export interface NodeSpan {
   name: string;
   /** ok / error / degraded */
   status: string;
+  /** 0 = 节点自己的 span；非 0 = 挂在某个节点 span 下的子 span（如 llm 调用） */
+  parent_span_id?: string;
   start_at: number;
   end_at: number;
   duration_ms: number;
@@ -889,6 +891,10 @@ export const workflowApi = {
     get<ExecutionSpanData>(
       `/workflow/execution/spans?execution_id=${encodeURIComponent(executionId)}`,
     ),
+
+  /** 取消执行（M4）：只对 running 生效；落 cancelled 终态并中断后台执行 */
+  cancelExecution: (executionId: string) =>
+    post<null>('/workflow/execution/cancel', { execution_id: executionId }),
 };
 
 /**
@@ -918,6 +924,37 @@ export async function pollExecution(
     }
     await new Promise((resolve) => setTimeout(resolve, interval));
   }
+}
+
+/**
+ * 订阅执行事件（M4 A1）。SSE 只是「加速器」：收到任意事件就让调用方刷新一次，
+ * 终态仍由 pollExecution 兜底 —— 后端没启用 SSE 时 onerror 会直接关闭，不影响执行。
+ * 返回取消订阅函数。
+ */
+export function watchExecution(
+  executionId: string,
+  onUpdate: () => void,
+): () => void {
+  if (typeof EventSource === 'undefined') return () => {};
+  const source = new EventSource(
+    `/api/workflow/execution/stream?execution_id=${encodeURIComponent(executionId)}`,
+  );
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    source.close();
+  };
+  source.onmessage = () => {
+    if (!closed) onUpdate();
+  };
+  // 节点事件（A1 后端契约：每个节点状态变化一个具名事件）
+  source.addEventListener('workflow.node', () => {
+    if (!closed) onUpdate();
+  });
+  source.addEventListener('workflow.execution.end', close);
+  source.onerror = close;
+  return close;
 }
 
 /** 发布前画布校验：返回错误清单（空数组 = 通过） */

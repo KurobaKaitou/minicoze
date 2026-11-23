@@ -221,6 +221,51 @@ func (s *ApplicationService) GetExecution(ctx context.Context, req *workflow.Get
 	}, nil
 }
 
+func (s *ApplicationService) ListExecutionSpans(ctx context.Context, req *workflow.ListExecutionSpansRequest) (resp *workflow.ListExecutionSpansResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	spaceID, spanViews, err := s.DomainSVC.ListExecutionSpans(ctx, req.GetExecutionID())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, spaceID, uid); err != nil {
+		return nil, err
+	}
+	return &workflow.ListExecutionSpansResponse{
+		Code: 0,
+		Data: &workflow.ExecutionSpanData{
+			ExecutionID: req.GetExecutionID(),
+			Spans:       slices.Transform(spanViews, spanViewDo2To),
+		},
+	}, nil
+}
+
+func (s *ApplicationService) CancelExecution(ctx context.Context, req *workflow.CancelExecutionRequest) (resp *workflow.CancelExecutionResponse, err error) {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	executionDO, _, err := s.DomainSVC.GetExecution(ctx, req.GetExecutionID())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, executionDO.SpaceID, uid); err != nil {
+		return nil, err
+	}
+	if err := s.DomainSVC.CancelExecution(ctx, req.GetExecutionID()); err != nil {
+		return nil, err
+	}
+	return &workflow.CancelExecutionResponse{Code: 0}, nil
+}
+
+func (s *ApplicationService) StreamExecution(ctx context.Context, req *workflow.StreamExecutionRequest, emit func(event string, data any) error) error {
+	uid := ctxutil.MustGetUIDFromCtx(ctx)
+	executionDO, _, err := s.DomainSVC.GetExecution(ctx, req.GetExecutionID())
+	if err != nil {
+		return err
+	}
+	if err := s.UserSVC.CheckSpaceMembership(ctx, executionDO.SpaceID, uid); err != nil {
+		return err
+	}
+	return s.DomainSVC.StreamExecution(ctx, req.GetExecutionID(), emit)
+}
+
 func jsonString(value any) string {
 	if value == nil {
 		return "{}"
@@ -230,6 +275,24 @@ func jsonString(value any) string {
 		return "{}"
 	}
 	return string(raw)
+}
+
+func spanViewDo2To(spanViewDO *entity.SpanView) *workflow.NodeSpan {
+	return &workflow.NodeSpan{
+		ID:               spanViewDO.ID,
+		NodeID:           spanViewDO.NodeID,
+		ParentSpanID:     spanViewDO.ParentSpanID,
+		SpanType:         string(spanViewDO.SpanType),
+		Name:             spanViewDO.NodeID,
+		Status:           string(spanViewDO.Status),
+		StartAt:          spanViewDO.StartAt,
+		EndAt:            spanViewDO.EndAt,
+		DurationMs:       spanViewDO.DurationMs,
+		PromptTokens:     spanViewDO.PromptTokens,
+		CompletionTokens: spanViewDO.CompletionTokens,
+		Meta:             spanViewDO.Meta,
+	}
+
 }
 
 func metaDo2To(metaDO *entity.Meta) *workflow.WorkflowMeta {

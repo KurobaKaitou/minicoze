@@ -8,6 +8,8 @@ import (
 
 	workflow "github.com/KurobaKaitou/minicoze/backend/api/model/workflow"
 	application "github.com/KurobaKaitou/minicoze/backend/application/workflow"
+	sseImpl "github.com/KurobaKaitou/minicoze/backend/infra/sse/impl/hertz"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/cloudwego/hertz/pkg/app"
 )
 
@@ -207,4 +209,70 @@ func GetExecution(ctx context.Context, c *app.RequestContext) {
 	}
 
 	c.JSON(http.StatusOK, resp)
+}
+
+// ListExecutionSpans .
+// @router /api/workflow/execution/spans [GET]
+func ListExecutionSpans(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req workflow.ListExecutionSpansRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := application.ApplicationSVC.ListExecutionSpans(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+// CancelExecution .
+// @router /api/workflow/execution/cancel [POST]
+func CancelExecution(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req workflow.CancelExecutionRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+
+	resp, err := application.ApplicationSVC.CancelExecution(ctx, &req)
+	if err != nil {
+		internalServerErrorResponse(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+// StreamExecution .
+// @router /api/workflow/execution/stream [GET]
+func StreamExecution(ctx context.Context, c *app.RequestContext) {
+	var err error
+	var req workflow.StreamExecutionRequest
+	err = c.BindAndValidate(&req)
+	if err != nil {
+		invalidParamRequestResponse(c, err.Error())
+		return
+	}
+	sender := sseImpl.NewSender(ctx, c)
+	streamStarted := false
+	err = application.ApplicationSVC.StreamExecution(ctx, &req, func(event string, data any) error {
+		streamStarted = true
+		return sender.Send(ctx, event, data)
+	})
+	if err != nil {
+		if streamStarted {
+			// 头已经发出去，再写 JSON 会污染 SSE 流
+			logs.CtxErrorf(ctx, "[workflow] stream execution %d failed: %v", req.GetExecutionID(), err)
+			return
+		}
+		internalServerErrorResponse(ctx, c, err)
+	}
 }

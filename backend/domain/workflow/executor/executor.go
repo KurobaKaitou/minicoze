@@ -70,6 +70,7 @@ type Runnable interface {
 type NodeSink interface {
 	NodeStart(nodeID string, nodeType string, seq int, input map[string]any)
 	NodeInput(nodeID string, seq int, input map[string]any)
+	NodeSegment(nodeID string, seq int, segments []Segment)
 	NodeEnd(nodeID string, nodeType string, seq int, status NodeStatus, output map[string]any, err error)
 }
 

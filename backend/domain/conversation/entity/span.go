@@ -23,6 +23,7 @@ type Span struct {
 	RunID            int64
 	SpaceID          int64
 	ParentSpanID     int64
+	ExecutionID      int64
 	SpanType         SpanType
 	Name             string
 	Status           SpanStatus

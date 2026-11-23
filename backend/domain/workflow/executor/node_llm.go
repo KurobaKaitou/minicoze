@@ -3,7 +3,9 @@ package executor
 import (
 	"context"
 	"strings"
+	"time"
 
+	"github.com/KurobaKaitou/minicoze/backend/domain/conversation/entity"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/strs"
 	"github.com/cloudwego/eino/schema"
 )
@@ -26,7 +28,7 @@ func llmNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
 			"prompt":   strs.Truncate(prompt, maxDebugText),
 		}
 		if strings.TrimSpace(config.SystemPrompt) != "" {
-			input["system_prompt"] = strs.Truncate(prompt, maxDebugText)
+			input["system_prompt"] = strs.Truncate(systemPrompt, maxDebugText)
 		}
 		chatModel, err := deps.ChatModel.Build(ctx, config.ModelID, ModelOptions{
 			Temperature: config.Temperature,
@@ -42,10 +44,23 @@ func llmNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
 		}
 		messages = append(messages, schema.UserMessage(prompt))
 
+		startAt := time.Now().UnixMilli()
 		resp, err := chatModel.Model.Generate(ctx, messages)
+		endAt := time.Now().UnixMilli()
+		segment := Segment{
+			SpanType: entity.SpanTypeLLM,
+			Name:     chatModel.Name,
+			StartAt:  startAt,
+			EndAt:    endAt,
+			Status:   entity.SpanStatusOK,
+			Meta:     map[string]any{"model_id": config.ModelID},
+		}
 		if err != nil {
+			segment.Status = entity.SpanStatusError
+			segment.Meta["error"] = err.Error()
 			return state, nodeMeta{
-				Input: input,
+				Input:    input,
+				Segments: []Segment{segment},
 			}, runtimeError(node.ID, "chat model generate", err)
 		}
 		out := map[string]any{
@@ -71,10 +86,13 @@ func llmNodeExecute(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
 				}
 				out["cost_micro_usd"] = chatModel.Pricing.CostMicroUSD(
 					int64(usage.PromptTokens), int64(usage.CompletionTokens), int64(usage.PromptTokenDetails.CachedTokens))
+
+				segment.PromptTokens = int64(usage.PromptTokens)
+				segment.CompletionTokens = int64(usage.CompletionTokens)
 			}
 		}
 		mergeWarnings(out, warnings)
 		setNodeOutput(state, node.ID, out)
-		return state, nodeMeta{Input: input}, nil
+		return state, nodeMeta{Input: input, Segments: []Segment{segment}}, nil
 	}, nil
 }

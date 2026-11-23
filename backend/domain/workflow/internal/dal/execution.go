@@ -71,6 +71,20 @@ func (dao *ExecutionDAO) GetByID(ctx context.Context, executionID int64) (*entit
 	return executionPo2Do(executionPO), nil
 }
 
+func (dao *ExecutionDAO) MarkInterrupted(ctx context.Context) (int64, error) {
+	e := dao.query.WorkflowExecution
+	res, err := e.WithContext(ctx).Where(e.Status.Eq(int16(entity.ExecutionStatusRunning))).
+		UpdateSimple(
+			e.Status.Value(int16(entity.ExecutionStatusFailed)),
+			e.Error.Value("interrupted by restart"),
+			e.FinishedAt.Value(time.Now().UnixMilli()),
+		)
+	if err != nil {
+		return 0, fmt.Errorf("mark interrupted executions: %w", err)
+	}
+	return res.RowsAffected, nil
+}
+
 func executionDo2Po(executionDO *entity.Execution) *model.WorkflowExecution {
 	return &model.WorkflowExecution{
 		SpaceID:         executionDO.SpaceID,

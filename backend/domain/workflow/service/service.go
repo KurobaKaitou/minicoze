@@ -64,4 +64,10 @@ type WorkflowService interface {
 
 	RunWorkflow(ctx context.Context, params RunWorkflowParams) (*RunWorkflowResult, error)
 	GetExecution(ctx context.Context, executionID int64) (*entity.Execution, []*entity.NodeExecution, error)
+
+	MarkInterruptedExecutions(ctx context.Context) (int64, error)
+	ListExecutionSpans(ctx context.Context, executionID int64) (int64, []*entity.SpanView, error)
+	CancelExecution(ctx context.Context, executionID int64) error
+
+	StreamExecution(ctx context.Context, executionID int64, emit func(event string, data any) error) error
 }
