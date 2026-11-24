@@ -1472,4 +1472,17 @@
   color: var(--mc-text-tertiary);
 }
 
+/* 变量节点：名字校验提示 + 模板行（VarInner 在 flex 行里需撑满） */
+.mc-branch-error {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--mc-error);
+}
+
+.mc-var-row {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 4px;
+}
+
 /* touch: 刷新 HMR 时间戳，修复 css 模块 MIME 脏状态 */

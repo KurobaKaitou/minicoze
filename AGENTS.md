@@ -49,8 +49,38 @@
   `{input, output, cache_read}`（同步自 `models.json` 的 `cost`）；验收脚本 `probe/m7e2e` = 14 OK / 0 FAIL / 1 SKIP
 - 知识库详情页 3 个 Tab：`[文档] [切片] [召回测试]`；召回测试支持 4 路切换
   （RRF / BM25 / dense / **rerank 精排**）、SCORE 比分条、重叠分段条、最多 3 条并排对比
-- 下一步：**阶段 9 · M5**（试运行 UI 收尾 + FlowGram 画布对接真后端 + 发布/引用）；M4 已验收（见下）。
+- 下一步（2026-11-24 收尾）：`executeOnce` 判断已修并复跑（工具 **14 OK** / 流式 **17 OK** / 闸门 **3 OK**）
+  → **workflow 执行接入 chat 轨迹 ✅ 纯前端、零后端改动**：tool span 的 `meta.execution_id`
+  → 轨迹「执行片段」展开 tool span 出现「查看工作流执行 #id」→ 抽屉复用 `execution/detail` +
+  `execution/spans` 展示节点时间线 / 子 span / 用量 / 输出（新增 `WorkflowExecutionDrawer.tsx`）
+  → **变量节点 ✅**（详见下方「变量节点」段）→ 剩 **D：版本回滚**（纯前端：`historyMutation → listVersions`
+  已有列表 UI，缺「回滚到某 commit」；后端 `SnapshotRepo.GetByCommitID` + `SaveDraft(base_commit_id)` 够用）。
+  **发布闸门 ✅**（`PublishWorkflow` 里 `ParseCanvas` + `Compile`，坏画布 publish 返回 `1100000003`）；
+  前端分叉校验与 `canvas.go` 已对齐（`validateGraph` + 发布/试运行两个入口）。
+  **下钻两条入口都已接**（2026-11-24 晚）：①落库路径 = tool span `meta.execution_id`（执行片段里点开）；
+  ②台账路径 = `tool_response.ext.execution_id`（补丁 1，检查器「关联执行」直接点）；
+  ③流式路径 = SSE `tool.result` 的 `ref_id`（补丁 2，进行中那一轮也能点）——**三条全通**
+  （`sseSink.ToolResult` 已下发 `payload["ref_id"]`，实测 `tool.result` 里能搜到 `ref_id`）。
+- **评测绑定 workflow ✅（2026-11-24，M5 最后一条验收项）**：`eval_dataset` 加 `target_type`(1 agent /
+  2 workflow) + `workflow_id`，`eval_run` 同名字段落快照（workflow 模式下 `version_id` = **commit_id**、
+  `version` = `vN`），`eval_result` 加 `workflow_execution_id`；`runOneCase` 按 target 分叉 →
+  `RunWorkflowSync(kind=Eval)`，case 的 `input` 约定为 **JSON 对象**（= start 节点入参），被 judge 吃的
+  answer 是**工作流输出的整段 JSON 文本**。实测 **18 OK / 0 FAIL**（建库 → 2 case → run → 分数
+  `0/100` → `kind=3` 且 commit 与 `workflow_version` 一致 → 详情接口下发 execution id → 未发布工作流
+  建 run 被拒 → 工作流数据集在 agent 维度的列表里也可见）；agent 老路径回归：run 完成、`score=100`、
+  `chat_run_id` 有值。
+  踩过的坑（都已修）：`CreateDataset` 里残留的 `agent_id > 0` 早检查挡住 workflow 库、
+  `CreateEvalDataset` 没透传 target/workflow、`dao.List` 按 agent 过滤看不到 workflow 数据集、
+  `CreateEvalRun` 的 agent 分支 `return nil, err`（应为 `runErr`）。
+- **M5 校验分层（2026-11-24 定案 + 前端落地）**：①节点面板只管本节点字段；②画布关卡（`validateGraph`）
+  管拓扑（1 start / ≥1 end / 不可分叉 / 无环）+ 跨节点变量引用；③**保存宽松**（只校验 JSON 可解析，
+  草稿允许半成品）、**发布/试运行严格**。④试运行入口不再只弹第一条 —— `test-run.tsx` 把
+  `validateGraph` 的完整清单列在左栏，每条可「定位」到画布节点。
   `chat` 包单测仍未补；阶段 8 余账：`scoring_test.go` 未补、`m5e2e` 脚本待写
+  （workflow 执行器单测已恢复：`eino_test.go` 25 用例）
+- **阶段 9 M4.5 回归 ✅（2026-11-24 修复后复跑）**：流式 **17 OK**（补丁「Stream 失败/空流回退
+  `Generate`」未改变流式首选路径）。workflow 当工具 **12 OK + 新增 2 条严格断言**（早期断言太松：
+  用户消息里就带 `hello-from-chat`，导致工具返回错误文案也能"通过"，已改成直接查 assistant 末条消息）。
 - **阶段 9 M2 已验收**（2026-11-16）：DAG 执行器落在 `domain/workflow/executor`（`ParseCanvas` 编译校验层
   + eino compose 内核 + `builtin` 节点 start/end/echo/condition + `NodeSink`→`Recorder` 渐进落库），
   M1b 两张执行表随 M2 定形入库；IDL 加 `POST /api/workflow/run` + `GET /api/workflow/execution/detail`。
@@ -102,7 +132,60 @@
   （`22P02`）导致 span 全丢（只进日志），改成插 `"{}"`。
   **收尾补齐**：B1 取消执行、D2 skipped 落 config、A2 LLM 子 span（`parent_span_id`）、A1 SSE
   `GET /execution/stream`（前端 EventSource + 1.5s 轮询兜底）。实测取消 16 OK、A1/A2 17 OK。
-  余账：SSE 事件体 `node_id` 现填 `node_execution.id`（应为 `node.NodeID`，前端不读 data 暂不影响）。
+  余账（2026-11-24 已清）：SSE 事件体 `node_id` 已改填 `node.NodeID`（画布节点 id，如 `end`）。
+- **阶段 9 M4.5 ✅ LLM 节点流式输出（2026-11-24）**——`Model.Stream` 替代 `Generate`，增量经
+  `executor.DeltaEmitter`（ctx 注入）→ `NodeSink.NodeDelta` → `Recorder` → 进程内 `executionHub`
+  → `StreamExecution` 推 `workflow.node.delta`（`{node_id, seq, delta}`）。状态仍走 DB 轮询
+  （200ms，增量密集时限速查库，避免逐 token 打库），**增量不落库**（刷新后只看到最终 answer）。
+  usage 在 eino-ext openai 的末尾「空内容 chunk」上（源码 `StreamOptions{IncludeUsage:true}`，
+  928~931 行把 usage-only chunk 存到 lastEmptyMsg，EOF 才发），所以要逐 chunk 取、取最后一次非空。
+  实测 **17 OK / 0 FAIL**：182~187 条 delta、拼接**精确等于**落库 answer、prompt/completion tokens
+  与 cost 均 >0、3 条 node span + llm 子 span 带 token。前端 `test-run.tsx` 打字机；节点到终态即清增量。
+  未做：`Stream` 报错时**不回退** `Generate`（provider 不支持流式就整节点失败），要兜底就改
+  `chatModelGenerate` 的 `if err != nil` 分支。
+- **workflow 作为 chat 工具 ✅（2026-11-24，超前于 M5）**——`single_agent_draft.workflow` = `["<id>"]`；
+  `loadWorkflowBindings` 取**已发布版本**快照 → `toolcall.NewWorkflowBinding`（入参由 start 节点的
+  `StartInputSpecs` 生成）→ `RunWorkflowSync`（同步执行、`kind=formal`）。实测 **12 OK**：
+  绑定 → 对话 → 模型调用工具 → formal execution 成功 → 工具输出回流进回答。
+  缺口：`PublishWorkflow` **不校验画布能否编译**（save 只校验 JSON），坏画布能发布出去，chat 侧
+  `ParseCanvas` 失败只打 warn 就静默丢掉该工具（实测：`start` 两条出边的画布 publish 仍返回 code 0）。
+- **变量节点 ✅（2026-11-25，阶段 9 C）**——`variable-assign` / `variable-agg` 两个真实现：
+  `node_variable.go`（`assignments[{name,value}]` / `groups[{key,values[]}]`，名字必须是标识符且不能叫
+  `warnings`——那是降级提示的保留 key；只产字符串、不写会话变量，写会话变量留阶段 12）；
+  `vars.go` 的 `Outputs()` 对两类型**动态取名字**（下游 `{{a1.greeting}}` 的编译期校验依赖它）；
+  `validateNodeConfigs` 对两个值字段跑 `ValidateTemplate`。前端：`service/workflow.ts` 加
+  `assignItemsOf/aggGroupsOf/outputsOfNode/validateGraph` 四处分叉，面板两个编辑器
+  （`AssignmentsEditor` / `AggGroupsEditor`，名字非法/重复/空候选实时标红）、画布卡片摘要同步改新字段。
+  实测 **19 OK / 0 FAIL**（`start→assign→agg→end`：模板解析 `hello why`、未传可选入参→空串 + warnings、
+  agg 跳过空候选取到 `hello why`、4 行 node_execution / seq 0-3 / 4 条 node span / detail 4 节点；
+  5 条负向都是 `1100000013`：未知输出名 / 名字非法 / 名字重复 / `warnings` 保留名 / 空候选列表）。
+  单测 `eino_test.go`  **29 个用例全绿**（含 4 个变量节点用例，名字冲突 / 空列表 / 动态 Outputs）。
+  踩坑：`NodeType.validate()` 漏加新类型 → 编译期 `1100000012 Unknown workflow node type`。
+- **变量节点前端 UI 实测（2026-11-25，Chrome CDP 真浏览器 39 OK / 0 FAIL）**——headless Chrome 加
+  `Runtime.evaluate` 驱动（独立 `--user-data-dir`、`Network.setCookie` 注入 session_key → `localhost:5173`）：
+  ①画布 4 节点渲染，两类节点的 `data-node-type` 从**纯 executor config** 还原；
+  ②卡片摘要 chips（`greeting`×2 / `1bad` / `picked · 2 个候选`）与末条赋值预览；
+  ③双击开面板：3 行赋值、名字与模板预填、`1bad` 非法与重复实时标红、改名后错误消失；
+  ④聚合面板 2 组、候选 `{{a1.greeting}}` / 空 / `{{a1.fallback}}`、重复 key 标红；
+  ⑤**点「保存到节点」后回读草稿：3 条赋值一条不丢、改名落库、值保留、`editor.data.assignments` 同步**；
+  ⑥点「预览」→ 填 start 必填 `q` → 点「运行」→ **检查清单正好 3 条**（1bad 不合法 / picked 重复 /
+  `{{a1.fallback}}` 不在上游）→ 点「定位」画布节点高亮。
+  本轮 UI 实测抓出并修掉 3 个前端 bug：①画布卡片摘要 `VariableAssignSummary/VariableAggSummary`
+  还读旧字段（`variable/value`、`strategy/sources`），新建节点永远显示「未填写变量名」；
+  ②`editorNodeFromExecutor` 缺两个 case：打开无 `editor` 字段的旧画布时 `data.assignments/groups`
+  不还原，一保存就把配置清成 `[]`（**静默数据丢失，同类坑第 3 次**）；③「在画布中定位」只滚动
+  不选中 —— `node.selected = true` 不进 FlowGram 的 selection（`useNodeRender().selected` 恒 false），
+  且 `test-run.tsx` 的定位只调了 `fitView`；正确通道是 `document.selectServices.selectNode()`
+  与 `selectNodeAndScrollToView()`。
+  顺带发现（后端，未改）：`/api/auth/login` **密码错时返回 500 internal server error**，日志是
+  `error: invalid password`（`domain/user/service/user_impl.go:333` 返回裸 error 透传到 500），
+  应为 4xx 或业务错误码。对照实测：正确密码（`admin@qq.com` / `12345678`）返回 200 + Set-Cookie。
+- **分叉限制（架构级替代 fan-in 拒绝）**：`canvas.go` 的 `validate()` 拒绝**非 condition 节点
+  out-degree > 1**（`1100000003`）；condition 的 else 目标是唯一汇合点，于是真正的 fan-in 钻石图
+  在编译期不可表达，绕开 eino「values merge map duplicated key」的运行时崩（该崩溃曾实测 5/5 复现）。
+- 单测：`eino_test.go` **29 个用例全绿**（assistant 维护的例外文件；流式那次提交把整份 552 行删了，
+  2026-11-24 从 `d89965b` 恢复并对齐新 API，新增「非 condition 分叉被拒」「LLM 走 Stream + 增量拼接
+  + usage/cost」两条；2026-11-25 加 4 条变量节点用例；`cycleCanvas` 夹具因 out-degree 校验改了形状）。
 - 分工（本轮同样适用）：**后端 `backend/` 由用户自己写**，assistant 负责审查 + 实测 +
   给补丁；`docker/`、`frontend/`、`docs/`、`ROADMAP.md`、`AGENTS.md` 由 assistant 维护
 

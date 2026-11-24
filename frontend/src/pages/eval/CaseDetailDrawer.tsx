@@ -1,6 +1,8 @@
-import { Drawer, Empty } from 'antd';
+import { useState } from 'react';
+import { Button, Drawer, Empty } from 'antd';
 import { StatusTag } from '@/components/StatusTag';
 import { TrajectorySpans } from '@/pages/bot/ide/trajectory/TrajectorySpans';
+import { WorkflowExecutionDrawer } from '@/pages/bot/ide/trajectory/WorkflowExecutionDrawer';
 import type {
   EvalDatasetMode,
   EvalResult,
@@ -60,6 +62,10 @@ function HitRow({ hit, rank }: { hit: EvalRetrievalHit; rank: number }) {
 export function CaseDetailDrawer({ mode, result, sideLabel, onClose }: Props) {
   const rank = result?.hit_rank;
   const rankTone = rankToneOf(rank);
+  /** 工作流数据集的 case：点开看那次执行的节点时间线（复用对话轨迹的抽屉） */
+  const [workflowExecutionId, setWorkflowExecutionId] = useState<string | null>(
+    null,
+  );
 
   return (
     <Drawer
@@ -209,10 +215,30 @@ export function CaseDetailDrawer({ mode, result, sideLabel, onClose }: Props) {
               {result.chat_run_id && (
                 <TrajectorySpans runId={result.chat_run_id} />
               )}
+              {result.workflow_execution_id && (
+                <div className="detail-block">
+                  <div className="detail-label">执行轨迹</div>
+                  <Button
+                    size="small"
+                    onClick={() =>
+                      setWorkflowExecutionId(
+                        result.workflow_execution_id ?? null,
+                      )
+                    }
+                  >
+                    查看工作流执行 #{result.workflow_execution_id}
+                  </Button>
+                </div>
+              )}
             </>
           )}
         </>
       )}
+      <WorkflowExecutionDrawer
+        key={workflowExecutionId ?? 'none'}
+        executionId={workflowExecutionId}
+        onClose={() => setWorkflowExecutionId(null)}
+      />
     </Drawer>
   );
 }

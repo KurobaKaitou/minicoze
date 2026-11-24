@@ -370,39 +370,53 @@ export function EndSummary() {
   );
 }
 
-/** 变量赋值：变量名 + 赋值预览 */
+/** 变量赋值：变量名 chips（下游用 节点id.名字 引用）+ 末条赋值预览 */
 export function VariableAssignSummary() {
-  const variable = useWatch('variable');
-  const value = useWatch('value');
+  const assignments = useWatch('assignments');
+  const list = (Array.isArray(assignments) ? assignments : []).filter(
+    (item: { name?: string }) => item && String(item.name ?? '').trim(),
+  );
+  const last = list.length > 0 ? list[list.length - 1] : undefined;
   return (
     <>
       <SummaryRow label="变量名">
-        {String(variable ?? '').trim() ? (
-          <Chip>{String(variable)}</Chip>
+        {list.length > 0 ? (
+          <div className="mc-sum-chips">
+            {list.map((item: { name: string }, i) => (
+              <Chip key={`${item.name}-${i}`}>{item.name}</Chip>
+            ))}
+          </div>
         ) : (
           <span className="mc-sum-empty">未填写变量名</span>
         )}
       </SummaryRow>
       <SummaryRow label="赋值">
-        <VarPreview text={value} rows={2} placeholder="赋值未填写" />
+        <VarPreview text={last?.value} rows={2} placeholder="赋值未填写" />
       </SummaryRow>
     </>
   );
 }
 
-/** 变量聚合：策略 + 来源 */
+/** 变量聚合：输出名 chips + 每组候选数（按顺序取第一个非空） */
 export function VariableAggSummary() {
-  const strategy = String(useWatch('strategy') ?? 'first');
-  const sources = useWatch('sources');
+  const groups = useWatch('groups');
+  const list = (Array.isArray(groups) ? groups : []).filter(
+    (group: { key?: string }) => group && String(group.key ?? '').trim(),
+  );
   return (
-    <>
-      <SummaryRow label="策略">
-        <Chip>{strategy === 'concat' ? '拼接' : '取第一个非空'}</Chip>
-      </SummaryRow>
-      <SummaryRow label="来源">
-        <VarPreview text={sources} rows={2} placeholder="来源未填写" />
-      </SummaryRow>
-    </>
+    <SummaryRow label="输出名">
+      {list.length > 0 ? (
+        <div className="mc-sum-chips">
+          {list.map((group: { key: string; values?: string[] }, i) => (
+            <Chip key={`${group.key}-${i}`}>
+              {group.key} · {group.values?.length ?? 0} 个候选
+            </Chip>
+          ))}
+        </div>
+      ) : (
+        <span className="mc-sum-empty">未填写输出名</span>
+      )}
+    </SummaryRow>
   );
 }
 
@@ -416,7 +430,7 @@ export function MessageSummary() {
   );
 }
 
-/** 非执行类型 badge（intent / database / variable-assign / variable-agg / message：后端执行器尚不支持） */
+/** 非执行类型 badge（intent / database / message：后端执行器尚不支持） */
 export function NotExecutableBadge() {
   return <span className="mc-exec-badge">暂不支持执行</span>;
 }

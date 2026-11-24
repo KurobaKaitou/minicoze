@@ -54,7 +54,12 @@ function endedAtOf(run: TrajectoryRun): number | null {
 }
 
 function jsonTab(key: string, label: string, value: unknown): TrajectoryTab {
-  return { key, label, language: 'json', content: JSON.stringify(value, null, 2) };
+  return {
+    key,
+    label,
+    language: 'json',
+    content: JSON.stringify(value, null, 2),
+  };
 }
 
 function contentTab(
@@ -237,6 +242,11 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
       const summary = ext.plugin
         ? `${label} · ${state} · ${ext.plugin}`
         : `${label} · ${state}`;
+
+      // workflow 工具：ext 里带工作流执行 id，检查器据此下钻看内部画布节点
+      const executionId = ext.execution_id
+        ? String(ext.execution_id)
+        : undefined;
       records.push({
         id,
         kind: 'tool',
@@ -244,6 +254,7 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
         startedAt: toolStartedAt,
         endedAt: message.created_at,
         status: failed ? 'error' : 'complete',
+        executionId,
         tabs: [
           {
             key: 'arguments',
@@ -260,6 +271,7 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
             cost_ms: ext.cost_ms,
             plugin_status: ext.plugin_status,
             started_at: toolStartedAt,
+            execution_id: ext.execution_id,
             ended_at: message.created_at,
           }),
         ],
@@ -274,9 +286,7 @@ function runToTurn(run: TrajectoryRun, index: number): TrajectoryTurn {
       contentTab('content', '正文', message.content),
     ];
     if (message.reasoning_content) {
-      tabs.push(
-        contentTab('reasoning', '思考过程', message.reasoning_content),
-      );
+      tabs.push(contentTab('reasoning', '思考过程', message.reasoning_content));
     }
     tabs.push(
       jsonTab('meta', '元信息', {

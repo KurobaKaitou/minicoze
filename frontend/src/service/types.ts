@@ -298,6 +298,11 @@ export interface ToolCallExt {
   cost_ms?: number;
   /** success / fail —— 后端按「有没有报错」判定，比 HTTP status 更语义化 */
   plugin_status?: string;
+  /**
+   * 外部执行 id：workflow 作为工具时是「工作流执行 id」，
+   * 前端据此下钻看这次工具调用内部跑的画布节点（其它工具缺省）。
+   */
+  execution_id?: string;
 }
 
 /**

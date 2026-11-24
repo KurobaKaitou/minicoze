@@ -287,6 +287,29 @@ func (c *Graph) validateNodeConfigs() error {
 			if _, err := parseCodeConfig(node); err != nil {
 				return err
 			}
+		case NodeTypeVariableAssign:
+			items, err := parseVariableAssignConfig(node)
+			if err != nil {
+				return err
+			}
+			for _, item := range items {
+				if err := ValidateTemplate(c, node.ID, "assignment."+item.Name, item.Value); err != nil {
+					return err
+				}
+
+			}
+		case NodeTypeVariableAgg:
+			groups, err := parseVariableAggConfig(node)
+			if err != nil {
+				return err
+			}
+			for _, group := range groups {
+				for _, candidate := range group.Values {
+					if err := ValidateTemplate(c, node.ID, "groups."+group.Key, candidate); err != nil {
+						return err
+					}
+				}
+			}
 		}
 	}
 	return nil

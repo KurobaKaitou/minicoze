@@ -5,20 +5,22 @@ import "context"
 type NodeType string
 
 const (
-	NodeTypeStart     NodeType = "start"
-	NodeTypeEnd       NodeType = "end"
-	NodeTypeEcho      NodeType = "echo"
-	NodeTypeCondition NodeType = "condition"
-	NodeTypeLLM       NodeType = "llm"
-	NodeTypeKnowledge NodeType = "knowledge"
-	NodeTypePlugin    NodeType = "plugin"
-	NodeTypeHTTP      NodeType = "http"
-	NodeTypeCode      NodeType = "code"
+	NodeTypeStart          NodeType = "start"
+	NodeTypeEnd            NodeType = "end"
+	NodeTypeEcho           NodeType = "echo"
+	NodeTypeCondition      NodeType = "condition"
+	NodeTypeLLM            NodeType = "llm"
+	NodeTypeKnowledge      NodeType = "knowledge"
+	NodeTypePlugin         NodeType = "plugin"
+	NodeTypeHTTP           NodeType = "http"
+	NodeTypeCode           NodeType = "code"
+	NodeTypeVariableAssign NodeType = "variable-assign"
+	NodeTypeVariableAgg    NodeType = "variable-agg"
 )
 
 func (t NodeType) validate() bool {
 	switch t {
-	case NodeTypeStart, NodeTypeEnd, NodeTypeEcho, NodeTypeCondition, NodeTypeLLM, NodeTypeKnowledge, NodeTypePlugin, NodeTypeHTTP, NodeTypeCode:
+	case NodeTypeStart, NodeTypeEnd, NodeTypeEcho, NodeTypeCondition, NodeTypeLLM, NodeTypeKnowledge, NodeTypePlugin, NodeTypeHTTP, NodeTypeCode, NodeTypeVariableAgg, NodeTypeVariableAssign:
 		return true
 	default:
 		return false

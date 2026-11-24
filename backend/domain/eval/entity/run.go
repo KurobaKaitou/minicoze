@@ -27,6 +27,8 @@ type Run struct {
 	DatasetID      int64
 	AgentID        int64
 	VersionID      int64
+	TargetType     DatasetTargetType
+	WorkflowID     int64
 	Version        string
 	Status         RunStatus
 	JudgeModelID   int64
@@ -96,24 +98,25 @@ func (r *Run) Finished() bool {
 }
 
 type Result struct {
-	ID               int64
-	RunID            int64
-	CaseID           int64
-	Status           int16
-	Score            int16
-	Reason           string
-	Output           string
-	ChatRunID        int64
-	LatencyMs        int64
-	PromptTokens     int64
-	CompletionTokens int64
-	Cost             int64
-	HitRank          *int32          // 首个相关 chunk 名次；NULL=未评测/未标注，0=未命中，>0=命中
-	NDCG             *int32          // 万分比（0..10000）；NULL = 不适用
-	Retrieved        []*RetrievalHit // top-k 快照
-	RecallHits       int32
-	RecallTotal      int32
-	CreatedAt        int64
+	ID                  int64
+	RunID               int64
+	CaseID              int64
+	WorkflowExecutionID int64
+	Status              int16
+	Score               int16
+	Reason              string
+	Output              string
+	ChatRunID           int64
+	LatencyMs           int64
+	PromptTokens        int64
+	CompletionTokens    int64
+	Cost                int64
+	HitRank             *int32          // 首个相关 chunk 名次；NULL=未评测/未标注，0=未命中，>0=命中
+	NDCG                *int32          // 万分比（0..10000）；NULL = 不适用
+	Retrieved           []*RetrievalHit // top-k 快照
+	RecallHits          int32
+	RecallTotal         int32
+	CreatedAt           int64
 
 	CaseInput string // 报告接口回填, 不落库
 }

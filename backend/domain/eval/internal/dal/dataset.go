@@ -80,7 +80,7 @@ func (dao *DatasetDAO) List(ctx context.Context, agentID, spaceID int64) ([]*ent
 	d := dao.query.EvalDataset
 	q := d.WithContext(ctx).Where(d.SpaceID.Eq(spaceID))
 	if agentID > 0 {
-		q = q.Where(d.AgentID.Eq(agentID))
+		q = q.Where(d.AgentID.Eq(agentID)).Or(d.TargetType.Eq(int16(entity.DatasetTargetWorkflow)))
 	}
 	datasetPOs, err := q.Order(d.ID.Desc()).Find()
 	if err != nil {
@@ -115,6 +115,8 @@ func datasetDo2Po(datasetDO *entity.Dataset) *model.EvalDataset {
 		ID:           datasetDO.ID,
 		SpaceID:      datasetDO.SpaceID,
 		AgentID:      datasetDO.AgentID,
+		WorkflowID:   datasetDO.WorkflowID,
+		TargetType:   int16(datasetDO.TargetType),
 		Name:         datasetDO.Name,
 		Description:  datasetDO.Description,
 		Mode:         int16(datasetDO.Mode),
@@ -129,6 +131,8 @@ func datasetPo2Do(datasetPO *model.EvalDataset) *entity.Dataset {
 		ID:           datasetPO.ID,
 		SpaceID:      datasetPO.SpaceID,
 		AgentID:      datasetPO.AgentID,
+		WorkflowID:   datasetPO.WorkflowID,
+		TargetType:   entity.DatasetTargetType(datasetPO.TargetType),
 		Name:         datasetPO.Name,
 		Description:  datasetPO.Description,
 		Mode:         entity.DatasetMode(datasetPO.Mode),

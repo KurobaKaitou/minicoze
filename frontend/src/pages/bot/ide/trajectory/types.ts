@@ -70,6 +70,11 @@ export interface TrajectoryRecord {
   tabs: TrajectoryTab[];
   /** 嵌套子调用（工具的子步骤），在台账中缩进展示 */
   children?: TrajectoryRecord[];
+  /**
+   * 外部执行 id：workflow 工具的「工作流执行 id」。
+   * 有值时检查器里出现「查看工作流执行」入口（内部画布节点下钻）。
+   */
+  executionId?: string;
 }
 
 /** token 用量（后端上报；未上报时为 undefined，UI 显示「未报告」） */

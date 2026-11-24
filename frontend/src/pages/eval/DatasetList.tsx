@@ -2,7 +2,12 @@ import { useState } from 'react';
 import { Button, Form, Input, Modal, Segmented, Select, Tooltip } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState } from '@/components/EmptyState';
-import type { EvalDataset, EvalDatasetMode } from '@/service/eval';
+import type {
+  EvalDataset,
+  EvalDatasetMode,
+  EvalDatasetTarget,
+} from '@/service/eval';
+import { EVAL_TARGET } from '@/service/eval';
 import { formatTime } from '@/utils/format';
 import { MODE_META, modeOf } from './metrics';
 
@@ -13,6 +18,10 @@ export interface DatasetFormValues {
   mode: EvalDatasetMode;
   /** mode=2：检索哪几个知识库 */
   knowledge_ids?: string[];
+  /** 1 智能体（缺省）/ 2 工作流 */
+  target_type?: EvalDatasetTarget;
+  /** target_type=2 必填 */
+  workflow_id?: string;
 }
 
 interface Props {
@@ -24,10 +33,15 @@ interface Props {
   saving: boolean;
   /** 检索评测建库时要选知识库 */
   knowledgeOptions: { value: string; label: string }[];
+  /** 建库时可选「评测哪个工作流」（只用已发布版本） */
+  workflows: { id: string; name: string }[];
   onSelect: (id: string) => void;
   /** resolve = 保存成功（弹窗由本组件收起）；reject = 失败（弹窗保留，错误提示走 mutation onError） */
   onCreate: (values: DatasetFormValues) => Promise<unknown>;
-  onUpdate: (dataset: EvalDataset, values: DatasetFormValues) => Promise<unknown>;
+  onUpdate: (
+    dataset: EvalDataset,
+    values: DatasetFormValues,
+  ) => Promise<unknown>;
   onDelete: (dataset: EvalDataset) => void;
 }
 
@@ -45,6 +59,7 @@ export function DatasetList({
   loading,
   saving,
   knowledgeOptions,
+  workflows,
   onSelect,
   onCreate,
   onUpdate,
@@ -59,8 +74,11 @@ export function DatasetList({
   });
   const [form] = Form.useForm<DatasetFormValues>();
   const watchedMode = Form.useWatch('mode', form) ?? 1;
+  /** 评测目标：智能体 / 工作流（建库即定死） */
+  const watchedTarget: EvalDatasetTarget =
+    Form.useWatch('target_type', form) ?? EVAL_TARGET.AGENT;
 
-  /** 新建时可预选类型（组头 + 按钮传入）；缺省对话评测 */
+  /** 新建时可预选类型（组头 + 按钮传入）；缺省对话评测 + 智能体 */
   const openCreate = (mode: EvalDatasetMode = 1) => {
     setModal({ open: true, editing: null });
     form.setFieldsValue({
@@ -68,6 +86,8 @@ export function DatasetList({
       description: '',
       mode,
       knowledge_ids: [],
+      target_type: EVAL_TARGET.AGENT,
+      workflow_id: '',
     });
   };
 
@@ -78,8 +98,13 @@ export function DatasetList({
       description: dataset.description,
       mode: modeOf(dataset.mode),
       knowledge_ids: dataset.knowledge_ids ?? [],
+      target_type: (dataset.target_type ??
+        EVAL_TARGET.AGENT) as EvalDatasetTarget,
+      workflow_id: dataset.workflow_id ?? '',
     });
   };
+  const workflowNameOf = (id?: string) =>
+    workflows.find((w) => w.id === id)?.name ?? '';
 
   const groups: { mode: EvalDatasetMode; items: EvalDataset[] }[] = [
     { mode: 1, items: datasets.filter((item) => modeOf(item.mode) === 1) },
@@ -130,6 +155,15 @@ export function DatasetList({
           </div>
         </div>
         <div className="dataset-card-meta">
+          {dataset.target_type === EVAL_TARGET.WORKFLOW ? (
+            <span title="评测目标是工作流：用例输入是开始节点的入参 JSON">
+              工作流
+              {workflowNameOf(dataset.workflow_id)
+                ? ` · ${workflowNameOf(dataset.workflow_id)}`
+                : ''}
+              {' · '}
+            </span>
+          ) : null}
           {(dataset.case_count ?? 0) > 0
             ? `${dataset.case_count} 个用例`
             : '还没有用例'}
@@ -157,9 +191,7 @@ export function DatasetList({
                 {MODE_META[group.mode].label}评测
               </span>
               <span className="dataset-group-count">{group.items.length}</span>
-              <Tooltip
-                title={`新建${MODE_META[group.mode].label}评测数据集`}
-              >
+              <Tooltip title={`新建${MODE_META[group.mode].label}评测数据集`}>
                 <Button
                   type="text"
                   size="small"
@@ -209,14 +241,22 @@ export function DatasetList({
             description: '',
             mode: 1,
             knowledge_ids: [],
+            target_type: EVAL_TARGET.AGENT,
+            workflow_id: '',
           }}
           onFinish={async (values) => {
+            // 目标是工作流时：mode 固定在「对话/执行评测」，不带检索目标
+            const isWorkflow = values.target_type === EVAL_TARGET.WORKFLOW;
+            const mode = isWorkflow ? 1 : (values.mode ?? 1);
             const payload: DatasetFormValues = {
               name: values.name,
               description: values.description,
-              mode: values.mode ?? 1,
-              knowledge_ids:
-                (values.mode ?? 1) === 2 ? (values.knowledge_ids ?? []) : [],
+              mode,
+              knowledge_ids: mode === 2 ? (values.knowledge_ids ?? []) : [],
+              target_type: isWorkflow
+                ? EVAL_TARGET.WORKFLOW
+                : EVAL_TARGET.AGENT,
+              workflow_id: isWorkflow ? (values.workflow_id ?? '') : '',
             };
             try {
               if (modal.editing) await onUpdate(modal.editing, payload);
@@ -235,22 +275,60 @@ export function DatasetList({
             <Input placeholder="如 退货问答回归集" maxLength={64} />
           </Form.Item>
           <Form.Item
-            name="mode"
-            label="评测类型"
+            name="target_type"
+            label="评测目标"
             extra={
               modal.editing
-                ? '评测类型与检索目标建库后不可修改（历史 run 的口径依赖它）'
-                : '对话评测跑智能体版本；检索评测只跑召回，算 hit@k / MRR@k / recall@k / nDCG@k'
+                ? '评测目标建库后不可修改'
+                : '智能体 = 跑一次对话；工作流 = 用开始节点入参跑一次已发布的工作流'
             }
           >
             <Segmented
               disabled={!!modal.editing}
               options={[
-                { value: 1, label: '对话评测' },
-                { value: 2, label: '检索评测' },
+                { value: EVAL_TARGET.AGENT, label: '智能体' },
+                { value: EVAL_TARGET.WORKFLOW, label: '工作流' },
               ]}
             />
           </Form.Item>
+          {watchedTarget === EVAL_TARGET.WORKFLOW && (
+            <Form.Item
+              name="workflow_id"
+              label="评测哪个工作流"
+              rules={[{ required: true, message: '请选择工作流' }]}
+              extra="只用它的已发布版本；没发布过的工作流跑不了评测"
+            >
+              <Select
+                disabled={!!modal.editing}
+                showSearch
+                optionFilterProp="label"
+                placeholder="选择工作流"
+                options={workflows.map((w) => ({ value: w.id, label: w.name }))}
+                notFoundContent={
+                  <span style={{ fontSize: 12 }}>该空间还没有工作流</span>
+                }
+              />
+            </Form.Item>
+          )}
+          {watchedTarget !== EVAL_TARGET.WORKFLOW && (
+            <Form.Item
+              name="mode"
+              label="评测类型"
+              extra={
+                modal.editing
+                  ? '评测类型与检索目标建库后不可修改（历史 run 的口径依赖它）'
+                  : '对话评测跑智能体版本；检索评测只跑召回，算 hit@k / MRR@k / recall@k / nDCG@k'
+              }
+            >
+              <Segmented
+                disabled={!!modal.editing}
+                options={[
+                  { value: 1, label: '对话评测' },
+                  { value: 2, label: '检索评测' },
+                ]}
+              />
+            </Form.Item>
+          )}
           {watchedMode === 2 && (
             <Form.Item
               name="knowledge_ids"

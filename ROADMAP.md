@@ -54,7 +54,7 @@
 | 6.5 | 提示词库 + 快捷指令 | ✅ 完成（2026-10-30：`prompt_resource` 表 + 资源库提示词 Tab 对接真后端） |
 | 7 | 可观测性基座（token/成本面板 + trace span） | ✅ 完成（2026-11-04，验收 14 OK / 0 FAIL / 1 SKIP） |
 | 8 | 评测体系 | ✅ 完成（M1 数据集/用例 + M2 执行器 + M3 评分器 + M4 报告对比 + M5 检索层评测，2026-11-10） |
-| 9 | 统一图引擎（工作流执行器） | 🔄 M0 编排抽象 ✅ · M1a 三态/快照/引用 ✅（`probe/w1e2e` 16 OK）· M1b 执行追踪 ✅ · M2 DAG 解释器 ✅ · **M3 节点类型两批 ✅（2026-11-19：llm/knowledge/plugin/code/http 五节点 + cost 回填，28 OK + 23 OK）**；下一步 M4 节点级 trace + SSE |
+| 9 | 统一图引擎（工作流执行器） | ✅ 完成（M0 编排抽象 · M1a 三态/快照 · M1b 执行追踪 · M2 DAG 解释器 · M3 五节点（llm/knowledge/plugin/code/http）· 变量节点（assign/agg）· M4 节点级 trace + 异步 + SSE · M4.5 LLM 流式 · M5 校验分层 + 评测绑定 workflow + 发布闸门；2026-11-25 闭环） |
 | 10 | 架构即快照（编排图 + 架构编辑器） | ⬜ 未开始 |
 | 11 | 应用与发布 + 触发器 | ⬜ 未开始 |
 | 12 | 记忆与变量 | ⬜ 未开始 |
@@ -384,7 +384,7 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
 
 ---
 
-### 阶段 9：统一图引擎（工作流执行器）🔄
+### 阶段 9：统一图引擎（工作流执行器）✅ 完成（2026-11-25）
 
 > v1 阶段 8（工作流）全量保留，定位升格：这是「架构即快照」的执行基底——工作流（数据管线）与
 > 编排图（控制拓扑，阶段 10）共用同一套执行器、快照、trace 与评测。**引擎只做一套。**
@@ -501,11 +501,12 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
   x/sync、x/sys、x/tools 随之小版本抬升）。前端补 `EXECUTOR_TYPE_MAP` / `EDITOR_TYPE_MAP` / `EXECUTOR_OUTPUTS`
   的 code + http，code 语言下拉里 python 标为不可选。契约要点写进 `domain/workflow/executor` 的代码注释
   （`node_config.go` 校验 / `vars.go` 变量 / `ports.go` 注入）；原计划的 `docs/workflow/M3-NODE-CONTRACT.md` 未落地。
-- **M3 余账**：`intent` / `database` / `variable-*` / `message` 仍未进执行器（保存时剔除 + 试运行前提示）；
+- **M3 余账**：`intent` / `database` / `message` 仍未进执行器（保存时剔除 + 试运行前提示）；
+  ~~`variable-assign` / `variable-agg` 未进执行器~~（2026-11-25 已补，实测 19 OK / 0 FAIL）；
   `code` 只有 JS（python 需外部 code runner）；`http` 未做 SSRF 白名单（内网地址可访问）；
   ~~`node_execution` 的 `cost` / token 列还没进 IDL~~（2026-11-19 已补：IDL 10/11/12 + 生成物 + `nodeExecutionDo2To` 映射，
   前端 `NodeExecutionInfo` 同步三个字段）；`workflow_reference`
-  仍无写入路径（画布没有 `sub_workflow` 节点）；`probe/` 不在工作区，验收脚本是本机 scratch 脚本。
+  仍无写入路径（画布没有 `sub_workflow` 节点，随阶段 10）；`probe/` 不在工作区，验收脚本是本机 scratch 脚本。
 - **M3 · IO 分离（A2）✅ 已验收（2026-11-19）**——`nodeExecute` 改三返回值 `(state, nodeMeta, error)`，
   `nodeMeta.Input` 由各节点在「模板解析完、真正动作之前」构造（失败路径也带，所以 502 也能看到它本来要打
   哪个 URL），`wrapNode` 合并成 `{config, resolved}` 经 `NodeSink.NodeInput` 落 `node_execution.input`
@@ -541,9 +542,47 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
   `workflow.node` / `workflow.execution.end`，前端 EventSource 事件驱动 + 1.5s 轮询兜底）。
   实测：取消 **16 OK**、A1/A2 **17 OK**（子 span 的 parent 精确指向 `l1` 的 node span、llm span 带 tokens、
   SSE 对「运行中 / 已完成 / 已取消」三种执行都能正确收尾；取消后 6s 状态仍是 3 不被 failed 覆盖）。
-  余账：`StreamExecution` 事件体里 `node_id` 填的是 `node_execution.id`（应为 `node.NodeID`；前端不读 data
-  所以不影响展示，等要用增量事件时再改）。
-- M5 试运行 + FlowGram 画布对接真后端（画布前端已存在）。
+  余账（2026-11-24 已清）：`StreamExecution` 事件体里 `node_id` 曾填 `node_execution.id`，现已改为 `node.NodeID`。
+- **M4.5 LLM 节点流式输出 ✅（2026-11-24）**——`Model.Stream` 替代 `Generate`；增量走
+  `executor.DeltaEmitter`（`wrapNode` 从 ctx 注入）→ `NodeSink.NodeDelta` → `Recorder.NodeDelta`
+  → 进程内 `executionHub`（每执行一个订阅者集合，慢订阅者丢最老一条、绝不阻塞执行）
+  → `StreamExecution` 的 `select` 推 `workflow.node.delta`。**DB 轮询仍在**（200ms 节流：增量密集时
+  只推事件不查库），所以 SSE 依旧是「状态真相 + 增量加速器」。**增量不落库**：刷新后只有最终 answer。
+  实测 **17 OK / 0 FAIL**：182~187 条 delta、拼接与落库 answer **精确一致**、tokens/cost 均 >0、
+  span 未受影响；已完成执行再次订阅仍立刻收到 `end`。前端 `test-run.tsx` 打字机（`nodeDeltas` 累积，
+  节点终态即清），`editor.css` 加 `.testrun-node-delta`。
+- **workflow 作为 chat 工具 ✅（2026-11-24，M5「对话中作为智能体的工作流能力被调用」提前完成）**——
+  agent 草稿的 `workflow` jsonb 存 `["<workflowId>"]`；`loadWorkflowBindings` 取**已发布版本**的
+  不可变快照 → `toolcall.NewWorkflowBinding`（工具入参由 start 节点的 `StartInputSpecs` 生成，
+  `number/integer/boolean/string` 映射 schema 类型）→ `RunWorkflowSync`（同步执行、`kind=formal`、
+  `RefID` = execution id）。实测 **12 OK / 0 FAIL**：绑定 → 对话 → 模型发起 tool call →
+  formal execution 成功（3 条 node 行 + answer 含入参）→ 工具输出回流进回答。
+  **缺口**：`PublishWorkflow` 不校验画布可编译（save 只校验 JSON 大小/语法），坏画布能发布；
+  chat 侧 `ParseCanvas` 失败只 `CtxWarnf` 就跳过该工具（实测 publish 返回 code 0）。
+- **fan-in 的正确解法（已落地，非"拒绝"）**：`canvas.go` 的 `validate()` 拒绝**非 condition 节点
+  `out-degree > 1`**（`1100000003`，condition 除外 —— 它的多条出边是分支 + 唯一 else）。
+  由于 condition 只会有一条分支真正执行，汇合节点永远只有一个就绪上游，于是 eino 的
+  「values merge map duplicated key」在实际可表达的图里不再可达（该崩溃曾 5/5 复现）。
+  真正的并行 fan-out 仍留给阶段 10 的 `parallel` / `merge` 节点（需把全局 state 从数据流里摘出去）。
+- **workflow 执行接入 chat 轨迹 ✅（2026-11-24，纯前端）**——对话里 workflow 作为工具调用后，轨迹的
+  「执行片段」展开 tool span 会看到「查看工作流执行 #id」，点开是抽屉：执行状态 / 耗时 / 节点时间线
+  （含 `↳` 子 span 的耗时与 tokens）/ 总用量 / `output_json`。数据全靠已有接口（tool span
+  `meta.execution_id` → `GET /workflow/execution/detail` + `/spans`），**不动 trace_span 结构、
+  不新增接口**（「一棵树」的方案留给阶段 10 与 `agent` 节点统一）。已知边界：进行中那一轮要等落库
+  刷新才有入口（SSE `tool.result` 不带 refID）。
+- **M5 校验分层 ✅（2026-11-24 定案 + 前端落地）**：节点面板只管本节点字段 → 画布关卡
+  （`validateGraph`）管拓扑（1 start / ≥1 end / 非 condition 不可分叉 / 无环）+ 跨节点变量引用 →
+  **保存宽松**（只校验 JSON 可解析，草稿允许半成品）、**发布 / 试运行严格**。试运行入口不再只弹第一条
+  错误：`test-run.tsx` 把完整清单列在左栏，每条带「定位」跳到画布对应节点。
+- **评测绑定 workflow ✅（2026-11-24，M5 最后一条验收项，实测 18 OK / 0 FAIL）**：`eval_dataset` 加
+  `target_type`(1 agent / 2 workflow) + `workflow_id`；`eval_run` 落快照（workflow 模式 `version_id` =
+  **commit_id**、`version` = `vN`）；`eval_result` 加 `workflow_execution_id` 供下钻。`runOneCase` 按
+  target 分叉到 `RunWorkflowSync(kind=Eval)`；case 的 `input` 约定为 JSON 对象（= start 节点入参），
+  判分器吃的是**工作流输出整段 JSON**。前端：建库时选「智能体 / 工作流」、工作流数据集不选版本
+  （用当前已发布版本）、用例输入带 JSON 校验、结果行可「查看工作流执行 #id」。
+  agent 老路径回归通过（`target_type` 默认 1）。**阶段 8 与阶段 9 至此真正闭环**。
+- M5 剩余：`workflow_reference` 重算（**已定：随阶段 10 的 `sub_workflow` 一起做，不再当 M5 余账**）。
+  「发布闸门」已补（`PublishWorkflow` 里 `ParseCanvas` + `Compile`）。
 
 **验收标准**：原验收保留——编排「LLM → 知识检索 → LLM」三节点流，试运行、发布、对话中作为
 智能体的工作流能力被调用，全程执行轨迹可查；**新增**——能对画布工作流跑一次阶段 8 的评测套件，

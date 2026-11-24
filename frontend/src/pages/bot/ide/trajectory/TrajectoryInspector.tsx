@@ -9,6 +9,7 @@ import {
   formatTokens,
 } from './format';
 import type { TrajectoryRecord, TrajectoryTurn } from './types';
+import { WorkflowExecutionDrawer } from './WorkflowExecutionDrawer';
 
 /**
  * 事件检查器：选中台账某行后展示该记录的完整信息。
@@ -24,11 +25,13 @@ interface Props {
 
 export function TrajectoryInspector({ turn, record, onClose }: Props) {
   const [tabKey, setTabKey] = useState(record.tabs[0]?.key ?? 'content');
+  /** 正在下钻的 workflow 执行 id；null = 抽屉关闭 */
+  const [wfExecutionId, setWfExecutionId] = useState<string | null>(null);
   const meta = KIND_META[record.kind];
-  const duration = record.endedAt == null ? null : record.endedAt - record.startedAt;
+  const duration =
+    record.endedAt == null ? null : record.endedAt - record.startedAt;
   const usage = turn.request.usage;
-  const activeTab =
-    record.tabs.find((t) => t.key === tabKey) ?? record.tabs[0];
+  const activeTab = record.tabs.find((t) => t.key === tabKey) ?? record.tabs[0];
 
   return (
     <aside className="traj-inspector">
@@ -63,8 +66,7 @@ export function TrajectoryInspector({ turn, record, onClose }: Props) {
           <div className="traj-meta-row">
             <dt>轮次</dt>
             <dd>
-              第 {turn.turn} 轮
-              {turn.runId ? ` · run ${turn.runId}` : ''}
+              第 {turn.turn} 轮{turn.runId ? ` · run ${turn.runId}` : ''}
             </dd>
           </div>
           {turn.model && (
@@ -121,6 +123,20 @@ export function TrajectoryInspector({ turn, record, onClose }: Props) {
             </dd>
           </div>
         </dl>
+
+        {/* workflow 工具：下钻看这次工具调用内部跑的画布节点 */}
+        {record.executionId && (
+          <div className="traj-section">
+            <div className="traj-section-title">关联执行</div>
+            <button
+              type="button"
+              className="traj-wf-open"
+              onClick={() => setWfExecutionId(record.executionId ?? null)}
+            >
+              查看工作流执行 #{record.executionId}
+            </button>
+          </div>
+        )}
 
         {/* 本轮携带的上下文（来自 run 落库时的请求快照） */}
         {turn.context && (
@@ -196,12 +212,16 @@ export function TrajectoryInspector({ turn, record, onClose }: Props) {
                 </button>
               ))}
             </div>
-            <pre className="traj-code">
-              {activeTab.content || '（无内容）'}
-            </pre>
+            <pre className="traj-code">{activeTab.content || '（无内容）'}</pre>
           </div>
         )}
       </div>
+
+      <WorkflowExecutionDrawer
+        key={record.executionId ?? 'none'}
+        executionId={wfExecutionId}
+        onClose={() => setWfExecutionId(null)}
+      />
     </aside>
   );
 }

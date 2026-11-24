@@ -120,15 +120,17 @@ export const NODE_KIND_META: Record<WorkflowNodeTypeValue, NodeKindMeta> = {
   },
   'variable-assign': {
     title: '变量赋值',
+    executable: true,
     icon: <EditOutlined />,
     color: '#b7791f',
-    description: '为工作流变量赋值',
+    description: '把模板解析结果赋给命名变量（下游用 nodeId.name 引用）',
   },
   'variable-agg': {
     title: '变量聚合',
+    executable: true,
     icon: <LinkOutlined />,
     color: '#6b46c1',
-    description: '把多个分支的变量聚合为一个输出',
+    description: '每组按顺序取第一个非空值（多分支汇合后兜底）',
   },
   http: {
     title: 'HTTP 请求',

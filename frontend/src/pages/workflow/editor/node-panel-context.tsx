@@ -38,7 +38,12 @@ import { pluginApi } from '@/service/plugin';
 import { nodePanelBus } from './node-events';
 import { VarInner } from './variable-textarea';
 import { editorBus, useEditorUiStore } from './editor-bus';
-import type { ConditionBranch } from '@/service/workflow';
+import {
+  variableNameError,
+  type ConditionBranch,
+  type VariableAggGroup,
+  type VariableAssignItem,
+} from '@/service/workflow';
 import type { WorkflowGraphJSON } from '@/service/types';
 
 /** 详情面板字段定义 */
@@ -57,7 +62,12 @@ export interface DetailField {
     /** start 节点的入参声明表 */
     | 'inputs'
     /** condition 的出边分支编辑 */
-    | 'branches';
+    /** condition 的出边分支编辑 */
+    | 'branches'
+    /** 变量赋值的 name → 模板 列表 */
+    | 'assignments'
+    /** 变量聚合的 key → 候选模板列表 */
+    | 'groups';
   options?: { value: string; label: string; disabled?: boolean }[];
   /** 远程选项来源（select/multiselect），与画布内联表单共用同一份 hooks */
   remote?: 'models' | 'plugins' | 'knowledges';
@@ -192,19 +202,14 @@ const DETAIL_SCHEMA: Record<string, DetailField[]> = {
     }),
   ],
   'variable-assign': [
-    FIELD('variable', '变量名', 'text', { placeholder: '如 user_city' }),
-    FIELD('value', '赋值', 'textarea', { placeholder: '{{city}}', var: true }),
+    FIELD('assignments', '赋值列表（变量名 → 模板）', 'assignments', {
+      extra:
+        '每个变量名下游用 {{节点id.名字}} 引用；名字只能用字母/数字/下划线',
+    }),
   ],
   'variable-agg': [
-    FIELD('strategy', '聚合策略', 'select', {
-      options: [
-        { value: 'first', label: '取第一个非空' },
-        { value: 'concat', label: '拼接' },
-      ],
-    }),
-    FIELD('sources', '来源变量（逗号分隔）', 'textarea', {
-      placeholder: '{{answer}}, {{body}}',
-      var: true,
+    FIELD('groups', '聚合组（每组按顺序取第一个非空）', 'groups', {
+      extra: '多分支汇合后用它兜底：把各分支的输出按优先级列在候选里',
     }),
   ],
   http: [
@@ -663,6 +668,207 @@ function BranchesEditor({
   );
 }
 
+/** 变量赋值：变量名 → 模板（对齐后端 node_variable.go 的 assignments） */
+function AssignmentsEditor({
+  value,
+  onChange,
+  nodeId,
+  ctxDoc,
+}: {
+  value?: VariableAssignItem[];
+  onChange?: (v: VariableAssignItem[]) => void;
+  nodeId: string;
+  ctxDoc: { toJSON: () => unknown };
+}) {
+  const list = (value ?? []).filter(Boolean) as VariableAssignItem[];
+  const issueOf = (item: VariableAssignItem, index: number) => {
+    const name = String(item.name ?? '').trim();
+    if (!name) return null;
+    const invalid = variableNameError(name);
+    if (invalid) return invalid;
+    const dup = list.some(
+      (other, i) => i !== index && String(other.name ?? '').trim() === name,
+    );
+    return dup ? '变量名重复' : null;
+  };
+  const patch = (index: number, next: Partial<VariableAssignItem>) => {
+    const copy = [...list];
+    copy[index] = { ...copy[index], ...next };
+    onChange?.(copy);
+  };
+  return (
+    <div className="mc-branch-list" style={{ width: '100%' }}>
+      {list.length === 0 && (
+        <div className="mc-branch-hint">
+          还没有赋值项；变量名声明后，下游用 {'{{节点id.变量名}}'} 引用
+        </div>
+      )}
+      {list.map((item, index) => {
+        const issue = issueOf(item, index);
+        return (
+          <div key={index} className="mc-branch">
+            <div className="mc-branch-rule">
+              <Input
+                size="small"
+                placeholder="变量名"
+                value={String(item.name ?? '')}
+                status={issue ? 'error' : undefined}
+                style={{ width: 108 }}
+                onChange={(e) => patch(index, { name: e.target.value })}
+              />
+              <span style={{ flex: 1 }} />
+              <Button
+                size="small"
+                type="text"
+                danger
+                icon={<DeleteOutlined />}
+                title="删除此赋值"
+                onClick={() => onChange?.(list.filter((_, i) => i !== index))}
+              />
+            </div>
+            <VarInner
+              value={String(item.value ?? '')}
+              onChange={(v) => patch(index, { value: v })}
+              nodeId={nodeId}
+              ctxDoc={ctxDoc}
+              rows={2}
+              placeholder="值（可用 {{上游变量}}）"
+            />
+            {issue && <div className="mc-branch-error">{issue}</div>}
+          </div>
+        );
+      })}
+      <Button
+        size="small"
+        type="dashed"
+        icon={<PlusOutlined />}
+        style={{ width: '100%' }}
+        onClick={() => onChange?.([...list, { name: '', value: '' }])}
+      >
+        添加赋值
+      </Button>
+    </div>
+  );
+}
+
+/** 变量聚合：每组按顺序取第一个非空（对齐后端 node_variable.go 的 groups） */
+function AggGroupsEditor({
+  value,
+  onChange,
+  nodeId,
+  ctxDoc,
+}: {
+  value?: VariableAggGroup[];
+  onChange?: (v: VariableAggGroup[]) => void;
+  nodeId: string;
+  ctxDoc: { toJSON: () => unknown };
+}) {
+  const groups = (value ?? []).filter(Boolean) as VariableAggGroup[];
+  const issueOf = (group: VariableAggGroup, index: number) => {
+    const key = String(group.key ?? '').trim();
+    if (!key) return null;
+    const invalid = variableNameError(key);
+    if (invalid) return invalid;
+    const dup = groups.some(
+      (other, i) => i !== index && String(other.key ?? '').trim() === key,
+    );
+    return dup ? '变量名重复' : null;
+  };
+  const patch = (index: number, next: Partial<VariableAggGroup>) => {
+    const copy = [...groups];
+    copy[index] = { ...copy[index], ...next };
+    onChange?.(copy);
+  };
+  const patchValue = (index: number, vi: number, text: string) => {
+    const values = [...(groups[index].values ?? [])];
+    values[vi] = text;
+    patch(index, { values });
+  };
+  return (
+    <div className="mc-branch-list" style={{ width: '100%' }}>
+      {groups.length === 0 && (
+        <div className="mc-branch-hint">
+          还没有聚合组；每组按顺序取第一个非空候选（多分支汇合后兜底）
+        </div>
+      )}
+      {groups.map((group, index) => {
+        const issue = issueOf(group, index);
+        const values = group.values ?? [];
+        return (
+          <div key={index} className="mc-branch">
+            <div className="mc-branch-rule">
+              <Input
+                size="small"
+                placeholder="变量名"
+                value={String(group.key ?? '')}
+                status={issue ? 'error' : undefined}
+                style={{ width: 108 }}
+                onChange={(e) => patch(index, { key: e.target.value })}
+              />
+              <span style={{ flex: 1 }} />
+              <Button
+                size="small"
+                type="text"
+                danger
+                icon={<DeleteOutlined />}
+                title="删除此聚合组"
+                onClick={() => onChange?.(groups.filter((_, i) => i !== index))}
+              />
+            </div>
+            {values.map((candidate, vi) => (
+              <div key={vi} className="mc-branch-rule">
+                <div className="mc-var-row">
+                  <VarInner
+                    value={String(candidate ?? '')}
+                    onChange={(v) => patchValue(index, vi, v)}
+                    nodeId={nodeId}
+                    ctxDoc={ctxDoc}
+                    rows={2}
+                    placeholder="候选（可用 {{上游变量}}），按顺序取第一个非空"
+                  />
+                </div>
+                <Button
+                  size="small"
+                  type="text"
+                  danger
+                  icon={<DeleteOutlined />}
+                  onClick={() =>
+                    patch(index, {
+                      values: values.filter((_, i) => i !== vi),
+                    })
+                  }
+                />
+              </div>
+            ))}
+            {values.length === 0 && (
+              <div className="mc-branch-error">至少需要一个候选值</div>
+            )}
+            <Button
+              size="small"
+              type="dashed"
+              icon={<PlusOutlined />}
+              style={{ width: '100%' }}
+              onClick={() => patch(index, { values: [...values, ''] })}
+            >
+              添加候选
+            </Button>
+            {issue && <div className="mc-branch-error">{issue}</div>}
+          </div>
+        );
+      })}
+      <Button
+        size="small"
+        type="dashed"
+        icon={<PlusOutlined />}
+        style={{ width: '100%' }}
+        onClick={() => onChange?.([...groups, { key: '', values: [''] }])}
+      >
+        添加聚合组
+      </Button>
+    </div>
+  );
+}
+
 /** 详情面板 Provider：双击节点/点击工具条「详情」时打开右侧 Drawer */
 export function NodePanelProvider({ children }: { children: ReactNode }) {
   const [detailNodeId, setDetailNodeId] = useState<string | null>(null);
@@ -893,6 +1099,18 @@ export function NodePanelProvider({ children }: { children: ReactNode }) {
                     {f.widget === 'inputs' && <StartInputsEditor />}
                     {f.widget === 'branches' && (
                       <BranchesEditor
+                        nodeId={detailNodeId ?? ''}
+                        ctxDoc={ctx.document}
+                      />
+                    )}
+                    {f.widget === 'assignments' && (
+                      <AssignmentsEditor
+                        nodeId={detailNodeId ?? ''}
+                        ctxDoc={ctx.document}
+                      />
+                    )}
+                    {f.widget === 'groups' && (
+                      <AggGroupsEditor
                         nodeId={detailNodeId ?? ''}
                         ctxDoc={ctx.document}
                       />

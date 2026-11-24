@@ -35,6 +35,26 @@ func Outputs(node *Node) []string {
 		return []string{"value"}
 	case NodeTypeCondition:
 		return []string{"branch"}
+	case NodeTypeVariableAssign:
+		items, err := parseVariableAssignConfig(node)
+		if err != nil {
+			return nil
+		}
+		names := make([]string, 0, len(items))
+		for _, item := range items {
+			names = append(names, item.Name)
+		}
+		return names
+	case NodeTypeVariableAgg:
+		groups, err := parseVariableAggConfig(node)
+		if err != nil {
+			return nil
+		}
+		keys := make([]string, 0, len(groups))
+		for _, group := range groups {
+			keys = append(keys, group.Key)
+		}
+		return keys
 	default:
 		return nil
 	}

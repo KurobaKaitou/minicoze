@@ -53,6 +53,10 @@ func nodeExecuteOf(node *Node, deps Deps, graph *Graph) (nodeExecute, error) {
 		return httpNodeExecute(node, graph)
 	case NodeTypeCode:
 		return codeNodeExecute(node, graph)
+	case NodeTypeVariableAssign:
+		return variableAssignNodeExecute(node, graph)
+	case NodeTypeVariableAgg:
+		return variableAggNodeExecute(node, graph)
 	default:
 		return nil, errorx.New(errno.ErrWorkflowNodeUnknownCode,
 			errorx.KV("node", node.ID), errorx.KV("type", string(node.Type)))

@@ -9,6 +9,8 @@ import (
 type CreateDatasetParams struct {
 	SpaceID      int64
 	AgentID      int64
+	TargetType   int16
+	WorkflowID   int64
 	Name         string
 	Description  string
 	CreatorID    int64
@@ -53,6 +55,8 @@ type CreateRunParams struct {
 	SpaceID      int64
 	DatasetID    int64
 	AgentID      int64
+	TargetType   int16
+	WorkflowID   int64
 	VersionID    int64
 	Version      string
 	JudgeModelID int64

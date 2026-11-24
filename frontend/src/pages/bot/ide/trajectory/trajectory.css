@@ -826,6 +826,120 @@
   overflow-wrap: break-word;
 }
 
+/* ---------- workflow 执行下钻（tool span → 画布内部节点） ---------- */
+.traj-wf-open {
+  display: inline-block;
+  margin: 2px 0 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  background: var(--mc-bg-container);
+  color: var(--mc-primary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.traj-wf-open:hover {
+  border-color: var(--mc-primary);
+  background: var(--mc-fill-quaternary);
+}
+
+.traj-wf-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.traj-wf-id {
+  color: var(--mc-text-tertiary);
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.traj-wf-hint {
+  padding: 8px 0;
+  color: var(--mc-text-tertiary);
+  font-size: 12px;
+}
+
+.traj-wf-error {
+  color: var(--mc-error);
+}
+
+.traj-wf-sub {
+  color: var(--mc-text-tertiary);
+  font-size: 11px;
+}
+
+.traj-wf-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.traj-wf-node {
+  padding: 6px 8px;
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+.traj-wf-node-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.traj-wf-node-id {
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-weight: 600;
+}
+
+.traj-wf-node-type {
+  color: var(--mc-text-tertiary);
+  font-size: 11px;
+}
+
+.traj-wf-node-meta {
+  margin-left: auto;
+  color: var(--mc-text-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.traj-wf-node-error {
+  margin-top: 4px;
+  color: var(--mc-error);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.traj-wf-span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--mc-text-secondary);
+  font-size: 11px;
+}
+
+.traj-wf-span.child {
+  padding-left: 14px;
+  color: var(--mc-text-tertiary);
+}
+
+.traj-wf-span-name {
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+}
+
+.traj-wf-span-meta {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .traj-dot,
   .traj-timeline-span.running {

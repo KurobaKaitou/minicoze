@@ -27,6 +27,7 @@ import type {
   EvalCase,
   EvalChunkLabel,
   EvalDatasetMode,
+  EvalDatasetTarget,
   EvalScorer,
   EvalScorerType,
 } from '@/service/eval';
@@ -163,6 +164,8 @@ interface Props {
   datasetId: string;
   /** 1 对话评测（判分器）/ 2 检索评测（chunk 标注） */
   mode?: EvalDatasetMode;
+  /** 评测目标：1 智能体（缺省）/ 2 工作流（用例输入是 JSON 对象） */
+  target?: EvalDatasetTarget;
 }
 
 /**
@@ -170,7 +173,9 @@ interface Props {
  * 数据自洽：只依赖 datasetId；保存后同时失效数据集列表（case_count 会变）。
  * 两种评测类型的「期望」形态不同：对话评测配判分器，检索评测标相关切片。
  */
-export function CasePanel({ datasetId, mode = 1 }: Props) {
+export function CasePanel({ datasetId, mode = 1, target = 1 }: Props) {
+  /** 目标是工作流：用例输入是开始节点的入参 JSON，空对象也要能跑 */
+  const isWorkflow = target === 2;
   const queryClient = useQueryClient();
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
   const [enabledOnly, setEnabledOnly] = useState(false);
@@ -379,7 +384,9 @@ export function CasePanel({ datasetId, mode = 1 }: Props) {
         <div className="case-list">
           <div className="cx-head">
             <span className="cx-cell">用例输入</span>
-            <span className="cx-cell">{mode === 2 ? '相关标注' : '判分器'}</span>
+            <span className="cx-cell">
+              {mode === 2 ? '相关标注' : '判分器'}
+            </span>
             <span className="cx-cell">来源</span>
             <span className="cx-cell">启用</span>
             <span className="cx-cell cx-cell-right">操作</span>
@@ -406,7 +413,10 @@ export function CasePanel({ datasetId, mode = 1 }: Props) {
                     <span className="cell-muted">未配置</span>
                   ) : (
                     scorers.map((scorer, index) => (
-                      <span key={`${scorer.type}-${index}`} className="cx-scorer">
+                      <span
+                        key={`${scorer.type}-${index}`}
+                        className="cx-scorer"
+                      >
                         <Tag
                           color={SCORER_META[scorer.type]?.tone}
                           style={{ marginInlineEnd: 6 }}
@@ -432,7 +442,10 @@ export function CasePanel({ datasetId, mode = 1 }: Props) {
                     size="small"
                     checked={!off}
                     onChange={(checked) =>
-                      toggleCaseMutation.mutate({ id: item.id, enabled: checked })
+                      toggleCaseMutation.mutate({
+                        id: item.id,
+                        enabled: checked,
+                      })
                     }
                   />
                 </span>
@@ -493,10 +506,39 @@ export function CasePanel({ datasetId, mode = 1 }: Props) {
         >
           <Form.Item
             name="input"
-            label="用户输入"
-            rules={[{ required: true, message: '请填写用户输入' }]}
+            label={isWorkflow ? '工作流入参（JSON 对象）' : '用户输入'}
+            rules={[
+              {
+                required: true,
+                message: isWorkflow ? '请填写工作流入参' : '请填写用户输入',
+              },
+              {
+                validator: async (_rule, value: string) => {
+                  if (!isWorkflow || !value) return;
+                  try {
+                    const parsed: unknown = JSON.parse(value);
+                    if (
+                      typeof parsed !== 'object' ||
+                      parsed === null ||
+                      Array.isArray(parsed)
+                    ) {
+                      throw new Error('not object');
+                    }
+                  } catch {
+                    throw new Error('入参必须是 JSON 对象，如 {"q": "hello"}');
+                  }
+                },
+              },
+            ]}
           >
-            <Input.TextArea rows={3} placeholder="发给智能体的问题" />
+            <Input.TextArea
+              rows={3}
+              placeholder={
+                isWorkflow
+                  ? '{"q": "hello"}（= 开始节点声明的入参）'
+                  : '发给智能体的问题'
+              }
+            />
           </Form.Item>
 
           {mode === 1 && (

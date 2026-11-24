@@ -200,6 +200,18 @@ func (s *serviceImpl) PublishWorkflow(ctx context.Context, params PublishWorkflo
 		}
 	}
 
+	canvasJSON, marshalErr := json.Marshal(canvas)
+	if marshalErr != nil {
+		return nil, 0, errorx.New(errno.ErrWorkflowInvalidCanvasCode, errorx.KV("msg", "canvas json: "+marshalErr.Error()))
+	}
+	graph, parseErr := executor.ParseCanvas(string(canvasJSON))
+	if parseErr != nil {
+		return nil, 0, parseErr
+	}
+	if _, compileErr := s.Executor.Compile(ctx, graph); compileErr != nil {
+		return nil, 0, compileErr
+	}
+
 	description := params.Description
 	next, err := nextVersionLabel(metaDO.LatestVersion)
 	if err != nil {
@@ -544,14 +556,15 @@ func (s *serviceImpl) prepareExecution(ctx context.Context, workflowID, commitID
 
 func (s *serviceImpl) executeOnce(ctx context.Context, runnable executor.Runnable, executionDO *entity.Execution, input map[string]any, nodeConfig map[string]map[string]any) (output map[string]any, runErr error) {
 	writeCtx := context.WithoutCancel(ctx)
-	finish := func(status entity.ExecutionStatus, result *entity.JSONObject, msg string) {
+	finish := func(status entity.ExecutionStatus, result *entity.JSONObject, msg string) entity.ExecutionStatus {
 		if current, err := s.ExecutionRepo.GetByID(writeCtx, executionDO.ID); err == nil &&
 			current.Status != entity.ExecutionStatusRunning {
-			return // 已被取消/别处落过终态，不覆盖
+			return current.Status
 		}
 		if _, err := s.ExecutionRepo.Finish(writeCtx, executionDO.ID, status, result, msg); err != nil {
 			logs.CtxErrorf(writeCtx, "[workflow] finish execution %d failed: %v", executionDO.ID, err)
 		}
+		return status
 	}
 	defer func() {
 		if rec := recover(); rec != nil {
@@ -565,9 +578,11 @@ func (s *serviceImpl) executeOnce(ctx context.Context, runnable executor.Runnabl
 	recorder := s.NodeExecutionRepo.NewRecorder(writeCtx, executionDO, s.SpanTracer, nodeConfig, s.EventSink)
 	state, err := runnable.Run(ctx, input, recorder)
 	if err != nil {
-		finish(entity.ExecutionStatusFailed, nil, err.Error())
-		executionDO.Status = entity.ExecutionStatusFailed
-		executionDO.Error = err.Error()
+		finalStatus := finish(entity.ExecutionStatusFailed, nil, err.Error())
+		executionDO.Status = finalStatus
+		if finalStatus == entity.ExecutionStatusFailed {
+			executionDO.Error = err.Error()
+		}
 		return nil, err
 	}
 	result := executor.OutputOf(state)
@@ -576,8 +591,11 @@ func (s *serviceImpl) executeOnce(ctx context.Context, runnable executor.Runnabl
 	}
 
 	outputJSON := entity.JSONObject(result)
-	finish(entity.ExecutionStatusSuccess, &outputJSON, "")
-	executionDO.Status = entity.ExecutionStatusSuccess
+	finalStatus := finish(entity.ExecutionStatusSuccess, &outputJSON, "")
+	executionDO.Status = finalStatus
+	if finalStatus != entity.ExecutionStatusSuccess {
+		return nil, fmt.Errorf("workflow execution %d finished as status %d", executionDO.ID, finalStatus)
+	}
 	executionDO.Output = outputJSON
 	return result, nil
 }

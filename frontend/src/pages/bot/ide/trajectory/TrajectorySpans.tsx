@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { conversationApi } from '@/service/conversation';
 import type { TrajectorySpan } from '@/service/types';
 import { formatClock, formatDuration, formatTokens } from './format';
+import { WorkflowExecutionDrawer } from './WorkflowExecutionDrawer';
 
 /**
  * 单轮 run 的执行片段（阶段 7 trace_span）瀑布图。
@@ -44,6 +45,8 @@ export function TrajectorySpans({ runId }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  /** 正在下钻的 workflow 执行 id；null = 抽屉关闭 */
+  const [wfExecutionId, setWfExecutionId] = useState<string | null>(null);
   /** 已加载的 run_id：runId 变化时强制重拉，不会拿到别的 run 的数据 */
   const loadedRunRef = useRef<string | null>(null);
   /** 丢弃过期响应（快速开合时） */
@@ -123,7 +126,13 @@ export function TrajectorySpans({ runId }: Props) {
               tone: 'neutral',
             };
             // 命中前缀缓存的输入 token：只对 llm 片段有意义，缺失时为 0（不显示）
-            const cachedTokens = Number(metaOf(s).cache_read_tokens ?? 0);
+            const spanMeta = metaOf(s);
+            const cachedTokens = Number(spanMeta.cache_read_tokens ?? 0);
+            // workflow 工具调用的 tool span 带 execution_id → 可下钻看画布内部节点
+            const wfExecId =
+              s.span_type === 'tool' && spanMeta.execution_id
+                ? String(spanMeta.execution_id)
+                : '';
             const left = ((s.start_at - windowStart) / windowMs) * 100;
             const width = Math.max((s.duration_ms / windowMs) * 100, 0.8);
             const expanded = expandedId === s.span_id;
@@ -177,11 +186,29 @@ export function TrajectorySpans({ runId }: Props) {
                     )}
                   </pre>
                 )}
+                {expanded && wfExecId && (
+                  <button
+                    type="button"
+                    className="traj-wf-open"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setWfExecutionId(wfExecId);
+                    }}
+                  >
+                    查看工作流执行 #{wfExecId}
+                  </button>
+                )}
               </div>
             );
           })}
         </div>
       )}
+
+      <WorkflowExecutionDrawer
+        executionId={wfExecutionId}
+        key={wfExecutionId ?? 'none'}
+        onClose={() => setWfExecutionId(null)}
+      />
     </div>
   );
 }

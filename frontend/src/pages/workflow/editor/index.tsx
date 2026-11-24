@@ -665,56 +665,33 @@ function EditorServicesBridge({
   );
   const ctx = useClientContext();
   useEffect(() => {
-    // 定位：选中 + 画布滚动到节点中心（scroll 增量按视口中心换算，方向实测校准）
+    // 定位：选中 + 画布滚动到节点。两步都走 FlowGram 的 document.selectServices ——
+    // 直接写 node.selected 不进 selection 状态，useNodeRender().selected 恒为 false，
+    // 点「定位」就没有高亮反馈（实测真实点击才会 true）。
     const locateNode = (nodeId: string): boolean => {
       const node = ctx.document
         .getAllNodes()
         .find((n) => String(n.id) === nodeId);
       if (!node) return false;
+      const select = (
+        ctx.document as unknown as {
+          selectServices: {
+            selectNode(node: unknown): void;
+            selectNodeAndScrollToView(
+              node: unknown,
+              fitView?: boolean,
+            ): Promise<void>;
+          };
+        }
+      ).selectServices;
       try {
-        const config = (
-          ctx.playground as unknown as {
-            config: {
-              getClientBounds(): {
-                x: number;
-                y: number;
-                width: number;
-                height: number;
-              };
-              getPosFromMouseEvent(
-                e: { clientX: number; clientY: number },
-                withScale?: boolean,
-              ): { x: number; y: number };
-              updateConfig(props: Record<string, unknown>): void;
-              scrollData?: { scrollX: number; scrollY: number };
-              zoom: number;
-            };
-          }
-        ).config;
-        const b = (
-          node as unknown as {
-            bounds: { x: number; y: number; width: number; height: number };
-          }
-        ).bounds;
-        const rect = config.getClientBounds();
-        const center = config.getPosFromMouseEvent(
-          {
-            clientX: rect.x + rect.width / 2,
-            clientY: rect.y + rect.height / 2,
-          },
-          true,
-        );
-        const dx = b.x + b.width / 2 - center.x;
-        const dy = b.y + b.height / 2 - center.y;
-        config.updateConfig({
-          scrollX: (config.scrollData?.scrollX ?? 0) + dx,
-          scrollY: (config.scrollData?.scrollY ?? 0) + dy,
-        });
+        // 先选中再滚动：滚动若触发 playground 的 clearSelection，选中仍保留在最后
+        select.selectNodeAndScrollToView?.(node, false);
       } catch {
-        // 滚动失败不阻塞：至少保持选中反馈
+        // 滚动失败不阻塞：下面仍会选中
       }
       try {
-        (node as unknown as { selected?: boolean }).selected = true;
+        select.selectNode(node);
       } catch {
         // 选中失败不阻塞
       }

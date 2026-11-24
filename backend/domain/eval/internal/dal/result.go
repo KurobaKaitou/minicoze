@@ -8,7 +8,6 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/internal/dal/model"
 	"github.com/KurobaKaitou/minicoze/backend/domain/eval/internal/dal/query"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
-	"github.com/KurobaKaitou/minicoze/backend/pkg/ptr"
 	"gorm.io/gorm"
 )
 
@@ -58,23 +57,24 @@ func (dao *ResultDAO) ListByRun(ctx context.Context, runID int64) ([]*entity.Res
 
 func resultDo2Po(resultDO *entity.Result) *model.EvalResult {
 	resultPO := &model.EvalResult{
-		ID:               resultDO.ID,
-		RunID:            resultDO.RunID,
-		CaseID:           resultDO.CaseID,
-		Status:           resultDO.Status,
-		Score:            resultDO.Score,
-		Reason:           resultDO.Reason,
-		Output:           resultDO.Output,
-		ChatRunID:        resultDO.ChatRunID,
-		LatencyMs:        resultDO.LatencyMs,
-		PromptTokens:     resultDO.PromptTokens,
-		CompletionTokens: resultDO.CompletionTokens,
-		Cost:             resultDO.Cost,
-		HitRank:          -1,
-		Ndcg:             -1,
-		RecallHits:       resultDO.RecallHits,
-		RecallTotal:      resultDO.RecallTotal,
-		Retrieved:        resultDO.Retrieved,
+		ID:                  resultDO.ID,
+		RunID:               resultDO.RunID,
+		CaseID:              resultDO.CaseID,
+		WorkflowExecutionID: resultDO.WorkflowExecutionID,
+		Status:              resultDO.Status,
+		Score:               resultDO.Score,
+		Reason:              resultDO.Reason,
+		Output:              resultDO.Output,
+		ChatRunID:           resultDO.ChatRunID,
+		LatencyMs:           resultDO.LatencyMs,
+		PromptTokens:        resultDO.PromptTokens,
+		CompletionTokens:    resultDO.CompletionTokens,
+		Cost:                resultDO.Cost,
+		HitRank:             -1,
+		Ndcg:                -1,
+		RecallHits:          resultDO.RecallHits,
+		RecallTotal:         resultDO.RecallTotal,
+		Retrieved:           resultDO.Retrieved,
 	}
 	if resultDO.HitRank != nil {
 		resultPO.HitRank = int16(*resultDO.HitRank)
@@ -87,28 +87,29 @@ func resultDo2Po(resultDO *entity.Result) *model.EvalResult {
 
 func resultPo2Do(resultPO *model.EvalResult) *entity.Result {
 	resultDO := &entity.Result{
-		ID:               resultPO.ID,
-		RunID:            resultPO.RunID,
-		CaseID:           resultPO.CaseID,
-		Status:           resultPO.Status,
-		Score:            resultPO.Score,
-		Reason:           resultPO.Reason,
-		Output:           resultPO.Output,
-		ChatRunID:        resultPO.ChatRunID,
-		LatencyMs:        resultPO.LatencyMs,
-		PromptTokens:     resultPO.PromptTokens,
-		CompletionTokens: resultPO.CompletionTokens,
-		Cost:             resultPO.Cost,
-		RecallHits:       resultPO.RecallHits,
-		RecallTotal:      resultPO.RecallTotal,
-		Retrieved:        resultPO.Retrieved,
-		CreatedAt:        resultPO.CreatedAt,
+		ID:                  resultPO.ID,
+		RunID:               resultPO.RunID,
+		CaseID:              resultPO.CaseID,
+		WorkflowExecutionID: resultPO.WorkflowExecutionID,
+		Status:              resultPO.Status,
+		Score:               resultPO.Score,
+		Reason:              resultPO.Reason,
+		Output:              resultPO.Output,
+		ChatRunID:           resultPO.ChatRunID,
+		LatencyMs:           resultPO.LatencyMs,
+		PromptTokens:        resultPO.PromptTokens,
+		CompletionTokens:    resultPO.CompletionTokens,
+		Cost:                resultPO.Cost,
+		RecallHits:          resultPO.RecallHits,
+		RecallTotal:         resultPO.RecallTotal,
+		Retrieved:           resultPO.Retrieved,
+		CreatedAt:           resultPO.CreatedAt,
 	}
 	if resultPO.HitRank >= 0 {
-		resultDO.HitRank = ptr.Of(int32(resultPO.HitRank))
+		resultDO.HitRank = new(int32(resultPO.HitRank))
 	}
 	if resultPO.Ndcg >= 0 {
-		resultDO.NDCG = ptr.Of(resultPO.Ndcg)
+		resultDO.NDCG = new(resultPO.Ndcg)
 	}
 	return resultDO
 }

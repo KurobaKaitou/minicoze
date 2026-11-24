@@ -613,6 +613,8 @@ export function DebugChat({
           // 轨迹收口：补上终点时刻与结果分页
           traj.closeRecord(turnNumber, cardId, {
             status: failed ? 'error' : 'complete',
+            // workflow 工具：执行 id 让「检查器」里能下钻看内部画布节点
+            executionId: r.ref_id,
             summary: toolSummary({
               toolName: r.tool_name,
               callName: r.call_name,
@@ -644,6 +646,7 @@ export function DebugChat({
                     plugin: r.plugin_name,
                     http_status: r.status,
                     cost_ms: r.cost_ms,
+                    execution_id: r.ref_id,
                   },
                   null,
                   2,

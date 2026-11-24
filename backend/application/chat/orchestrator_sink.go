@@ -50,6 +50,9 @@ func (s sseSink) ToolResult(event orchestrator.ToolResultEvent) error {
 		payload["status"] = event.Status
 		payload["cost_ms"] = event.CostMS
 	}
+	if event.RefID != "" {
+		payload["ref_id"] = event.RefID
+	}
 	if event.ErrMsg != "" {
 		payload["error"] = event.ErrMsg
 	}

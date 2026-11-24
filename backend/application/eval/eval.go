@@ -2,6 +2,7 @@ package eval
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
@@ -22,6 +23,8 @@ import (
 	modelEntity "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/entity"
 	modelmgrService "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/service"
 	userService "github.com/KurobaKaitou/minicoze/backend/domain/user/service"
+	workflowEntity "github.com/KurobaKaitou/minicoze/backend/domain/workflow/entity"
+	workflowService "github.com/KurobaKaitou/minicoze/backend/domain/workflow/service"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/conv"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
@@ -40,6 +43,7 @@ type ApplicationService struct {
 	AgentSVC        agentService.SingleAgentService
 	ChatSVC         *chatApp.ApplicationService
 	KnowledgeSVC    knowledgeService.KnowledgeService
+	WorkflowSVC     workflowService.WorkflowService
 }
 
 const (
@@ -85,6 +89,8 @@ func (s *ApplicationService) CreateEvalDataset(ctx context.Context, req *eval.Cr
 	datasetDO, err := s.DomainSVC.CreateDataset(ctx, evalService.CreateDatasetParams{
 		SpaceID:      req.GetSpaceID(),
 		AgentID:      req.GetAgentID(),
+		TargetType:   req.GetTargetType(),
+		WorkflowID:   req.GetWorkflowID(),
 		Name:         req.GetName(),
 		Description:  req.GetDescription(),
 		Mode:         req.GetMode(),
@@ -284,9 +290,37 @@ func (s *ApplicationService) CreateEvalRun(ctx context.Context, req *eval.Create
 	if err := s.UserSVC.CheckSpaceMembership(ctx, datasetDO.SpaceID, uid); err != nil {
 		return nil, err
 	}
-	draftDO, versionInfo, err := s.AgentSVC.GetRunnableVersion(ctx, datasetDO.AgentID, req.GetVersionID(), uid)
-	if err != nil {
-		return nil, err
+
+	var (
+		draftDO    *agentEntity.AgentDraft
+		agentID    int64
+		workflowID int64
+		versionID  int64
+		versionLbl string
+	)
+	if datasetDO.TargetType == entity.DatasetTargetWorkflow {
+		workflowID = datasetDO.WorkflowID
+		if workflowID <= 0 {
+			return nil, errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", "dataset workflow_id is empty"))
+		}
+		_, versionDO, getErr := s.WorkflowSVC.GetPublishedVersion(ctx, workflowID)
+		if getErr != nil {
+			return nil, getErr
+		}
+		if versionDO == nil {
+			return nil, errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", "workflow has no published version; publish it before evaluating"))
+		}
+		versionID = versionDO.CommitID
+		versionLbl = versionDO.Version
+	} else {
+		runDraft, versionInfo, runErr := s.AgentSVC.GetRunnableVersion(ctx, datasetDO.AgentID, req.GetVersionID(), uid)
+		if runErr != nil {
+			return nil, runErr
+		}
+		draftDO = runDraft
+		agentID = datasetDO.AgentID
+		versionID = req.GetVersionID()
+		versionLbl = versionLabel(versionInfo)
 	}
 	cases, err := s.DomainSVC.ListCases(ctx, datasetDO.ID, true)
 	if err != nil {
@@ -301,9 +335,11 @@ func (s *ApplicationService) CreateEvalRun(ctx context.Context, req *eval.Create
 	runDO, err := s.DomainSVC.CreateRun(ctx, evalService.CreateRunParams{
 		SpaceID:      datasetDO.SpaceID,
 		DatasetID:    datasetDO.ID,
-		AgentID:      datasetDO.AgentID,
-		VersionID:    req.GetVersionID(),
-		Version:      versionLabel(versionInfo),
+		AgentID:      agentID,
+		TargetType:   int16(datasetDO.TargetType),
+		WorkflowID:   workflowID,
+		VersionID:    versionID,
+		Version:      versionLbl,
 		JudgeModelID: req.GetJudgeModelID(),
 		Config:       buildRunConfig(cases),
 		CaseTotal:    int32(len(cases)),
@@ -366,6 +402,9 @@ func (s *ApplicationService) executeRun(ctx context.Context, runID int64, draftD
 }
 
 func (s *ApplicationService) runOneCase(ctx context.Context, runDO *entity.Run, caseDO *entity.Case, draftDO *agentEntity.AgentDraft) (*entity.Result, error) {
+	if runDO.TargetType == entity.DatasetTargetWorkflow {
+		return s.runOneCaseWorkflow(ctx, runDO, caseDO)
+	}
 	uid := ctxutil.MustGetUIDFromCtx(ctx)
 	startAt := time.Now()
 
@@ -443,6 +482,55 @@ func (s *ApplicationService) runOneCase(ctx context.Context, runDO *entity.Run, 
 	return resultDO, nil
 }
 
+func (s *ApplicationService) runOneCaseWorkflow(ctx context.Context, runDO *entity.Run, caseDO *entity.Case) (*entity.Result, error) {
+	startAt := time.Now()
+	resultDO := &entity.Result{RunID: runDO.ID, CaseID: caseDO.ID}
+
+	input, parseErr := parseWorkflowCaseInput(caseDO.Input)
+	if parseErr != nil {
+		resultDO.Status = int16(entity.ResultStatusError)
+		resultDO.Reason = truncateReason(parseErr.Error())
+		resultDO.LatencyMs = time.Since(startAt).Milliseconds()
+		if err := s.DomainSVC.CreateResult(ctx, resultDO); err != nil {
+			return nil, err
+		}
+		return resultDO, nil
+	}
+
+	runResult, runErr := s.WorkflowSVC.RunWorkflowSync(ctx, workflowService.RunWorkflowSyncParams{
+		WorkflowID: runDO.WorkflowID,
+		CommitID:   runDO.VersionID,
+		CreatorID:  runDO.CreatorID,
+		Kind:       workflowEntity.ExecutionKindEval,
+		Input:      input,
+	})
+	resultDO.LatencyMs = time.Since(startAt).Milliseconds()
+	if runResult != nil && runResult.Execution != nil {
+		resultDO.WorkflowExecutionID = runResult.Execution.ID
+	}
+
+	var answer string
+	if runResult != nil {
+		answer = workflowAnswerOf(runResult.Output)
+	}
+	resultDO.Output = answer
+
+	switch {
+	case runErr != nil:
+		resultDO.Status = int16(entity.ResultStatusError)
+		resultDO.Reason = truncateReason(runErr.Error())
+	case answer == "" || answer == "{}":
+		resultDO.Status = int16(entity.ResultStatusError)
+		resultDO.Reason = "empty workflow output"
+	default:
+		s.scoreResult(ctx, resultDO, runDO, caseDO, answer)
+	}
+	if err := s.DomainSVC.CreateResult(ctx, resultDO); err != nil {
+		return nil, err
+	}
+	return resultDO, nil
+}
+
 func (s *ApplicationService) scoreResult(ctx context.Context, resultDO *entity.Result, runDO *entity.Run, caseDO *entity.Case, answer string) {
 	scorers, expected := runCaseJudgement(runDO, caseDO)
 	if len(scorers) == 0 {
@@ -469,6 +557,32 @@ func (s *ApplicationService) scoreResult(ctx context.Context, resultDO *entity.R
 	} else {
 		resultDO.Status = int16(entity.ResultStatusFailed)
 	}
+}
+
+func parseWorkflowCaseInput(raw string) (map[string]any, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "null" {
+		return map[string]any{}, nil
+	}
+	var input map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &input); err != nil {
+		return nil, fmt.Errorf("workflow case input must be a JSON object: %w", err)
+	}
+	if input == nil {
+		return map[string]any{}, nil
+	}
+	return input, nil
+}
+
+func workflowAnswerOf(output map[string]any) string {
+	if len(output) == 0 {
+		return ""
+	}
+	raw, err := json.Marshal(output)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
 }
 
 func runCaseJudgement(runDO *entity.Run, caseDO *entity.Case) ([]*entity.Scorer, *entity.Expectation) {
@@ -822,12 +936,16 @@ func pickQuestion(messages []*conversationEntity.Message) string {
 
 func datasetDo2To(datasetDO *entity.Dataset) *eval.EvalDataset {
 	datasetTO := &eval.EvalDataset{
-		ID:        datasetDO.ID,
-		SpaceID:   datasetDO.SpaceID,
-		AgentID:   datasetDO.AgentID,
-		Name:      datasetDO.Name,
-		CreatedAt: datasetDO.CreatedAt,
-		UpdatedAt: datasetDO.UpdatedAt,
+		ID:         datasetDO.ID,
+		SpaceID:    datasetDO.SpaceID,
+		AgentID:    datasetDO.AgentID,
+		TargetType: new(int16(datasetDO.TargetType)),
+		Name:       datasetDO.Name,
+		CreatedAt:  datasetDO.CreatedAt,
+		UpdatedAt:  datasetDO.UpdatedAt,
+	}
+	if datasetDO.WorkflowID > 0 {
+		datasetTO.WorkflowID = &datasetDO.WorkflowID
 	}
 	if datasetDO.Description != "" {
 		datasetTO.Description = &datasetDO.Description
@@ -836,7 +954,7 @@ func datasetDo2To(datasetDO *entity.Dataset) *eval.EvalDataset {
 		datasetTO.CaseCount = &datasetDO.CaseCount
 	}
 	if datasetDO.Mode > 0 {
-		datasetTO.Mode = ptr.Of(int16(datasetDO.Mode))
+		datasetTO.Mode = new(int16(datasetDO.Mode))
 	}
 	if datasetDO.KnowledgeIDs != nil {
 		datasetTO.KnowledgeIds = slices.Transform(datasetDO.KnowledgeIDs, conv.Int64ToStr)
@@ -879,6 +997,9 @@ func resultDo2To(resultDO *entity.Result) *eval.EvalResult {
 		Score:     resultDO.Score,
 		CreatedAt: resultDO.CreatedAt,
 	}
+	if resultDO.WorkflowExecutionID > 0 {
+		resultTO.WorkflowExecutionID = &resultDO.WorkflowExecutionID
+	}
 	if resultDO.CaseInput != "" {
 		resultTO.CaseInput = &resultDO.CaseInput
 	}
@@ -906,8 +1027,8 @@ func resultDo2To(resultDO *entity.Result) *eval.EvalResult {
 		resultTO.Ndcg = &ndcg
 	}
 	if resultDO.RecallTotal > 0 {
-		resultTO.RecallHits = ptr.Of(resultDO.RecallHits)
-		resultTO.RecallTotal = ptr.Of(resultDO.RecallTotal)
+		resultTO.RecallHits = new(resultDO.RecallHits)
+		resultTO.RecallTotal = new(resultDO.RecallTotal)
 	}
 	if len(resultDO.Retrieved) > 0 {
 		resultTO.Retrieved = hitsToTo(resultDO.Retrieved)

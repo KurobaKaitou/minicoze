@@ -109,10 +109,7 @@ func chatModelGenerate(ctx context.Context, chatModel model.BaseChatModel, messa
 	}
 
 	stream, err := chatModel.Stream(ctx, messages)
-	if err != nil {
-		return "", nil, err
-	}
-	if stream == nil {
+	if err != nil || stream == nil {
 		resp, genErr := chatModel.Generate(ctx, messages)
 		if genErr != nil {
 			return "", nil, genErr

@@ -66,6 +66,7 @@ type ToolResultEvent struct {
 	Status     int
 	CostMS     int64
 	Known      bool
+	RefID      string
 }
 
 type Sink interface {

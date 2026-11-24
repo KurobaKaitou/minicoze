@@ -33,12 +33,20 @@ func (s *serviceImpl) CreateDataset(ctx context.Context, params CreateDatasetPar
 	if params.SpaceID <= 0 {
 		return nil, invalidParam("space id is required")
 	}
-	if params.AgentID <= 0 {
-		return nil, invalidParam("agent id is required")
-	}
 	name := strings.TrimSpace(params.Name)
 	if name == "" {
 		return nil, invalidParam("name is required")
+	}
+	targetType := entity.DatasetTargetType(params.TargetType)
+	if targetType != entity.DatasetTargetWorkflow {
+		targetType = entity.DatasetTargetAgent
+	}
+	if targetType == entity.DatasetTargetWorkflow {
+		if params.WorkflowID <= 0 {
+			return nil, errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", "workflow_id is required when target_type = 2"))
+		}
+	} else if params.AgentID <= 0 {
+		return nil, errorx.New(errno.ErrEvalInvalidParamCode, errorx.KV("msg", "agent_id is required when target_type = 1"))
 	}
 	mode := entity.DatasetMode(params.Mode)
 	if mode != entity.DatasetModeRetrieval {
@@ -67,6 +75,8 @@ func (s *serviceImpl) CreateDataset(ctx context.Context, params CreateDatasetPar
 	datasetDO := &entity.Dataset{
 		SpaceID:      params.SpaceID,
 		AgentID:      params.AgentID,
+		TargetType:   targetType,
+		WorkflowID:   params.WorkflowID,
 		Name:         name,
 		Description:  params.Description,
 		Mode:         mode,
@@ -247,6 +257,8 @@ func (s *serviceImpl) CreateRun(ctx context.Context, params CreateRunParams) (*e
 		DatasetID:    params.DatasetID,
 		AgentID:      params.AgentID,
 		VersionID:    params.VersionID,
+		WorkflowID:   params.WorkflowID,
+		TargetType:   entity.DatasetTargetType(params.TargetType),
 		Version:      params.Version,
 		Status:       entity.RunStatusPending,
 		JudgeModelID: params.JudgeModelID,

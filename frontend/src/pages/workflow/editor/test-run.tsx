@@ -34,6 +34,7 @@ import {
   workflowApi,
 } from '@/service/workflow';
 import type {
+  GraphIssue,
   NodeSpan,
   StartInputInfo,
   WorkflowExecutionInfo,
@@ -238,6 +239,9 @@ function TestRunContent({
   const [nodeRuns, setNodeRuns] = useState<NodeRunRow[]>([]);
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
 
+  /** 试运行前的检查清单（validateGraph 的完整问题列表，可逐条定位） */
+  const [runIssues, setRunIssues] = useState<GraphIssue[]>([]);
+
   /** M4：按画布节点分组的 span（节点 span + 其子 span），节点行展开「轨迹」 */
   const [spansByNode, setSpansByNode] = useState<Record<string, NodeSpan[]>>(
     {},
@@ -313,6 +317,17 @@ function TestRunContent({
     if (!node) {
       message.warning('画布上找不到该节点（可能已被删除）');
       return;
+    }
+    // 选中必须走 document.selectServices：写 node.selected 不进 FlowGram 的 selection
+    // 状态，useNodeRender().selected 恒为 false —— 点了「定位」画布上没有高亮反馈
+    try {
+      (
+        ctx.document as unknown as {
+          selectServices: { selectNode(node: unknown): void };
+        }
+      ).selectServices.selectNode(node);
+    } catch {
+      // 选中失败不阻塞居中
     }
     (
       ctx.playground as unknown as {
@@ -407,11 +422,15 @@ function TestRunContent({
       );
       return;
     }
+    // 画布关卡：拓扑（1 start / ≥1 end / 不可分叉 / 无环）+ 跨节点变量引用。
+    // 问题一次性列出来并允许定位，不再只弹第一条 —— 用户改完一条还有下一条会很烦。
     const issues = validateGraph(graph);
     if (issues.length > 0) {
-      message.warning(issues[0].message);
+      setRunIssues(issues);
+      message.warning(`还有 ${issues.length} 个问题，见下方清单`);
       return;
     }
+    setRunIssues([]);
 
     setRunning(true);
     setSummary(null);
@@ -659,6 +678,40 @@ function TestRunContent({
           >
             运行
           </Button>
+        )}
+
+        {runIssues.length > 0 && (
+          <div className="testrun-section">
+            <div className="testrun-section-title">
+              检查清单 · {runIssues.length} 个问题
+            </div>
+            <div className="checklist">
+              {runIssues.map((issue, i) => (
+                <div key={`${issue.nodeId}-${i}`} className="checklist-item">
+                  <div className="checklist-item-body">
+                    <div className="checklist-item-title">
+                      {issue.nodeTitle || '画布'}
+                    </div>
+                    <div className="checklist-item-msg">{issue.message}</div>
+                  </div>
+                  {issue.nodeId && (
+                    <Button
+                      size="small"
+                      icon={<AimOutlined />}
+                      title="在画布中定位该节点"
+                      onClick={() => locateNode(issue.nodeId)}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+            <div
+              className="text-tertiary"
+              style={{ fontSize: 11, marginTop: 6 }}
+            >
+              逐条修完再运行；画布拓扑与变量引用在这里统一校验，节点面板只管本节点字段。
+            </div>
+          </div>
         )}
       </div>
       <div className="testrun-dock-right">

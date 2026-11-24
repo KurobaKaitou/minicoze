@@ -147,6 +147,9 @@ const EXECUTOR_TYPE_MAP: Record<string, string> = {
   plugin: 'plugin',
   code: 'code',
   http: 'http',
+  // 变量节点：编辑器类型与执行器类型同名（config 直接由面板字段生成）
+  'variable-assign': 'variable-assign',
+  'variable-agg': 'variable-agg',
 };
 
 /** 执行器类型 → 编辑器类型（旧执行器快照/后端种子画布还原用） */
@@ -160,6 +163,8 @@ const EDITOR_TYPE_MAP: Record<string, string> = {
   plugin: 'plugin',
   code: 'code',
   http: 'http',
+  'variable-assign': 'variable-assign',
+  'variable-agg': 'variable-agg',
 };
 
 /** 条件分支里的一条比较规则（op 枚举对齐 executor：eq/ne/gt/gte/lt/lte/exists/empty） */
@@ -327,6 +332,10 @@ function executorConfigOf(
       return codeConfigOf(node);
     case 'http':
       return httpConfigOf(node);
+    case 'variable-assign':
+      return { assignments: assignItemsOf(node) };
+    case 'variable-agg':
+      return { groups: aggGroupsOf(node) };
     default:
       // end 不读业务 config；其余类型不会被转进 executor 子树
       return {};
@@ -427,6 +436,17 @@ function editorNodeFromExecutor(
       data.method = String(config.method ?? 'GET');
       data.url = String(config.url ?? '');
       data.body = String(config.body ?? '');
+      break;
+    case 'variable-assign':
+      // 执行器 config 是 {assignments:[{name,value}]}，编辑器 data 同名
+      data.title = '变量赋值';
+      data.assignments = Array.isArray(config.assignments)
+        ? config.assignments
+        : [];
+      break;
+    case 'variable-agg':
+      data.title = '变量聚合';
+      data.groups = Array.isArray(config.groups) ? config.groups : [];
       break;
     default:
       break;
@@ -632,9 +652,65 @@ function declaredInputNamesOf(node: WorkflowNodeJSON): string[] {
     .filter(Boolean);
 }
 
+/** 变量赋值节点的一条赋值（name 必须是标识符；value 是模板，支持 {{上游变量}}） */
+export interface VariableAssignItem {
+  name: string;
+  value: string;
+}
+
+/** 变量聚合节点的一组候选（按顺序取第一个非空） */
+export interface VariableAggGroup {
+  key: string;
+  values: string[];
+}
+
+/**
+ * 变量名约束，对齐后端 executor/node_variable.go 的 validateVariableName：
+ * 标识符（字母或下划线开头，字母数字下划线，≤64），且不能叫 warnings
+ * （那是 warnings 降级提示的保留 key）。
+ */
+export const VARIABLE_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
+export function variableNameError(name: string): string | null {
+  if (!VARIABLE_NAME_RE.test(name)) {
+    return '只能用字母、数字、下划线，且不能以数字开头';
+  }
+  if (name === 'warnings') return 'warnings 是保留名字（降级提示用）';
+  return null;
+}
+
+/** 节点 data.assignments → 规整赋值列表（丢掉没填名字的行） */
+export function assignItemsOf(node: WorkflowNodeJSON): VariableAssignItem[] {
+  const raw = (node.data?.assignments ?? []) as VariableAssignItem[];
+  return raw
+    .filter((item) => item && String(item.name ?? '').trim())
+    .map((item) => ({
+      name: String(item.name ?? '').trim(),
+      value: String(item.value ?? ''),
+    }));
+}
+
+/** 节点 data.groups → 规整聚合组（丢掉没填 key 的组） */
+export function aggGroupsOf(node: WorkflowNodeJSON): VariableAggGroup[] {
+  const raw = (node.data?.groups ?? []) as VariableAggGroup[];
+  return raw
+    .filter((group) => group && String(group.key ?? '').trim())
+    .map((group) => ({
+      key: String(group.key ?? '').trim(),
+      values: (group.values ?? []).map((value) => String(value ?? '')),
+    }));
+}
+
 /** 某节点产出的变量名（start 用声明的入参名） */
 export function outputsOfNode(node: WorkflowNodeJSON): string[] {
   if (node.type === 'start') return declaredInputNamesOf(node);
+  // 变量节点的输出名由节点的配置决定（与后端 vars.go 的 Outputs() 同款规则）
+  if (node.type === 'variable-assign') {
+    return assignItemsOf(node).map((item) => item.name);
+  }
+  if (node.type === 'variable-agg') {
+    return aggGroupsOf(node).map((group) => group.key);
+  }
   return EXECUTOR_OUTPUTS[node.type] ?? [];
 }
 
@@ -1086,6 +1162,72 @@ export function validateGraph(graph: WorkflowGraphJSON): GraphIssue[] {
         message: '插件节点未选择插件',
       });
     }
+    // 变量节点：名字/key 必须是合法标识符且不重复（对齐后端 node_variable.go 的校验）
+    if (node.type === 'variable-assign') {
+      const items = assignItemsOf(node);
+      if (items.length === 0) {
+        issues.push({
+          nodeId: node.id,
+          nodeTitle: titleOf(node.id),
+          message: '变量赋值节点至少要有一条赋值',
+        });
+      }
+      const seen = new Set<string>();
+      for (const item of items) {
+        const nameErr = variableNameError(item.name);
+        if (nameErr) {
+          issues.push({
+            nodeId: node.id,
+            nodeTitle: titleOf(node.id),
+            message: `变量名「${item.name}」不合法：${nameErr}`,
+          });
+        }
+        if (seen.has(item.name)) {
+          issues.push({
+            nodeId: node.id,
+            nodeTitle: titleOf(node.id),
+            message: `变量名「${item.name}」重复`,
+          });
+        }
+        seen.add(item.name);
+      }
+    }
+    if (node.type === 'variable-agg') {
+      const groups = aggGroupsOf(node);
+      if (groups.length === 0) {
+        issues.push({
+          nodeId: node.id,
+          nodeTitle: titleOf(node.id),
+          message: '变量聚合节点至少要有一组',
+        });
+      }
+      const seen = new Set<string>();
+      for (const group of groups) {
+        const keyErr = variableNameError(group.key);
+        if (keyErr) {
+          issues.push({
+            nodeId: node.id,
+            nodeTitle: titleOf(node.id),
+            message: `聚合输出名「${group.key}」不合法：${keyErr}`,
+          });
+        }
+        if (seen.has(group.key)) {
+          issues.push({
+            nodeId: node.id,
+            nodeTitle: titleOf(node.id),
+            message: `聚合输出名「${group.key}」重复`,
+          });
+        }
+        seen.add(group.key);
+        if (group.values.length === 0) {
+          issues.push({
+            nodeId: node.id,
+            nodeTitle: titleOf(node.id),
+            message: `聚合组「${group.key}」至少要有一个候选值`,
+          });
+        }
+      }
+    }
     // 变量引用：模板里的每个 {{x}} 都必须能由可达上游解析（契约 §3）
     const textFields: { label: string; value: unknown }[] = [];
     if (node.type === 'llm') {
@@ -1095,6 +1237,17 @@ export function validateGraph(graph: WorkflowGraphJSON): GraphIssue[] {
       textFields.push({ label: '检索问题', value: node.data?.query });
     } else if (node.type === 'plugin') {
       textFields.push({ label: '调用参数', value: node.data?.params });
+    } else if (node.type === 'variable-assign') {
+      for (const item of assignItemsOf(node)) {
+        textFields.push({ label: `赋值 ${item.name}`, value: item.value });
+      }
+    } else if (node.type === 'variable-agg') {
+      for (const group of aggGroupsOf(node)) {
+        textFields.push({
+          label: `聚合 ${group.key}`,
+          value: group.values.join(' '),
+        });
+      }
     }
     for (const field of textFields) {
       for (const token of unresolvedVarsOf(node, field.value, graph)) {

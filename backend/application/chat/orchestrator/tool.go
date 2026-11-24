@@ -102,6 +102,7 @@ func (r *toolRunner) run(ctx context.Context, full *schema.Message, round int) (
 			"status":        invokeResult.status,
 			"cost_ms":       invokeResult.costMS,
 			"plugin_status": ternary.IFElse(invokeResult.errMsg != "", "fail", "success"),
+			"execution_id":  invokeResult.refID,
 		})
 
 		persisted = append(persisted, &conversationEntity.Message{
@@ -164,6 +165,7 @@ func (r *toolRunner) invoke(ctx context.Context, toolCall schema.ToolCall) invok
 		Status:     out.status,
 		CostMS:     out.costMS,
 		Known:      true,
+		RefID:      out.refID,
 	}); sendErr != nil {
 		logs.CtxWarnf(ctx, "[tool] send tool.call result failed: %v", sendErr)
 	}

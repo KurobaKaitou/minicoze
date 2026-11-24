@@ -53,6 +53,8 @@ func newEvalRun(db *gorm.DB, opts ...gen.DOOption) evalRun {
 	_evalRun.RecallHitsSum = field.NewInt64(tableName, "recall_hits_sum")
 	_evalRun.RecallTotalSum = field.NewInt64(tableName, "recall_total_sum")
 	_evalRun.NdcgSum = field.NewInt64(tableName, "ndcg_sum")
+	_evalRun.TargetType = field.NewInt16(tableName, "target_type")
+	_evalRun.WorkflowID = field.NewInt64(tableName, "workflow_id")
 
 	_evalRun.fillFieldMap()
 
@@ -67,7 +69,7 @@ type evalRun struct {
 	SpaceID        field.Int64  // Space ID (owner scope)
 	DatasetID      field.Int64  // Dataset ID (eval_dataset.id)
 	AgentID        field.Int64  // Agent ID
-	VersionID      field.Int64  // Pinned Agent Version ID (single_agent_version.id)
+	VersionID      field.Int64  // Pinned snapshot: single_agent_version.id when target_type = 1, workflow commit_id when target_type = 2
 	Version        field.String // Version Label (redundant, e.g. v3)
 	Status         field.Int16  // Status: 1 pending / 2 running / 3 completed / 4 failed / 5 cancelled
 	JudgeModelID   field.Int64  // Judge Model ID Used in This Run; 0 = no judge scorer
@@ -88,6 +90,8 @@ type evalRun struct {
 	RecallHitsSum  field.Int64  // Sum of Relevant Chunks Retrieved Within top-k
 	RecallTotalSum field.Int64  // Sum of Labeled Relevant Chunks; recall@k = hits_sum / total_sum
 	NdcgSum        field.Int64  // Sum of round(10000 * nDCG@k); nDCG@k = ndcg_sum / case_total / 10000
+	TargetType     field.Int16  // Target Type snapshot: 1 = agent, 2 = workflow
+	WorkflowID     field.Int64  // Workflow ID when target_type = 2; 0 for agent runs
 
 	fieldMap map[string]field.Expr
 }
@@ -129,6 +133,8 @@ func (e *evalRun) updateTableName(table string) *evalRun {
 	e.RecallHitsSum = field.NewInt64(table, "recall_hits_sum")
 	e.RecallTotalSum = field.NewInt64(table, "recall_total_sum")
 	e.NdcgSum = field.NewInt64(table, "ndcg_sum")
+	e.TargetType = field.NewInt16(table, "target_type")
+	e.WorkflowID = field.NewInt64(table, "workflow_id")
 
 	e.fillFieldMap()
 
@@ -145,7 +151,7 @@ func (e *evalRun) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (e *evalRun) fillFieldMap() {
-	e.fieldMap = make(map[string]field.Expr, 25)
+	e.fieldMap = make(map[string]field.Expr, 27)
 	e.fieldMap["id"] = e.ID
 	e.fieldMap["space_id"] = e.SpaceID
 	e.fieldMap["dataset_id"] = e.DatasetID
@@ -171,6 +177,8 @@ func (e *evalRun) fillFieldMap() {
 	e.fieldMap["recall_hits_sum"] = e.RecallHitsSum
 	e.fieldMap["recall_total_sum"] = e.RecallTotalSum
 	e.fieldMap["ndcg_sum"] = e.NdcgSum
+	e.fieldMap["target_type"] = e.TargetType
+	e.fieldMap["workflow_id"] = e.WorkflowID
 }
 
 func (e evalRun) clone(db *gorm.DB) evalRun {
