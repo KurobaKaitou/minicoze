@@ -27,11 +27,11 @@ type SingleAgentDraft struct {
 	Knowledge       string                 `gorm:"column:knowledge;not null;default:{};comment:Agent Knowledge Base Configuration (Stage 6, Empty for Now)" json:"knowledge"`                                       // Agent Knowledge Base Configuration (Stage 6, Empty for Now)
 	Workflow        string                 `gorm:"column:workflow;not null;default:[];comment:Agent Workflow Configuration (Stage 8, Empty for Now)" json:"workflow"`                                               // Agent Workflow Configuration (Stage 8, Empty for Now)
 	DatabaseConfig  string                 `gorm:"column:database_config;not null;default:[];comment:Agent Database Configuration (Stage 7, Empty for Now)" json:"database_config"`                                 // Agent Database Configuration (Stage 7, Empty for Now)
+	ShortcutCommand string                 `gorm:"column:shortcut_command;not null;default:[];comment:Shortcut Commands: [{name, description, content}] (Stage 6.5)" json:"shortcut_command"`                       // Shortcut Commands: [{name, description, content}] (Stage 6.5)
 	BotMode         int16                  `gorm:"column:bot_mode;not null;comment:Bot Mode: 0-single agent 2-chatflow" json:"bot_mode"`                                                                            // Bot Mode: 0-single agent 2-chatflow
 	CreatedAt       int64                  `gorm:"column:created_at;not null;autoCreateTime:milli;comment:Creation Time (Milliseconds)" json:"created_at"`                                                          // Creation Time (Milliseconds)
 	UpdatedAt       int64                  `gorm:"column:updated_at;not null;autoUpdateTime:milli;comment:Update Time (Milliseconds)" json:"updated_at"`                                                            // Update Time (Milliseconds)
 	DeletedAt       gorm.DeletedAt         `gorm:"column:deleted_at;comment:Deletion Time (Milliseconds)" json:"deleted_at"`                                                                                        // Deletion Time (Milliseconds)
-	ShortcutCommand string                 `gorm:"column:shortcut_command;not null;default:[]" json:"shortcut_command"`
 }
 
 // TableName SingleAgentDraft's table name

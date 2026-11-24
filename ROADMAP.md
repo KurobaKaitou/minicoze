@@ -54,7 +54,7 @@
 | 6.5 | 提示词库 + 快捷指令 | ✅ 完成（2026-10-30：`prompt_resource` 表 + 资源库提示词 Tab 对接真后端） |
 | 7 | 可观测性基座（token/成本面板 + trace span） | ✅ 完成（2026-11-04，验收 14 OK / 0 FAIL / 1 SKIP） |
 | 8 | 评测体系 | ✅ 完成（M1 数据集/用例 + M2 执行器 + M3 评分器 + M4 报告对比 + M5 检索层评测，2026-11-10） |
-| 9 | 统一图引擎（工作流执行器） | ✅ 完成（M0 编排抽象 · M1a 三态/快照 · M1b 执行追踪 · M2 DAG 解释器 · M3 五节点（llm/knowledge/plugin/code/http）· 变量节点（assign/agg）· M4 节点级 trace + 异步 + SSE · M4.5 LLM 流式 · M5 校验分层 + 评测绑定 workflow + 发布闸门；2026-11-25 闭环） |
+| 9 | 统一图引擎（工作流执行器） | ✅ 完成（M0 编排抽象 · M1a 三态/快照 · M1b 执行追踪 · M2 DAG 解释器 · M3 五节点（llm/knowledge/plugin/code/http）· 变量节点 · M4 节点级 trace + 异步 + SSE · M4.5 LLM 流式 · M5 发布闸门 + workflow 作为智能体能力 + 评测绑定 workflow + **删除保护（`workflow_reference` 的 agent 引用）**；2026-11-25 最终验收 **节点链路 41 OK / M5 16 OK / 引用语义 8~9 OK，全 0 FAIL**） |
 | 10 | 架构即快照（编排图 + 架构编辑器） | ⬜ 未开始 |
 | 11 | 应用与发布 + 触发器 | ⬜ 未开始 |
 | 12 | 记忆与变量 | ⬜ 未开始 |
@@ -581,12 +581,44 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
   判分器吃的是**工作流输出整段 JSON**。前端：建库时选「智能体 / 工作流」、工作流数据集不选版本
   （用当前已发布版本）、用例输入带 JSON 校验、结果行可「查看工作流执行 #id」。
   agent 老路径回归通过（`target_type` 默认 1）。**阶段 8 与阶段 9 至此真正闭环**。
-- M5 剩余：`workflow_reference` 重算（**已定：随阶段 10 的 `sub_workflow` 一起做，不再当 M5 余账**）。
   「发布闸门」已补（`PublishWorkflow` 里 `ParseCanvas` + `Compile`）。
+- **删除保护 ✅（2026-11-25）**：`workflow_reference` 加 `refer_agent_id`（`refer_type=2` 时
+  `workflow_id` 恒 0），`application/agent` 保存时 `SyncAgentWorkflowRefs` 重写、删草稿时
+  `ClearAgentWorkflowRefs` 清理；工作流删除只读本表（`MetaDAO.CascadeDelete` 的 `CountInbound`
+  天然覆盖所有 refer_type），**workflow 域不依赖 agent 域**，环解开。历史数据由迁移脚本按
+  `single_agent_draft.workflow` 回填。实测：M5 端到端 **16 OK / 0 FAIL**（发布 → 挂载 → 对话触发
+  tool call → `workflow_execution kind=2` → 回答含 42 → tool span meta 带 execution_id；
+  评测绑定 workflow `pass_rate=1 / avg=100 / workflow_execution_id` 可下钻；未发布工作流发布被拒；
+  删被引用工作流 `1100000004`）+ 引用语义 **9 OK / 0 FAIL**（挂 1→1 行、挂 2→2 行、摘除→1 行、
+  删 agent 后清空、摘除后工作流可删）。踩过的坑：`referDo2Po` / `referPo2Do` 漏映射
+  `ReferAgentID` → 写库落 0、`ReplaceAgentRefs` 永远删不到（脏行累积、摘除后仍拦删除），补两行后
+  清理 `refer_type=2 AND refer_agent_id=0` 的脏行并重跑回填。
+- M5 剩余：`workflow_reference` 的**出边重算**（workflow → workflow，`SaveDraft` 时按画布重算）
+  —— 已定随阶段 10 的 `sub_workflow` 节点一起做。
 
 **验收标准**：原验收保留——编排「LLM → 知识检索 → LLM」三节点流，试运行、发布、对话中作为
 智能体的工作流能力被调用，全程执行轨迹可查；**新增**——能对画布工作流跑一次阶段 8 的评测套件，
 两个体系第一次闭环。
+
+- **阶段 9 收尾（2026-11-25，本阶段最后一轮）**：
+  - 最终回归：节点链路（M3/M4）**41 OK / 0 FAIL**（新增 http 4xx 负向）、M5 **16 OK / 0 FAIL**、
+    引用语义 **8~9 OK / 0 FAIL**。http 正向用例从 `api.github.com/zen` 换成 `httpbin.org/json`
+    （GitHub 对共享出口 IP 限流 403，会让验收假红）。
+  - 踩坑第三次：`workflow_execution.status` / `node_execution.status` 在本地库上有 `DEFAULT 1`
+    （`docker/init` 的 SQL 里没有 → 库被旧脚本/手工改过），重新生成 model 时把 `default:1` 抄回
+    gorm tag，`Create` 用 default 替换零值 → running(0) 落库即 success(1)：`Finish` 的
+    `WHERE status=running` 与 `UpdateInput` 同时失效（症状：`/run` 后 0.01s 就 status=1、
+    `finished_at=0`、节点行只有 start）。修法 = 两列 `DROP DEFAULT` + 重新生成两个 model。
+    **防复发**：生成流程里加一条断言（生成后 grep `column:status.*default:`，命中即失败）。
+  - 前端收尾：技能选择器只列**已发布**工作流（条目带 `已发布 · vN`）；已挂载但后来被取消发布/
+    被删的工作流标「未发布，对话里不会生效」；轨迹台账把 `workflow{id}` 显示为「工作流 #id」。
+
+  - 阶段 9 余账（**已定：留到阶段 13 收尾后统一补，不阻塞阶段 10**）：
+    ①`http` 节点缺 SSRF 防护（私网/回环/重定向/环境代理），当前只有 scheme + 方法白名单 + 超时 +
+    256KB 截断；②`domain/workflow/executor` 无单测（`eino_test.go` 在流式提交里被删，
+    `vars` / `node_config` 也缺），是之后动执行器时的回归网。
+  - 可选加固（同样留到最后）：`types/ddl` 生成流程加断言「生成后不允许出现 `column:status.*default:`」，
+    防第三次同类坑。
 
 ---
 

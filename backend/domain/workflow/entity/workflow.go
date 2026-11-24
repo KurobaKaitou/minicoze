@@ -65,6 +65,7 @@ type Version struct {
 type Reference struct {
 	ID              int64
 	WorkflowID      int64
+	ReferAgentID    int64
 	ReferWorkflowID int64
 	ReferType       ReferenceType
 	CreatedAt       int64

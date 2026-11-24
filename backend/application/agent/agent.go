@@ -16,6 +16,7 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/pkg/conv"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/ptr"
 	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 )
@@ -98,6 +99,9 @@ func (s *ApplicationService) UpdateDraft(ctx context.Context, req *agent.UpdateA
 	if err != nil {
 		return nil, err
 	}
+	if err := s.syncWorkflowRefs(ctx, req.GetAgentID(), req.Workflow); err != nil {
+		return nil, err
+	}
 	return &agent.UpdateAgentDraftResponse{
 		Data: draftDo2To(draftDO),
 		Code: 0,
@@ -109,6 +113,11 @@ func (s *ApplicationService) DeleteDraft(ctx context.Context, req *agent.DeleteA
 	err = s.DomainSVC.DeleteDraft(ctx, req.GetAgentID(), uid)
 	if err != nil {
 		return nil, err
+	}
+	if s.WorkflowSVC != nil {
+		if clearErr := s.WorkflowSVC.ClearAgentWorkflowRefs(context.WithoutCancel(ctx), req.GetAgentID()); clearErr != nil {
+			logs.CtxErrorf(ctx, "[agent] clear workflow refs %d failed: %v", req.GetAgentID(), clearErr)
+		}
 	}
 	return &agent.DeleteAgentDraftResponse{
 		Code: 0,
@@ -155,6 +164,18 @@ func (s *ApplicationService) ListPublishHistory(ctx context.Context, req *agent.
 		Data: publishInfos,
 		Code: 0,
 	}, nil
+}
+
+// syncWorkflowRefs 把 agent.workflow（jsonb 文本）映射成 workflow_reference 行。
+func (s *ApplicationService) syncWorkflowRefs(ctx context.Context, agentID int64, agentWorkflowJSON *string) error {
+	if s.WorkflowSVC == nil || agentWorkflowJSON == nil {
+		return nil
+	}
+	if err := s.WorkflowSVC.SyncAgentWorkflowRefs(ctx, agentID, parseWorkflowIDs(*agentWorkflowJSON)); err != nil {
+		logs.CtxErrorf(ctx, "[agent] sync workflow refs %d failed: %v", agentID, err)
+		return err
+	}
+	return nil
 }
 
 func (s *ApplicationService) checkWorkflowRefs(ctx context.Context, agentID, userID int64) error {

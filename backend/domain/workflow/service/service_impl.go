@@ -490,6 +490,36 @@ func (s *serviceImpl) StreamExecution(ctx context.Context, executionID int64, em
 	}
 }
 
+func (s *serviceImpl) SyncAgentWorkflowRefs(ctx context.Context, agentID int64, workflowIDs []int64) error {
+	if agentID <= 0 {
+		return errorx.New(errno.ErrWorkflowInvalidParamsCode, errorx.KV("msg", "agent id is required"))
+	}
+	now := time.Now().UnixMilli()
+	refs := make([]*entity.Reference, 0, len(workflowIDs))
+	seen := make(map[int64]bool, len(workflowIDs))
+	for _, workflowID := range workflowIDs {
+		if workflowID <= 0 || seen[workflowID] {
+			continue
+		}
+		seen[workflowID] = true
+		refs = append(refs, &entity.Reference{
+			WorkflowID:      0,
+			ReferAgentID:    agentID,
+			ReferWorkflowID: workflowID,
+			ReferType:       entity.ReferenceTypeAgentTool,
+			CreatedAt:       now,
+		})
+	}
+	return s.ReferenceRepo.ReplaceAgentRefs(ctx, agentID, refs)
+}
+
+func (s *serviceImpl) ClearAgentWorkflowRefs(ctx context.Context, agentID int64) error {
+	if agentID <= 0 {
+		return nil
+	}
+	return s.ReferenceRepo.ClearAgentRefs(ctx, agentID)
+}
+
 func (s *serviceImpl) countSkipped(ctx context.Context, executionID int64) int32 {
 	nodes, err := s.NodeExecutionRepo.ListByExecutionID(ctx, executionID)
 	if err != nil {

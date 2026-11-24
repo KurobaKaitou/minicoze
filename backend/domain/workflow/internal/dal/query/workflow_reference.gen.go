@@ -33,6 +33,7 @@ func newWorkflowReference(db *gorm.DB, opts ...gen.DOOption) workflowReference {
 	_workflowReference.ReferWorkflowID = field.NewInt64(tableName, "refer_workflow_id")
 	_workflowReference.ReferType = field.NewInt16(tableName, "refer_type")
 	_workflowReference.CreatedAt = field.NewInt64(tableName, "created_at")
+	_workflowReference.ReferAgentID = field.NewInt64(tableName, "refer_agent_id")
 
 	_workflowReference.fillFieldMap()
 
@@ -46,8 +47,9 @@ type workflowReference struct {
 	ID              field.Int64
 	WorkflowID      field.Int64
 	ReferWorkflowID field.Int64
-	ReferType       field.Int16
+	ReferType       field.Int16 // 1 = sub workflow, 2 = agent tool
 	CreatedAt       field.Int64
+	ReferAgentID    field.Int64 // Agent ID when refer_type = 2 (agent tool reference); 0 for workflow references
 
 	fieldMap map[string]field.Expr
 }
@@ -69,6 +71,7 @@ func (w *workflowReference) updateTableName(table string) *workflowReference {
 	w.ReferWorkflowID = field.NewInt64(table, "refer_workflow_id")
 	w.ReferType = field.NewInt16(table, "refer_type")
 	w.CreatedAt = field.NewInt64(table, "created_at")
+	w.ReferAgentID = field.NewInt64(table, "refer_agent_id")
 
 	w.fillFieldMap()
 
@@ -85,12 +88,13 @@ func (w *workflowReference) GetFieldByName(fieldName string) (field.OrderExpr, b
 }
 
 func (w *workflowReference) fillFieldMap() {
-	w.fieldMap = make(map[string]field.Expr, 5)
+	w.fieldMap = make(map[string]field.Expr, 6)
 	w.fieldMap["id"] = w.ID
 	w.fieldMap["workflow_id"] = w.WorkflowID
 	w.fieldMap["refer_workflow_id"] = w.ReferWorkflowID
 	w.fieldMap["refer_type"] = w.ReferType
 	w.fieldMap["created_at"] = w.CreatedAt
+	w.fieldMap["refer_agent_id"] = w.ReferAgentID
 }
 
 func (w workflowReference) clone(db *gorm.DB) workflowReference {

@@ -473,13 +473,13 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 
 ## 6. 当前进度与未完事项
 
-> **状态时标**（2026-11-18）：阶段 0~8 全部完成（阶段 8 的 M1~M5 均已验收，M5 = 检索层评测
-> hit@k / MRR@k / recall@k / nDCG@k）。**阶段 9 走到 M3**：M0 编排抽象 / M1a 三态快照 / M1b 执行追踪 /
-> M2 DAG 解释器 / **M3 五节点（`llm`+`knowledge`+`plugin`+`code`+`http`，28 OK + 23 OK，含 UI 往返）** 均已验收；
-> 下一步 **M4 节点级 trace + SSE `workflow.node.*`**。
-> 路线图为 **v2**（定位：可版本化、可观测、可评测的 Agent 架构平台）。
-> 分阶段进度以 **`ROADMAP.md`（v2）** 为准；M3 节点契约见 `backend/domain/workflow/executor`（`node_config.go` / `vars.go` / `eino.go`）。
-> 原阶段 6 交接文档 `docs/knowledge/PLAN.md` 已从工作区删除，其要点已并入本文 §5。
+> **状态时标**（2026-11-25）：**阶段 0~9 全部完成**。阶段 9（统一图引擎）走完 M0~M5：
+> 编排抽象 / 三态快照 / 执行追踪 / DAG 解释器 / 五节点（llm·knowledge·plugin·code·http）/ 变量节点 /
+> 节点级 trace + 异步 + SSE / LLM 流式 / 发布闸门 + **workflow 作为智能体能力** + **评测绑定 workflow** +
+> **删除保护**。最终验收：M5 端到端 **16 OK / 0 FAIL**、引用语义 **9 OK / 0 FAIL**、
+> 节点链路回归 **39 OK / 0 FAIL**。下一步是 **阶段 10 · 架构即快照**。
+> 路线图为 **v2**（定位：可版本化、可观测、可评测的 Agent 架构平台）；分阶段进度以 `ROADMAP.md`（v2）为准。
+> 节点契约与实测记录见 `ROADMAP.md` 阶段 9 段落；原阶段 6 交接文档 `docs/knowledge/PLAN.md` 已删除，要点并入本文 §5。
 
 ### 已完成（按 git 历史）
 
@@ -514,7 +514,7 @@ NSQ 消费循环（topic `minicoze_knowledge`）+ 每分钟补偿扫描。
 | 位置 | 事项 |
 | --- | --- |
 | `spaceApi.members` / `invite` | 前端仍在调用但后端尚未提供（阶段 13 权限中心一并考虑） |
-| SSE `workflow.node.*` | 节点级中间步骤事件，阶段 9 M4 落地 |
+| ~~SSE `workflow.node.*`~~ | ✅ 阶段 9 M4/M4.5 已落地（`workflow.node` / `workflow.node.delta` / `workflow.execution.end`） |
 | `AssembleHistory` | 无 token 预算裁剪，长会话可能超上下文（`chat.go:113`） |
 | `user_impl.go:77,99` | 两处 `// TODO fetch Icon url`，头像/空间图标 URL 未接 |
 | `domain/eval`（阶段 8 收尾） | M4 / M5 **均已完成**（对比矩阵 + 检索层 hit@k·MRR@k·recall@k·nDCG@k，真实语料逐 case 对账通过）；`probe/m8e2e.py` 已跑通（8 OK / 0 FAIL）；余账：评分器单测 `scoring_test.go` 未补、`m5e2e` 脚本未写（检索评测对账目前是手工脚本） |

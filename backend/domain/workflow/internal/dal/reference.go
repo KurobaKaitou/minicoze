@@ -46,6 +46,27 @@ func (dao *ReferenceDAO) ListByWorkflowID(ctx context.Context, workflowID int64)
 	return slices.Transform(referPOs, referPo2Do), nil
 }
 
+func (dao *ReferenceDAO) ReplaceAgentRefs(ctx context.Context, agentID int64, refs []*entity.Reference) error {
+	return dao.query.Transaction(func(tx *query.Query) error {
+		r := tx.WorkflowReference
+		if _, err := r.WithContext(ctx).Where(r.ReferAgentID.Eq(agentID)).Delete(); err != nil {
+			return fmt.Errorf("clear agent references %d: %w", agentID, err)
+		}
+		if len(refs) == 0 {
+			return nil
+		}
+		referPOs := slices.Transform(refs, referDo2Po)
+		if err := r.WithContext(ctx).Create(referPOs...); err != nil {
+			return fmt.Errorf("create agent references %d: %w", agentID, err)
+		}
+		return nil
+	})
+}
+
+func (dao *ReferenceDAO) ClearAgentRefs(ctx context.Context, agentID int64) error {
+	return dao.ReplaceAgentRefs(ctx, agentID, nil)
+}
+
 func (dao *ReferenceDAO) CountInbound(ctx context.Context, referWorkflowID int64) (int64, error) {
 	r := dao.query.WorkflowReference
 	count, err := r.WithContext(ctx).Where(r.ReferWorkflowID.Eq(referWorkflowID)).Count()
@@ -60,6 +81,7 @@ func referDo2Po(referDO *entity.Reference) *model.WorkflowReference {
 		ID:              referDO.ID,
 		WorkflowID:      referDO.WorkflowID,
 		ReferWorkflowID: referDO.ReferWorkflowID,
+		ReferAgentID:    referDO.ReferAgentID,
 		ReferType:       int16(referDO.ReferType),
 	}
 }
@@ -70,6 +92,7 @@ func referPo2Do(referPO *model.WorkflowReference) *entity.Reference {
 		WorkflowID:      referPO.WorkflowID,
 		ReferWorkflowID: referPO.ReferWorkflowID,
 		ReferType:       entity.ReferenceType(referPO.ReferType),
+		ReferAgentID:    referPO.ReferAgentID,
 		CreatedAt:       referPO.CreatedAt,
 	}
 }

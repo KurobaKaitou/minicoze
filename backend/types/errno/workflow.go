@@ -23,7 +23,7 @@ func init() {
 	code.Register(ErrWorkflowNotFoundCode, "The workflow is not found", code.WithAffectStability(false))
 	code.Register(ErrWorkflowCommitConflictCode, "The workflow draft has been modified by another session", code.WithAffectStability(false))
 	code.Register(ErrWorkflowInvalidCanvasCode, "Invalid workflow canvas: {msg}", code.WithAffectStability(false))
-	code.Register(ErrWorkflowReferencedCode, "The workflow is referenced by {count} other workflows", code.WithAffectStability(false))
+	code.Register(ErrWorkflowReferencedCode, "The workflow is referenced by {count} resource(s) (workflow or agent)", code.WithAffectStability(false))
 	code.Register(ErrWorkflowEmptyCanvasCode, "The workflow has no saved canvas yet", code.WithAffectStability(false))
 	code.Register(ErrWorkflowVersionDuplicateCode, "The workflow version {version} already exists", code.WithAffectStability(false))
 	code.Register(ErrWorkflowVersionNotFoundCode, "The workflow version is not found", code.WithAffectStability(false))

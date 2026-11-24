@@ -73,6 +73,8 @@ type ReferenceRepository interface {
 	// Replace 重写某工作流的出边（保存时按画布重算）
 	Replace(ctx context.Context, workflowID int64, refs []*entity.Reference) error
 	ListByWorkflowID(ctx context.Context, workflowID int64) ([]*entity.Reference, error)
+	ReplaceAgentRefs(ctx context.Context, agentID int64, refs []*entity.Reference) error
+	ClearAgentRefs(ctx context.Context, agentID int64) error
 	// CountInbound 有多少工作流引用了它（删除前的引用检查）
 	CountInbound(ctx context.Context, referWorkflowID int64) (int64, error)
 }

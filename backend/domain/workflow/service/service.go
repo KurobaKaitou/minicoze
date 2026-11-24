@@ -80,4 +80,6 @@ type WorkflowService interface {
 	CancelExecution(ctx context.Context, executionID int64) error
 
 	StreamExecution(ctx context.Context, executionID int64, emit func(event string, data any) error) error
+	SyncAgentWorkflowRefs(ctx context.Context, agentID int64, workflowIDs []int64) error
+	ClearAgentWorkflowRefs(ctx context.Context, agentID int64) error
 }
