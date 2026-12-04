@@ -16,7 +16,7 @@ import {
   SwapOutlined,
 } from '@ant-design/icons';
 import { StatusTag } from '@/components/StatusTag';
-import { evalRetrievalApi, evalRunApi } from '@/service/eval';
+import { EVAL_TARGET, evalRetrievalApi, evalRunApi } from '@/service/eval';
 import type { EvalDataset, EvalResult, EvalRun } from '@/service/eval';
 import { modelApi } from '@/service/model';
 import { formatMicroUSD, formatTime } from '@/utils/format';
@@ -55,6 +55,9 @@ interface Props {
 export function ExperimentsPanel({ dataset, onOpenCase }: Props) {
   const queryClient = useQueryClient();
   const mode = modeOf(dataset.mode);
+  /** 目标是工作流：版本选择换成「使用当前已发布版本」 */
+  const isWorkflow =
+    (dataset.target_type ?? EVAL_TARGET.AGENT) === EVAL_TARGET.WORKFLOW;
 
   const [versionId, setVersionId] = useState('');
   const [judgeModelId, setJudgeModelId] = useState('');
@@ -79,7 +82,7 @@ export function ExperimentsPanel({ dataset, onOpenCase }: Props) {
   const versionsQuery = useQuery({
     queryKey: ['eval-versions', dataset.agent_id],
     queryFn: () => evalRunApi.listVersions(dataset.agent_id),
-    enabled: mode === 1 && !!dataset.agent_id,
+    enabled: mode === 1 && !isWorkflow && !!dataset.agent_id,
   });
   const versions = versionsQuery.data ?? [];
 
@@ -102,7 +105,8 @@ export function ExperimentsPanel({ dataset, onOpenCase }: Props) {
       }
       return evalRunApi.createRun({
         dataset_id: dataset.id,
-        version_id: versionId,
+        // 工作流数据集没有 agent version：thrift i64 不接受空串，传 "0"，后端按 target_type 忽略
+        version_id: versionId || '0',
         judge_model_id: judgeModelId || undefined,
       });
     },
@@ -177,7 +181,8 @@ export function ExperimentsPanel({ dataset, onOpenCase }: Props) {
   }, [runs, metricK]);
   const metricDefs = metricsOf(mode, labelK);
 
-  const canStart = mode === 2 ? true : !!versionId;
+  // 检索评测不需要版本；工作流数据集的版本由后端取「当前已发布版本」
+  const canStart = mode === 2 || isWorkflow ? true : !!versionId;
 
   return (
     <div>
@@ -209,21 +214,29 @@ export function ExperimentsPanel({ dataset, onOpenCase }: Props) {
           </>
         ) : (
           <>
-            <Select
-              size="small"
-              style={{ width: 240 }}
-              placeholder="选择已发布版本"
-              value={versionId || undefined}
-              loading={versionsQuery.isLoading}
-              onChange={setVersionId}
-              options={versions.map((item) => ({
-                value: item.version_id,
-                label: `${item.version}${item.name ? ` · ${item.name}` : ''}${item.online ? '（线上）' : ''}`,
-              }))}
-              notFoundContent={
-                <span style={{ fontSize: 12 }}>该智能体还没有已发布版本</span>
-              }
-            />
+            {isWorkflow ? (
+              <Tooltip title="工作流数据集只用它的已发布版本；发布新版本后，历史实验的口径不受影响">
+                <span className="text-tertiary" style={{ fontSize: 12 }}>
+                  使用当前已发布版本
+                </span>
+              </Tooltip>
+            ) : (
+              <Select
+                size="small"
+                style={{ width: 240 }}
+                placeholder="选择已发布版本"
+                value={versionId || undefined}
+                loading={versionsQuery.isLoading}
+                onChange={setVersionId}
+                options={versions.map((item) => ({
+                  value: item.version_id,
+                  label: `${item.version}${item.name ? ` · ${item.name}` : ''}${item.online ? '（线上）' : ''}`,
+                }))}
+                notFoundContent={
+                  <span style={{ fontSize: 12 }}>该智能体还没有已发布版本</span>
+                }
+              />
+            )}
             <Select
               size="small"
               style={{ width: 220 }}

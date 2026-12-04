@@ -46,6 +46,7 @@ func newEvalResult(db *gorm.DB, opts ...gen.DOOption) evalResult {
 	_evalResult.Retrieved = field.NewField(tableName, "retrieved")
 	_evalResult.RecallHits = field.NewInt32(tableName, "recall_hits")
 	_evalResult.RecallTotal = field.NewInt32(tableName, "recall_total")
+	_evalResult.WorkflowExecutionID = field.NewInt64(tableName, "workflow_execution_id")
 
 	_evalResult.fillFieldMap()
 
@@ -55,25 +56,26 @@ func newEvalResult(db *gorm.DB, opts ...gen.DOOption) evalResult {
 type evalResult struct {
 	evalResultDo
 
-	ALL              field.Asterisk
-	ID               field.Int64  // Primary Key ID
-	RunID            field.Int64  // Owner Eval Run ID (eval_run.id)
-	CaseID           field.Int64  // Case ID (eval_case.id)
-	Status           field.Int16  // Status: 1 passed / 2 failed / 3 error / 4 skipped
-	Score            field.Int16  // Score 0-100
-	Reason           field.String // Scoring Basis: keyword hits / judge rationale
-	Output           field.String // Agent Answer Under Test
-	ChatRunID        field.Int64  // Chat Run ID (run_record.id) for drilling into trace_span; 0 = not executed
-	LatencyMs        field.Int64  // End-to-End Latency (Milliseconds)
-	PromptTokens     field.Int64  // Prompt Tokens of the Chat Run
-	CompletionTokens field.Int64  // Completion Tokens of the Chat Run
-	Cost             field.Int64  // Cost in micro-USD (chat run + judge calls)
-	CreatedAt        field.Int64  // Creation Time (Milliseconds)
-	HitRank          field.Int16  // Rank of First Relevant Chunk in top-k; -1 = not evaluated / unlabeled, 0 = miss
-	Ndcg             field.Int32  // Per-case nDCG@k in 1e-4 units (0..10000); -1 = not applicable
-	Retrieved        field.Field  // Top-k Retrieval Snapshot: [{slice_id, document_id, score, grade}]
-	RecallHits       field.Int32  // Relevant Chunks Hit Within top-k (per case)
-	RecallTotal      field.Int32  // Labeled Relevant Chunks of This Case; 0 = unlabeled / not applicable
+	ALL                 field.Asterisk
+	ID                  field.Int64  // Primary Key ID
+	RunID               field.Int64  // Owner Eval Run ID (eval_run.id)
+	CaseID              field.Int64  // Case ID (eval_case.id)
+	Status              field.Int16  // Status: 1 passed / 2 failed / 3 error / 4 skipped
+	Score               field.Int16  // Score 0-100
+	Reason              field.String // Scoring Basis: keyword hits / judge rationale
+	Output              field.String // Agent Answer Under Test
+	ChatRunID           field.Int64  // Chat Run ID (run_record.id) for drilling into trace_span; 0 = not executed
+	LatencyMs           field.Int64  // End-to-End Latency (Milliseconds)
+	PromptTokens        field.Int64  // Prompt Tokens of the Chat Run
+	CompletionTokens    field.Int64  // Completion Tokens of the Chat Run
+	Cost                field.Int64  // Cost in micro-USD (chat run + judge calls)
+	CreatedAt           field.Int64  // Creation Time (Milliseconds)
+	HitRank             field.Int16  // Rank of First Relevant Chunk in top-k; -1 = not evaluated / unlabeled, 0 = miss
+	Ndcg                field.Int32  // Per-case nDCG@k in 1e-4 units (0..10000); -1 = not applicable
+	Retrieved           field.Field  // Top-k Retrieval Snapshot: [{slice_id, document_id, score, grade}]
+	RecallHits          field.Int32  // Relevant Chunks Hit Within top-k (per case)
+	RecallTotal         field.Int32  // Labeled Relevant Chunks of This Case; 0 = unlabeled / not applicable
+	WorkflowExecutionID field.Int64  // workflow_execution.id when the dataset targets a workflow; 0 = not executed
 
 	fieldMap map[string]field.Expr
 }
@@ -108,6 +110,7 @@ func (e *evalResult) updateTableName(table string) *evalResult {
 	e.Retrieved = field.NewField(table, "retrieved")
 	e.RecallHits = field.NewInt32(table, "recall_hits")
 	e.RecallTotal = field.NewInt32(table, "recall_total")
+	e.WorkflowExecutionID = field.NewInt64(table, "workflow_execution_id")
 
 	e.fillFieldMap()
 
@@ -124,7 +127,7 @@ func (e *evalResult) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (e *evalResult) fillFieldMap() {
-	e.fieldMap = make(map[string]field.Expr, 18)
+	e.fieldMap = make(map[string]field.Expr, 19)
 	e.fieldMap["id"] = e.ID
 	e.fieldMap["run_id"] = e.RunID
 	e.fieldMap["case_id"] = e.CaseID
@@ -143,6 +146,7 @@ func (e *evalResult) fillFieldMap() {
 	e.fieldMap["retrieved"] = e.Retrieved
 	e.fieldMap["recall_hits"] = e.RecallHits
 	e.fieldMap["recall_total"] = e.RecallTotal
+	e.fieldMap["workflow_execution_id"] = e.WorkflowExecutionID
 }
 
 func (e evalResult) clone(db *gorm.DB) evalResult {

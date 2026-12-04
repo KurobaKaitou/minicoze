@@ -40,6 +40,8 @@ func newEvalDataset(db *gorm.DB, opts ...gen.DOOption) evalDataset {
 	_evalDataset.Mode = field.NewInt16(tableName, "mode")
 	_evalDataset.KnowledgeIds = field.NewField(tableName, "knowledge_ids")
 	_evalDataset.Retrieval = field.NewField(tableName, "retrieval")
+	_evalDataset.TargetType = field.NewInt16(tableName, "target_type")
+	_evalDataset.WorkflowID = field.NewInt64(tableName, "workflow_id")
 
 	_evalDataset.fillFieldMap()
 
@@ -62,6 +64,8 @@ type evalDataset struct {
 	Mode         field.Int16  // Dataset Mode: 1 = chat (end-to-end), 2 = retrieval (RAG layer)
 	KnowledgeIds field.Field  // Knowledge Base IDs for retrieval mode (JSON array of ids)
 	Retrieval    field.Field  // Retrieval Params for retrieval mode: {top_k, k, routes, min_rerank, doc_level}
+	TargetType   field.Int16  // Target Type: 1 = agent (default, backward compatible), 2 = workflow
+	WorkflowID   field.Int64  // Workflow ID when target_type = 2; 0 for agent datasets
 
 	fieldMap map[string]field.Expr
 }
@@ -90,6 +94,8 @@ func (e *evalDataset) updateTableName(table string) *evalDataset {
 	e.Mode = field.NewInt16(table, "mode")
 	e.KnowledgeIds = field.NewField(table, "knowledge_ids")
 	e.Retrieval = field.NewField(table, "retrieval")
+	e.TargetType = field.NewInt16(table, "target_type")
+	e.WorkflowID = field.NewInt64(table, "workflow_id")
 
 	e.fillFieldMap()
 
@@ -106,7 +112,7 @@ func (e *evalDataset) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (e *evalDataset) fillFieldMap() {
-	e.fieldMap = make(map[string]field.Expr, 12)
+	e.fieldMap = make(map[string]field.Expr, 14)
 	e.fieldMap["id"] = e.ID
 	e.fieldMap["space_id"] = e.SpaceID
 	e.fieldMap["agent_id"] = e.AgentID
@@ -119,6 +125,8 @@ func (e *evalDataset) fillFieldMap() {
 	e.fieldMap["mode"] = e.Mode
 	e.fieldMap["knowledge_ids"] = e.KnowledgeIds
 	e.fieldMap["retrieval"] = e.Retrieval
+	e.fieldMap["target_type"] = e.TargetType
+	e.fieldMap["workflow_id"] = e.WorkflowID
 }
 
 func (e evalDataset) clone(db *gorm.DB) evalDataset {

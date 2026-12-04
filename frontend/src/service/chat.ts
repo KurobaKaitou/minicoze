@@ -109,6 +109,11 @@ export interface ToolResultEvent {
   result?: string;
   /** 失败原因；成功时不带这个字段 */
   error?: string;
+  /**
+   * 外部执行 id（workflow 工具的 workflow execution id）。
+   * 由后端 payload 的 `ref_id` 透传；其它工具不下发。
+   */
+  ref_id?: string;
 }
 
 // ---------- 工具消息的解析 ----------

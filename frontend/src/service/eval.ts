@@ -20,6 +20,10 @@ export interface EvalScorer {
   threshold?: number;
   rubric?: string;
 }
+/** 评测目标：1 = 智能体（缺省，老数据语义不变）/ 2 = 工作流 */
+export type EvalDatasetTarget = 1 | 2;
+
+export const EVAL_TARGET = { AGENT: 1, WORKFLOW: 2 } as const;
 
 export interface EvalDataset {
   id: string;
@@ -35,6 +39,10 @@ export interface EvalDataset {
   knowledge_ids?: string[];
   /** mode=2 的检索参数（随 run 冻结） */
   retrieval?: EvalRetrievalConfig;
+  /** 评测目标：1 = 智能体（缺省，向后兼容）/ 2 = 工作流 */
+  target_type?: EvalDatasetTarget;
+  /** target_type = 2 时评测哪个工作流 */
+  workflow_id?: string;
   created_at: number;
   updated_at: number;
 }
@@ -67,6 +75,10 @@ export interface EvalDatasetDraft {
   knowledge_ids?: string[];
   /** mode=2 的检索参数 */
   retrieval?: EvalRetrievalConfig;
+  /** 评测目标：1 = 智能体（缺省）/ 2 = 工作流 */
+  target_type?: EvalDatasetTarget;
+  /** target_type = 2 必填：评测哪个工作流（只用它的已发布版本） */
+  workflow_id?: string;
 }
 
 export interface EvalCaseDraft {
@@ -171,6 +183,8 @@ export interface EvalResult {
   reason?: string;
   output?: string;
   chat_run_id?: string;
+  /** 目标是工作流时，本次 case 的工作流执行 id（下钻节点时间线用） */
+  workflow_execution_id?: string;
   latency_ms?: number;
   cost?: number;
   created_at: number;

@@ -174,14 +174,24 @@ function writeLocalConfig(agentId: string, patch: Partial<BotConfig>): void {
  * （plugin.go/workflow/database_config 是 "[]"，knowledge 是 "{}"），
  * 所以「非法 JSON」「不是数组」一律兜底成空数组。
  */
+/** 工作流 id 列表（M1a 起字符串化，不做 Number 转换保精度） */
+function parseStrIdList(raw: string | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((v) => String(v)).filter((s) => s.length > 0);
+  } catch {
+    return [];
+  }
+}
+
 function parseIdList(raw: string | undefined): number[] {
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map((v) => Number(v))
-      .filter((n) => Number.isFinite(n));
+    return parsed.map((v) => Number(v)).filter((n) => Number.isFinite(n));
   } catch {
     return [];
   }
@@ -198,7 +208,7 @@ function draftToBot(d: AgentDraftInfo): Bot {
     context_rounds: d.model_info?.context_rounds ?? 10,
     max_tokens: d.model_info?.max_tokens ?? 2048,
     plugin_ids: parseIdList(d.plugin),
-    workflow_ids: parseIdList(d.workflow),
+    workflow_ids: parseStrIdList(d.workflow),
     knowledge_ids: parseIdList(d.knowledge),
     database_ids: parseIdList(d.database_config),
     opening_statement: d.onboarding_info?.opening_statement ?? '',

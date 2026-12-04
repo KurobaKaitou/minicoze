@@ -54,7 +54,7 @@
 | 6.5 | 提示词库 + 快捷指令 | ✅ 完成（2026-10-30：`prompt_resource` 表 + 资源库提示词 Tab 对接真后端） |
 | 7 | 可观测性基座（token/成本面板 + trace span） | ✅ 完成（2026-11-04，验收 14 OK / 0 FAIL / 1 SKIP） |
 | 8 | 评测体系 | ✅ 完成（M1 数据集/用例 + M2 执行器 + M3 评分器 + M4 报告对比 + M5 检索层评测，2026-11-10） |
-| 9 | 统一图引擎（工作流执行器） | ⬜ 未开始 |
+| 9 | 统一图引擎（工作流执行器） | ✅ 完成（M0 编排抽象 · M1a 三态/快照 · M1b 执行追踪 · M2 DAG 解释器 · M3 五节点（llm/knowledge/plugin/code/http）· 变量节点 · M4 节点级 trace + 异步 + SSE · M4.5 LLM 流式 · M5 发布闸门 + workflow 作为智能体能力 + 评测绑定 workflow + **删除保护（`workflow_reference` 的 agent 引用）**；2026-11-25 最终验收 **节点链路 41 OK / M5 16 OK / 引用语义 8~9 OK，全 0 FAIL**） |
 | 10 | 架构即快照（编排图 + 架构编辑器） | ⬜ 未开始 |
 | 11 | 应用与发布 + 触发器 | ⬜ 未开始 |
 | 12 | 记忆与变量 | ⬜ 未开始 |
@@ -384,7 +384,7 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
 
 ---
 
-### 阶段 9：统一图引擎（工作流执行器）⬜
+### 阶段 9：统一图引擎（工作流执行器）✅ 完成（2026-11-25）
 
 > v1 阶段 8（工作流）全量保留，定位升格：这是「架构即快照」的执行基底——工作流（数据管线）与
 > 编排图（控制拓扑，阶段 10）共用同一套执行器、快照、trace 与评测。**引擎只做一套。**
@@ -408,15 +408,217 @@ M6-B ✅ MinerU（2.7.6 CPU 自建镜像；PDF / 图片 / DOCX；47 页 PDF → 
 
 **里程碑**：
 
-- **M0 · 编排策略抽象（新增，先于一切）**——把 `runReActLoop` 抽成 `Orchestrator` 接口
-  （react / plan-execute / passthrough），**行为不变**，用阶段 8 的评测套件做回归验收。
-- M1 表 + 快照 → M2 DAG 解释器（线性 + 分支）→ M3 节点类型第一批（LLM / 代码 / HTTP / 知识检索 / 条件）→
-  M4 节点级 trace 落 span + SSE `workflow.node.*`（还 v1 的"轨迹里中间步骤不可见"欠账）→
-  M5 试运行 + FlowGram 画布对接真后端（画布前端已存在）。
+- **M0 · 编排策略抽象 ✅（2026-11-12）**——`runReActLoop` 已抽成 `application/chat/orchestrator`：
+  `Orchestrator` 接口 + `Sink`（SSE 语义化出口）/ `Tracer`（span 出口）+ `Registry`；
+  `react`（现行为，逐行搬迁）/ `passthrough`（无工具快路径）/ `plan-execute`（骨架）；**行为不变**，
+  `chat.go` 882 → 588 行、编排层 535 行，历史→`schema.Message` 组装另拆 `chat/context.go`。
+  实测：真实链路 run 119 对账（SSE 顺序 170 事件 / usage 220·167 = llm span / trace_span 2 条 / message 2 条）。
+  余账：`chat` 包单测未补、工具路径无真实 plugin 未跑通、评测套件前后对账未做
+- **M1a · 三态 + 快照 + 引用 ✅（2026-11-13）**——五表（meta/draft/snapshot/version/reference）+ 领域四层 +
+  `application/workflow` + 8 个 handler 绑定；`SaveWithSnapshot` 单事务（插不可变快照 + `base_commit_id`
+  乐观锁推进草稿，`RowsAffected==0` → `1100000002` 冲突拒绝）、`CreateAndPublish` 单事务（版本行 +
+  `latest_version` 回写，唯一索引兜底 + 重读重试）、`CascadeDelete` 单事务（引用检查 → 软删 ×3 → 出边
+  物理清空，snapshot 按设计不删）；commit_id 用 IDGen 雪花。
+  实测 `probe/w1e2e` **16 OK / 0 FAIL / 0 SKIP**：save×2 乐观锁推进 + 过期冲突拒绝且不留痕 +
+  publish 缺省/指定 commit 两路径快照行为对账（versions=2、snapshots=3、kind [1,1,3]）+ 空画布
+  `1100000005` + 引用拦截 `1100000004` + 级联删除后 not found。IDL 已入 `api.thrift` 聚合注册，
+  并对齐全仓响应壳（`{code,msg,data}`）与 required/optional 约定（按 DDL 可空性：not null → required，
+  仅真可空 text 列 optional）。
+  余账：`service_impl.go:210` 的 `return nil, 0, err` 应为 `getErr`（分支不可达，顺手修）；
+  `SaveDraft` 尚未按画布重算 `workflow_reference` 出边（M3 节点引用落地时一起）
+- **M2 前置技术验证 ✅（2026-11-14，同一张图两个实现对比）**——结论：**执行内核用 eino `compose`**，
+  自研只保留「画布 JSON → Graph 编译」适配层 + 节点实现。依据（图：`plan →(条件分支)→ retrieve → answer`）：
+  eino 132 行 / 自研 154 行，但自研那 154 行**全是引擎本体**（`Run` + skip/汇合判定 ~60 行，只覆盖线性 + 分支），
+  而且第一版就错 2 处（`START` 未标完成、条件边不参与可达性），修完两边的节点顺序与错误行为才对齐；
+  eino 的引擎本体是 0 行。白送的能力：节点级错误定位（`[NodeRunError] llm timeout / node path: [answer]`，
+  正好喂 `trace_span` 的节点维度）、`Stream`（invoke 节点自动降级为单 chunk）、checkpoint / interrupt / resume。
+  代价与限制：`Graph[I,O]` 入出类型固定 → 所有节点读写同一个 `map[string]any` state（「全局变量」语义），
+  失去 coze 那种节点级 field mapping / IO schema 校验；M3 若要做节点级 IO 校验，得在节点适配层自己包。
+  落地方向：**先定 `Executor` 接口**（`Compile(canvas) → Runnable` / `Run(ctx, execID, commitID, input)`），
+  eino 实现为第一版、自研解释器留作备选（与 M0 抽 `Orchestrator` 同一手法）。
+- **M1b · 执行追踪 ✅（2026-11-17）**——`workflow_execution` / `node_execution` 两表 + `entity.Execution` /
+  `entity.NodeExecution` + 两个 DAO（`Upsert` 走 `ON CONFLICT (execution_id, seq)`：skipped 节点只有
+  `NodeEnd` 没有 `NodeStart`，必须能插）+ `Recorder`（`executor.NodeSink` 的落库实现；`context.WithoutCancel`
+  保证客户端断开也不丢已跑完的节点记录）。落地时修掉一个**静默数据丢失**：生成的 model 带 `default:1`
+  而 running 是 0，gorm 的 `Create` 会用 default **替换**零值 → 行一创建就是 success，随后
+  `Finish` 的 `WHERE status=0` 命中 0 行，`finished_at` / `output` 全丢且不报错（响应因读内存值看起来正常）。
+  修法 = DDL 两个 status 列不给 default + 重新生成 model + `Finish` 检查 `RowsAffected == 0` 即报错。
+  同类坑第二次（前一次是 `eval_result.hit_rank/ndcg`）。
+- **M2 · DAG 解释器 ✅（2026-11-17）**——`domain/workflow/executor` 808 行 / 4 文件：契约
+  （`Canvas` / `Executor` / `Runnable` / `NodeSink`）+ 校验与结构化条件求值 + `start` / `end` / `echo` /
+  `condition` 四个内置节点 + eino 适配层。四个非直觉实现点：①画布节点 id 必须加 `n:` 前缀
+  （`start` / `end` 是 eino 保留键，而画布 id 是用户数据）；②`condition` = lambda（算决策）+
+  `AddBranch`（路由），且节点必须在加边之前入图；③`seq` = 编译期拓扑序下标，skipped 节点因此天然
+  落在正确的时间线位置；④分支没走到的节点在 `Run` 结束时统一补 `NodeEnd(skipped)`。
+  实测（真实链路 execution 10）：`node_execution` 4 行、seq 0/1/2/3、`kb` = status 3 skipped、
+  `/run` 与 `/detail` 与 DB 逐字段一致、`commit_id` 反查快照可复现画布。
+  余账：`eino_test.go` 未补；节点 `input/output` 存的是整个 state（M3 定节点级 IO 时收窄）
+- **M2 收尾后的一次减法与合并（2026-11-17）**——按「冗余审计」清掉 108 行死代码/重复设计：
+  ①`ReferenceRepository` 整套（interface + DAO + 装配；`workflow_reference` 表与 `CascadeDelete` 的
+  入边检查保留，M3 接节点引用时按那时的形状重建）；②`MetaRepository.UpdateInfo`；
+  ③`executor.ConditionConfig`、`Edge.Condition`、4 个未使用枚举/errno（含与 `{msg}` 版冲突的重复
+  `ErrWorkflowInvalidCanvasCode` 注册）；④`maxCanvasBytes` 收敛为 `executor.MaxCanvasBytes` 一份；
+  ⑤`entity.Canvas` 改为 `entity.JSONObject` 的**别名**（一个底层类型、零冗余），`executor.Canvas`
+  改名 `executor.Graph`（强类型图，与 jsonb 原文区分）；⑥`entity.NodeExecution.NodeType` 由
+  `executor.NodeType` 改为 `string`，消除 entity → executor 反向依赖（运行时类型系统留在 executor，
+  DB 列本就是 varchar）；⑦`service.parseCanvas` 改名 `validateCanvasJSON`，与 `executor.ParseCanvas` 区分。
+  验证：build / vet / gofmt 全绿 + 真实链路 execution 11 对账通过（status / finished_at / output /
+  4 节点 / seq 0·1·2·3 / kb=skipped）。
+- **两套引擎的收敛点声明**：`application/chat/orchestrator`（ReAct 循环）与 `domain/workflow/executor`
+  （DAG）目前并行、零共享，这是**有意为之**而非重复造轮子 —— ReAct 循环表达不了分支/并行。
+  收敛点在**阶段 10 M1**：把 agent 的 ReAct 包成图节点（`agent` 节点），届时对话与工作流才共用一套执行器。
+- **M3 · 节点类型第一批 ✅（2026-11-18）**——`llm` / `knowledge` / `plugin` 三节点 + 变量系统 + IO 收窄。
+  新增 `ports.go`（`ChatModelFactory` / `Retriever` / `ToolInvoker` + `Deps`，executor 仍不 import 任何领域）、
+  `vars.go`（输出名表 / 反向 BFS 上游 / `ValidateTemplate` / `ResolveTemplate`）、`node_config.go`
+  （配置解析与编译期校验共用一份）、三个 `node_*.go`、`application/workflow/runtime.go` 三个适配器。
+  语义落点：`1100000013` 配置错（编译期 + 工具歧义）/ `1100000014` 运行失败；未解析变量只降级成
+  `warnings` 不失败；`node_execution` 的 input 只存 `{config}`、output 只存本节点输出；llm 的
+  `usage` 回填 `prompt_tokens / completion_tokens`（`Upsert` 的 `DoUpdates` 补了这两列）。
+  实测（本机端到端脚本，非 probe）：**28 OK / 0 FAIL / 0 SKIP** —— 5 节点链路（LLM 改写 → 检索 →
+  LLM 回答，命中 42 元 + `count=1`）、seq 0..4、API↔DB 逐字段、token 列、4 组负向（缺 model_id /
+  未声明变量 / 不存在的模型 / 多工具未指定）、分支跳过时 `warnings` 降级。
+  **UI 往返也验过**：编辑器从 executor 快照还原 5 节点 → 试运行（自动保存带 `editor` 字段）→
+  后端按 `config` 执行 → 面板显示节点时间线与最终输出。
+  前端：`EXECUTOR_OUTPUTS` 单一出处（补全与 `validateGraph` 变量校验共用）、knowledge 多选 +
+  `min_rerank`、plugin 工具下拉、llm `system_prompt` / `top_p` / `max_tokens`、start 入参 `default`、
+  试运行面板必填报错 + 「按声明生成」入参模板。
+- **M3 · 节点类型第二批 ✅（2026-11-19）**——`code`（goja JS）/ `http` 两节点 + `node_execution.cost` 回填收尾。
+  `node_code.go`：入口 `function main(inputs)`，`inputs = {input, <上游节点id>: 输出}`（与 `{{nodeId.field}}`
+  同一寻址），返回值包成 `{result}`；语法错在执行期编译阶段报 → `1100000013`；超时走 `vm.Interrupt`。
+  `node_http.go`：GET/POST/PUT/PATCH/DELETE + `headers{}` + `body` + `timeout_ms`，url/body/header 值都走模板，
+  输出 `{status, body, content_type, cost_ms}`（能 JSON 解析就给对象）、响应体 256KB 截断、非 2xx → `1100000014`。
+  **顺手修掉两个 bug**：①`startNodeExecute` 的必填判断写反（`!exists && !isEmptyValue`），声明的
+  required 入参即使传了值也报 `missing required input`（`Default` 分支还把空值当缺省值塞回去）；
+  ②`NodeExecutionDAO.Upsert` 的 `DoUpdates` 列清单漏了 `cost` —— 节点输出里算好的 `cost_micro_usd`
+  落库时被静默丢掉（`prompt_tokens` 早前踩过同一坑，现已在 DAO 上写注释警示：加字段必须同步这列清单）。
+  实测（本机端到端脚本）：**23 OK / 0 FAIL / 0 SKIP** —— http→code 链路（模板拼 URL、JSON 解码、
+  `{{h1.body}}` 进 JS、seq 0..3、API↔DB 逐字段）、http 502 → 节点 failed + 执行 failed、
+  code 语法错运行时 `1100000013` 而草稿保存仍放行（允许存半成品）、llm 节点 `cost = 36` micro-USD
+  与 43·50 token × deepseek-flash 定价（0.15/0.6）手算一致。单测 `eino_test.go` **19 个用例**
+  （新增 code 5 / http 4 / start 入参 1）。
+  依赖：新增 `github.com/dop251/goja`（纯 Go ES5.1+，默认不暴露 `require`/`fetch`/`process` ⇒ 只能纯计算），
+  它要求 **go 1.26.0**，故 `backend/go.mod` 的 go 指令 1.25.8 → 1.26.0（x/text、x/crypto、x/mod、x/net、
+  x/sync、x/sys、x/tools 随之小版本抬升）。前端补 `EXECUTOR_TYPE_MAP` / `EDITOR_TYPE_MAP` / `EXECUTOR_OUTPUTS`
+  的 code + http，code 语言下拉里 python 标为不可选。契约要点写进 `domain/workflow/executor` 的代码注释
+  （`node_config.go` 校验 / `vars.go` 变量 / `ports.go` 注入）；原计划的 `docs/workflow/M3-NODE-CONTRACT.md` 未落地。
+- **M3 余账**：`intent` / `database` / `message` 仍未进执行器（保存时剔除 + 试运行前提示）；
+  ~~`variable-assign` / `variable-agg` 未进执行器~~（2026-11-25 已补，实测 19 OK / 0 FAIL）；
+  `code` 只有 JS（python 需外部 code runner）；`http` 未做 SSRF 白名单（内网地址可访问）；
+  ~~`node_execution` 的 `cost` / token 列还没进 IDL~~（2026-11-19 已补：IDL 10/11/12 + 生成物 + `nodeExecutionDo2To` 映射，
+  前端 `NodeExecutionInfo` 同步三个字段）；`workflow_reference`
+  仍无写入路径（画布没有 `sub_workflow` 节点，随阶段 10）；`probe/` 不在工作区，验收脚本是本机 scratch 脚本。
+- **M3 · IO 分离（A2）✅ 已验收（2026-11-19）**——`nodeExecute` 改三返回值 `(state, nodeMeta, error)`，
+  `nodeMeta.Input` 由各节点在「模板解析完、真正动作之前」构造（失败路径也带，所以 502 也能看到它本来要打
+  哪个 URL），`wrapNode` 合并成 `{config, resolved}` 经 `NodeSink.NodeInput` 落 `node_execution.input`
+  （`UpdateInput` 走独立 UPDATE + `status=0` 守卫 + `RowsAffected==0` 报错，不复用 `Upsert` 的 DoUpdates）；
+  http header 脱敏（`Authorization` → `***`）、8KB rune 安全截断（`strs.Truncate`，按字节切中文会让 jsonb 拒写）。
+  实测：单测 `eino_test.go` **23 个用例全绿**（A2 新增四项：input 在 end 之前上报 / 空 meta 不上报 /
+  失败也上报 / http 的 `resolved.url` 是解析后地址 + header 脱敏）；真实链路 **24 OK / 0 FAIL / 0 SKIP**
+  （DB `input` = `{config, resolved}`、`resolved.url` 是完整请求地址、`resolved.prompt` 渲染后无 `{{}}`、
+  llm `cost = 23` 与 43·27 token × deepseek-flash 定价手算一致）。
+  **已知行为**：被跳过的节点没有 `NodeStart` 就没有 `NodeInput`，`input` 落成 `{}`（不是 `{config}`）——
+  要在时间线上显示"它本来要做什么"得让 `NodeEnd` 也带 config（M4 按需）。
+- **M4 节点级 trace + 实时进度 ✅（2026-11-23）**——还了 v1「轨迹里中间步骤不可见」的欠账。
+  数据层：`docker/init/15-workflow-span.sql` 给 `trace_span` 加 `execution_id` + `idx_trace_span_execution`，
+  与 `run_id` **互斥**（一个非零另一个必为 0，chat 的 `ListByRun` 不受影响）。一个画布节点一条 `node` span，
+  `name` = 节点 id、`meta` = `{node_type, seq, cost_micro_usd, error}`；**skipped 不产生 span**（没有 NodeStart）。
+  写侧 `executor.SpanTracer`（与 `NodeSink` 同侧）、读侧 `repository.NodeSpanReader` + `entity.SpanView`，
+  跨域由 `application/workflow/span.go` 的 `nodeSpanAdapter` 桥接（domain 不 import conversation，
+  也绕开 `conversation/internal` 的包边界）。接口：`GET /api/workflow/execution/spans?execution_id=`
+  （按 `start_at` 升序，带空间权限校验）。
+  **执行异步化**：`RunWorkflow` 建完执行立即返回 `running`，后台 goroutine（`WithoutCancel` + `recover` +
+  任何路径都落终态）；启动时 `MarkInterrupted` 把遗留 `running` 标成 `failed / interrupted by restart`。
+  前端：`pollExecution` 轮询（600ms / 120s 超时，对同步后端也兼容）、节点行实时刷新即进度、
+  耗时条（按 `started_at/finished_at` 相对执行起点画，不额外请求）、llm 的 `tokens↑↓ · $cost` 展示。
+  实测（本机端到端）：**21 OK / 0 FAIL** —— `/run` 立即返回 `status=0`、轮询到终态、4 条 node span 且
+  duration/meta 齐、spans 接口与 DB 逐字段一致、llm span `43|30|1144ms`、`run_id` 泄漏 0；
+  启动补偿手验（把执行 status 改回 0 → 重启 → `status=2 / error=interrupted by restart`）。
+  修掉一个真 bug：`trace_span.meta` 是 jsonb 列，插入时空串被 PG 拒（`22P02`）→ span 一条都没落库
+  （只进日志），改为插入 `"{}"`、Finish 时覆盖成真正的 JSON。
+  **收尾补齐（同日）**：B1 取消执行（`POST /execution/cancel` + 进程内 cancel 表 + **先落终态再中断**）、
+  D2 skipped 节点落 `{config}`、D1 `node_skipped` 标废弃；A2 LLM 子 span（`executor.Segment` →
+  `NodeSink.NodeSegment` → `Recorder` 挂到 node span 下、`trace_span.parent_span_id`、spans 接口带
+  `parent_span_id`，前端轨迹显示 `↳ 模型名`）；A1 SSE `GET /execution/stream`（200ms 轮询 DB 推
+  `workflow.node` / `workflow.execution.end`，前端 EventSource 事件驱动 + 1.5s 轮询兜底）。
+  实测：取消 **16 OK**、A1/A2 **17 OK**（子 span 的 parent 精确指向 `l1` 的 node span、llm span 带 tokens、
+  SSE 对「运行中 / 已完成 / 已取消」三种执行都能正确收尾；取消后 6s 状态仍是 3 不被 failed 覆盖）。
+  余账（2026-11-24 已清）：`StreamExecution` 事件体里 `node_id` 曾填 `node_execution.id`，现已改为 `node.NodeID`。
+- **M4.5 LLM 节点流式输出 ✅（2026-11-24）**——`Model.Stream` 替代 `Generate`；增量走
+  `executor.DeltaEmitter`（`wrapNode` 从 ctx 注入）→ `NodeSink.NodeDelta` → `Recorder.NodeDelta`
+  → 进程内 `executionHub`（每执行一个订阅者集合，慢订阅者丢最老一条、绝不阻塞执行）
+  → `StreamExecution` 的 `select` 推 `workflow.node.delta`。**DB 轮询仍在**（200ms 节流：增量密集时
+  只推事件不查库），所以 SSE 依旧是「状态真相 + 增量加速器」。**增量不落库**：刷新后只有最终 answer。
+  实测 **17 OK / 0 FAIL**：182~187 条 delta、拼接与落库 answer **精确一致**、tokens/cost 均 >0、
+  span 未受影响；已完成执行再次订阅仍立刻收到 `end`。前端 `test-run.tsx` 打字机（`nodeDeltas` 累积，
+  节点终态即清），`editor.css` 加 `.testrun-node-delta`。
+- **workflow 作为 chat 工具 ✅（2026-11-24，M5「对话中作为智能体的工作流能力被调用」提前完成）**——
+  agent 草稿的 `workflow` jsonb 存 `["<workflowId>"]`；`loadWorkflowBindings` 取**已发布版本**的
+  不可变快照 → `toolcall.NewWorkflowBinding`（工具入参由 start 节点的 `StartInputSpecs` 生成，
+  `number/integer/boolean/string` 映射 schema 类型）→ `RunWorkflowSync`（同步执行、`kind=formal`、
+  `RefID` = execution id）。实测 **12 OK / 0 FAIL**：绑定 → 对话 → 模型发起 tool call →
+  formal execution 成功（3 条 node 行 + answer 含入参）→ 工具输出回流进回答。
+  **缺口**：`PublishWorkflow` 不校验画布可编译（save 只校验 JSON 大小/语法），坏画布能发布；
+  chat 侧 `ParseCanvas` 失败只 `CtxWarnf` 就跳过该工具（实测 publish 返回 code 0）。
+- **fan-in 的正确解法（已落地，非"拒绝"）**：`canvas.go` 的 `validate()` 拒绝**非 condition 节点
+  `out-degree > 1`**（`1100000003`，condition 除外 —— 它的多条出边是分支 + 唯一 else）。
+  由于 condition 只会有一条分支真正执行，汇合节点永远只有一个就绪上游，于是 eino 的
+  「values merge map duplicated key」在实际可表达的图里不再可达（该崩溃曾 5/5 复现）。
+  真正的并行 fan-out 仍留给阶段 10 的 `parallel` / `merge` 节点（需把全局 state 从数据流里摘出去）。
+- **workflow 执行接入 chat 轨迹 ✅（2026-11-24，纯前端）**——对话里 workflow 作为工具调用后，轨迹的
+  「执行片段」展开 tool span 会看到「查看工作流执行 #id」，点开是抽屉：执行状态 / 耗时 / 节点时间线
+  （含 `↳` 子 span 的耗时与 tokens）/ 总用量 / `output_json`。数据全靠已有接口（tool span
+  `meta.execution_id` → `GET /workflow/execution/detail` + `/spans`），**不动 trace_span 结构、
+  不新增接口**（「一棵树」的方案留给阶段 10 与 `agent` 节点统一）。已知边界：进行中那一轮要等落库
+  刷新才有入口（SSE `tool.result` 不带 refID）。
+- **M5 校验分层 ✅（2026-11-24 定案 + 前端落地）**：节点面板只管本节点字段 → 画布关卡
+  （`validateGraph`）管拓扑（1 start / ≥1 end / 非 condition 不可分叉 / 无环）+ 跨节点变量引用 →
+  **保存宽松**（只校验 JSON 可解析，草稿允许半成品）、**发布 / 试运行严格**。试运行入口不再只弹第一条
+  错误：`test-run.tsx` 把完整清单列在左栏，每条带「定位」跳到画布对应节点。
+- **评测绑定 workflow ✅（2026-11-24，M5 最后一条验收项，实测 18 OK / 0 FAIL）**：`eval_dataset` 加
+  `target_type`(1 agent / 2 workflow) + `workflow_id`；`eval_run` 落快照（workflow 模式 `version_id` =
+  **commit_id**、`version` = `vN`）；`eval_result` 加 `workflow_execution_id` 供下钻。`runOneCase` 按
+  target 分叉到 `RunWorkflowSync(kind=Eval)`；case 的 `input` 约定为 JSON 对象（= start 节点入参），
+  判分器吃的是**工作流输出整段 JSON**。前端：建库时选「智能体 / 工作流」、工作流数据集不选版本
+  （用当前已发布版本）、用例输入带 JSON 校验、结果行可「查看工作流执行 #id」。
+  agent 老路径回归通过（`target_type` 默认 1）。**阶段 8 与阶段 9 至此真正闭环**。
+  「发布闸门」已补（`PublishWorkflow` 里 `ParseCanvas` + `Compile`）。
+- **删除保护 ✅（2026-11-25）**：`workflow_reference` 加 `refer_agent_id`（`refer_type=2` 时
+  `workflow_id` 恒 0），`application/agent` 保存时 `SyncAgentWorkflowRefs` 重写、删草稿时
+  `ClearAgentWorkflowRefs` 清理；工作流删除只读本表（`MetaDAO.CascadeDelete` 的 `CountInbound`
+  天然覆盖所有 refer_type），**workflow 域不依赖 agent 域**，环解开。历史数据由迁移脚本按
+  `single_agent_draft.workflow` 回填。实测：M5 端到端 **16 OK / 0 FAIL**（发布 → 挂载 → 对话触发
+  tool call → `workflow_execution kind=2` → 回答含 42 → tool span meta 带 execution_id；
+  评测绑定 workflow `pass_rate=1 / avg=100 / workflow_execution_id` 可下钻；未发布工作流发布被拒；
+  删被引用工作流 `1100000004`）+ 引用语义 **9 OK / 0 FAIL**（挂 1→1 行、挂 2→2 行、摘除→1 行、
+  删 agent 后清空、摘除后工作流可删）。踩过的坑：`referDo2Po` / `referPo2Do` 漏映射
+  `ReferAgentID` → 写库落 0、`ReplaceAgentRefs` 永远删不到（脏行累积、摘除后仍拦删除），补两行后
+  清理 `refer_type=2 AND refer_agent_id=0` 的脏行并重跑回填。
+- M5 剩余：`workflow_reference` 的**出边重算**（workflow → workflow，`SaveDraft` 时按画布重算）
+  —— 已定随阶段 10 的 `sub_workflow` 节点一起做。
 
 **验收标准**：原验收保留——编排「LLM → 知识检索 → LLM」三节点流，试运行、发布、对话中作为
 智能体的工作流能力被调用，全程执行轨迹可查；**新增**——能对画布工作流跑一次阶段 8 的评测套件，
 两个体系第一次闭环。
+
+- **阶段 9 收尾（2026-11-25，本阶段最后一轮）**：
+  - 最终回归：节点链路（M3/M4）**41 OK / 0 FAIL**（新增 http 4xx 负向）、M5 **16 OK / 0 FAIL**、
+    引用语义 **8~9 OK / 0 FAIL**。http 正向用例从 `api.github.com/zen` 换成 `httpbin.org/json`
+    （GitHub 对共享出口 IP 限流 403，会让验收假红）。
+  - 踩坑第三次：`workflow_execution.status` / `node_execution.status` 在本地库上有 `DEFAULT 1`
+    （`docker/init` 的 SQL 里没有 → 库被旧脚本/手工改过），重新生成 model 时把 `default:1` 抄回
+    gorm tag，`Create` 用 default 替换零值 → running(0) 落库即 success(1)：`Finish` 的
+    `WHERE status=running` 与 `UpdateInput` 同时失效（症状：`/run` 后 0.01s 就 status=1、
+    `finished_at=0`、节点行只有 start）。修法 = 两列 `DROP DEFAULT` + 重新生成两个 model。
+    **防复发**：生成流程里加一条断言（生成后 grep `column:status.*default:`，命中即失败）。
+  - 前端收尾：技能选择器只列**已发布**工作流（条目带 `已发布 · vN`）；已挂载但后来被取消发布/
+    被删的工作流标「未发布，对话里不会生效」；轨迹台账把 `workflow{id}` 显示为「工作流 #id」。
+
+  - 阶段 9 余账（**已定：留到阶段 13 收尾后统一补，不阻塞阶段 10**）：
+    ①`http` 节点缺 SSRF 防护（私网/回环/重定向/环境代理），当前只有 scheme + 方法白名单 + 超时 +
+    256KB 截断；②`domain/workflow/executor` 无单测（`eino_test.go` 在流式提交里被删，
+    `vars` / `node_config` 也缺），是之后动执行器时的回归网。
+  - 可选加固（同样留到最后）：`types/ddl` 生成流程加断言「生成后不允许出现 `column:status.*default:`」，
+    防第三次同类坑。
 
 ---
 

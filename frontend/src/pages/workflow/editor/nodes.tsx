@@ -1,22 +1,28 @@
-/* eslint-disable react-hooks/rules-of-hooks -- FlowGram 的 formMeta.render 会被框架当作组件渲染（官方 demo 同款用法），在 render 内调用 hooks 是合法的 */
 import {
   Field,
-  FieldArray,
   type FormMeta,
   useNodeRender,
 } from '@flowgram.ai/free-layout-editor';
-import { Button, Checkbox, Input, InputNumber, Select } from 'antd';
-import {
-  DeleteOutlined,
-  PlusOutlined,
-  QuestionCircleOutlined,
-} from '@ant-design/icons';
-import { useQuery } from '@tanstack/react-query';
-import { McFormContent, McFormHeader, McFormItem } from './materials';
-import { VariableTextarea } from './variable-textarea';
+import { Input } from 'antd';
+import { QuestionCircleOutlined } from '@ant-design/icons';
+import { McFormContent, McFormHeader } from './materials';
 import { WorkflowNodeType } from './nodes/constants';
-import { modelApi } from '@/service/model';
-import { skillApi } from '@/service/skill';
+import {
+  CodeSummary,
+  ConditionSummary,
+  DatabaseSummary,
+  EndSummary,
+  HttpSummary,
+  IntentSummary,
+  KnowledgeSummary,
+  LlmSummary,
+  MessageSummary,
+  PluginSummary,
+  StartSummary,
+  TextSummary,
+  VariableAggSummary,
+  VariableAssignSummary,
+} from './node-summary';
 
 /** 节点注册表（对 FlowGram WorkflowNodeRegistry 的宽松封装，便于学习版维护） */
 export interface FlowNodeRegistry {
@@ -30,177 +36,6 @@ export interface FlowNodeRegistry {
 const titleValidate = {
   title: ({ value }: { value?: string }) => (value ? undefined : '标题必填'),
 };
-
-/** 节点内通用的小输入（Field 受控封装，降低样板） */
-function TextField({
-  name,
-  placeholder,
-}: {
-  name: string;
-  placeholder?: string;
-}) {
-  return (
-    <Field name={name}>
-      {({ field: { value, onChange } }) => (
-        <Input
-          size="small"
-          placeholder={placeholder}
-          value={(value as string) ?? ''}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      )}
-    </Field>
-  );
-}
-
-function NumberField({
-  name,
-  min,
-  max,
-  step,
-}: {
-  name: string;
-  min?: number;
-  max?: number;
-  step?: number;
-}) {
-  return (
-    <Field name={name}>
-      {({ field: { value, onChange } }) => (
-        <InputNumber
-          size="small"
-          min={min}
-          max={max}
-          step={step}
-          value={(value as number) ?? undefined}
-          onChange={(v) => onChange(v)}
-          style={{ width: '100%' }}
-        />
-      )}
-    </Field>
-  );
-}
-
-/** OptionsField：字符串选项的下拉（值来自远程/静态列表） */
-function OptionsField({
-  name,
-  options,
-  placeholder,
-}: {
-  name: string;
-  options: { value: string; label: string }[];
-  placeholder?: string;
-}) {
-  return (
-    <Field name={name}>
-      {({ field: { value, onChange } }) => (
-        <Select
-          size="small"
-          allowClear
-          placeholder={placeholder}
-          value={(value as string) || undefined}
-          onChange={(v) => onChange(v ?? '')}
-          options={options}
-          style={{ width: '100%' }}
-        />
-      )}
-    </Field>
-  );
-}
-
-/** 开始节点的输入参数 KV 编辑 */
-function InputsField() {
-  return (
-    <FieldArray name="inputs">
-      {({ field: { value, onChange } }) => {
-        const list =
-          (value as { name?: string; type?: string; required?: boolean }[]) ??
-          [];
-        return (
-          <div className="mc-kv-list">
-            {list.map((item, idx) => (
-              <div key={idx} className="mc-kv-row">
-                <Input
-                  size="small"
-                  placeholder="变量名"
-                  value={item?.name ?? ''}
-                  onChange={(e) => {
-                    const next = [...list];
-                    next[idx] = { ...next[idx], name: e.target.value };
-                    onChange(next);
-                  }}
-                />
-                <Select
-                  size="small"
-                  style={{ width: 84 }}
-                  value={item?.type ?? 'string'}
-                  onChange={(v) => {
-                    const next = [...list];
-                    next[idx] = { ...next[idx], type: v };
-                    onChange(next);
-                  }}
-                  options={[
-                    { value: 'string', label: 'string' },
-                    { value: 'number', label: 'number' },
-                    { value: 'boolean', label: 'bool' },
-                  ]}
-                />
-                <Checkbox
-                  checked={item?.required ?? false}
-                  onChange={(e) => {
-                    const next = [...list];
-                    next[idx] = { ...next[idx], required: e.target.checked };
-                    onChange(next);
-                  }}
-                >
-                  必填
-                </Checkbox>
-                <Button
-                  size="small"
-                  type="text"
-                  danger
-                  icon={<DeleteOutlined />}
-                  onClick={() => onChange(list.filter((_, i) => i !== idx))}
-                />
-              </div>
-            ))}
-            <Button
-              size="small"
-              block
-              type="dashed"
-              icon={<PlusOutlined />}
-              onClick={() => onChange([...list, { name: '', required: false }])}
-            >
-              添加参数
-            </Button>
-          </div>
-        );
-      }}
-    </FieldArray>
-  );
-}
-
-/** 需要模型选项的节点表单里拉取已启用模型 */
-function useModelOptions() {
-  const { data: models = [] } = useQuery({
-    queryKey: ['models'],
-    queryFn: modelApi.list,
-  });
-  return models
-    .filter((m) => m.status === 1)
-    .map((m) => ({ value: m.model_id, label: m.display_name || m.name }));
-}
-
-function useSkillOptions(kind: 'plugin' | 'knowledge' | 'database') {
-  const { data: resources } = useQuery({
-    queryKey: ['skills'],
-    queryFn: skillApi.resources,
-  });
-  return (resources?.[kind] ?? []).map((r) => ({
-    value: String(r.id),
-    label: r.name,
-  }));
-}
 
 /** 节点内当前选中值的只读展示辅助（结束节点引用上游变量名用） */
 function NodeHint({ text }: { text: string }) {
@@ -226,7 +61,7 @@ export const startNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="输入参数">{<InputsField />}</McFormItem>
+          <StartSummary />
         </McFormContent>
       </>
     ),
@@ -249,12 +84,7 @@ export const endNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="输出变量">
-            <TextField
-              name="outputs"
-              placeholder="如 answer（P2 接变量面板）"
-            />
-          </McFormItem>
+          <EndSummary />
           <NodeHint text="结束节点输出工作流最终结果" />
         </McFormContent>
       </>
@@ -272,33 +102,15 @@ export const llmNodeRegistry: FlowNodeRegistry = {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
   },
   formMeta: {
-    render: () => {
-      const modelOptions = useModelOptions();
-      return (
-        <>
-          <McFormHeader />
-          <McFormContent>
-            <McFormItem label="模型">
-              <OptionsField
-                name="model_id"
-                options={modelOptions}
-                placeholder="选择模型"
-              />
-            </McFormItem>
-            <McFormItem label="提示词（输入 {{ 引用上游变量）">
-              <VariableTextarea
-                name="prompt"
-                rows={4}
-                placeholder="你是天气分析助手…根据 {{city}} 给出建议"
-              />
-            </McFormItem>
-            <McFormItem label="温度">
-              <NumberField name="temperature" min={0} max={1} step={0.1} />
-            </McFormItem>
-          </McFormContent>
-        </>
-      );
-    },
+    // Dify 风格摘要卡：画布只读展示，编辑进右侧面板
+    render: () => (
+      <>
+        <McFormHeader />
+        <McFormContent>
+          <LlmSummary />
+        </McFormContent>
+      </>
+    ),
     validate: titleValidate,
   },
 };
@@ -309,31 +121,14 @@ export const pluginNodeRegistry: FlowNodeRegistry = {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
   },
   formMeta: {
-    render: () => {
-      const options = useSkillOptions('plugin');
-      return (
-        <>
-          <McFormHeader />
-          <McFormContent>
-            <McFormItem label="插件">
-              <OptionsField
-                name="plugin_id"
-                options={options}
-                placeholder="选择插件"
-              />
-            </McFormItem>
-            <McFormItem label="调用参数 JSON（输入 {{ 引用）">
-              <VariableTextarea
-                name="params"
-                rows={3}
-                mono
-                placeholder='{"city": "{{city}}"}'
-              />
-            </McFormItem>
-          </McFormContent>
-        </>
-      );
-    },
+    render: () => (
+      <>
+        <McFormHeader />
+        <McFormContent>
+          <PluginSummary />
+        </McFormContent>
+      </>
+    ),
     validate: titleValidate,
   },
 };
@@ -348,9 +143,7 @@ export const conditionNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="条件表达式（满足则走 if 分支）">
-            <TextField name="expression" placeholder="如 lines.length >= 3" />
-          </McFormItem>
+          <ConditionSummary />
         </McFormContent>
       </>
     ),
@@ -368,28 +161,7 @@ export const codeNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="语言">
-            <OptionsField
-              name="language"
-              options={[
-                { value: 'javascript', label: 'JavaScript' },
-                { value: 'python', label: 'Python' },
-              ]}
-            />
-          </McFormItem>
-          <McFormItem label="代码（入口 main(inputs)）">
-            <Field name="code">
-              {({ field: { value, onChange } }) => (
-                <Input.TextArea
-                  size="small"
-                  rows={6}
-                  className="mc-code-input"
-                  value={(value as string) ?? ''}
-                  onChange={(e) => onChange(e.target.value)}
-                />
-              )}
-            </Field>
-          </McFormItem>
+          <CodeSummary />
         </McFormContent>
       </>
     ),
@@ -403,26 +175,14 @@ export const knowledgeNodeRegistry: FlowNodeRegistry = {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
   },
   formMeta: {
-    render: () => {
-      const options = useSkillOptions('knowledge');
-      return (
-        <>
-          <McFormHeader />
-          <McFormContent>
-            <McFormItem label="知识库">
-              <OptionsField
-                name="knowledge_id"
-                options={options}
-                placeholder="选择知识库"
-              />
-            </McFormItem>
-            <McFormItem label="召回数量 Top K">
-              <NumberField name="top_k" min={1} max={20} step={1} />
-            </McFormItem>
-          </McFormContent>
-        </>
-      );
-    },
+    render: () => (
+      <>
+        <McFormHeader />
+        <McFormContent>
+          <KnowledgeSummary />
+        </McFormContent>
+      </>
+    ),
     validate: titleValidate,
   },
 };
@@ -433,34 +193,14 @@ export const databaseNodeRegistry: FlowNodeRegistry = {
     defaultPorts: [{ type: 'input' }, { type: 'output' }],
   },
   formMeta: {
-    render: () => {
-      const options = useSkillOptions('database');
-      return (
-        <>
-          <McFormHeader />
-          <McFormContent>
-            <McFormItem label="数据表">
-              <OptionsField
-                name="database_id"
-                options={options}
-                placeholder="选择数据表"
-              />
-            </McFormItem>
-            <McFormItem label="操作">
-              <OptionsField
-                name="operation"
-                options={[
-                  { value: 'query', label: '查询' },
-                  { value: 'insert', label: '插入' },
-                  { value: 'update', label: '更新' },
-                  { value: 'delete', label: '删除' },
-                ]}
-              />
-            </McFormItem>
-          </McFormContent>
-        </>
-      );
-    },
+    render: () => (
+      <>
+        <McFormHeader />
+        <McFormContent>
+          <DatabaseSummary />
+        </McFormContent>
+      </>
+    ),
     validate: titleValidate,
   },
 };
@@ -475,19 +215,7 @@ export const intentNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="意图列表（每行一个，命中后走对应分支）">
-            <Field name="intents">
-              {({ field: { value, onChange } }) => (
-                <Input.TextArea
-                  size="small"
-                  rows={3}
-                  value={(value as string) ?? ''}
-                  onChange={(e) => onChange(e.target.value)}
-                  placeholder={'查天气\n查订单\n闲聊'}
-                />
-              )}
-            </Field>
-          </McFormItem>
+          <IntentSummary />
         </McFormContent>
       </>
     ),
@@ -505,13 +233,7 @@ export const textNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="模板（输入 {{ 引用上游变量）">
-            <VariableTextarea
-              name="template"
-              rows={3}
-              placeholder="{{city}} 的天气是 {{weather}}"
-            />
-          </McFormItem>
+          <TextSummary />
         </McFormContent>
       </>
     ),
@@ -529,12 +251,7 @@ export const variableAssignNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="变量名">
-            <TextField name="variable" placeholder="如 user_city" />
-          </McFormItem>
-          <McFormItem label="赋值（输入 {{ 引用上游变量）">
-            <VariableTextarea name="value" rows={2} placeholder="{{city}}" />
-          </McFormItem>
+          <VariableAssignSummary />
         </McFormContent>
       </>
     ),
@@ -552,22 +269,7 @@ export const variableAggNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="聚合策略">
-            <OptionsField
-              name="strategy"
-              options={[
-                { value: 'first', label: '取第一个非空' },
-                { value: 'concat', label: '拼接' },
-              ]}
-            />
-          </McFormItem>
-          <McFormItem label="来源变量（输入 {{ 引用，逗号分隔）">
-            <VariableTextarea
-              name="sources"
-              rows={2}
-              placeholder="{{answer}}, {{body}}"
-            />
-          </McFormItem>
+          <VariableAggSummary />
         </McFormContent>
       </>
     ),
@@ -585,33 +287,7 @@ export const httpNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="方法">
-            <OptionsField
-              name="method"
-              options={[
-                { value: 'GET', label: 'GET' },
-                { value: 'POST', label: 'POST' },
-                { value: 'PUT', label: 'PUT' },
-                { value: 'DELETE', label: 'DELETE' },
-              ]}
-            />
-          </McFormItem>
-          <McFormItem label="URL（输入 {{ 引用上游变量）">
-            <VariableTextarea
-              name="url"
-              rows={2}
-              mono
-              placeholder="https://api.example.com/{{city}}"
-            />
-          </McFormItem>
-          <McFormItem label="请求体 JSON（POST/PUT，输入 {{ 引用）">
-            <VariableTextarea
-              name="body"
-              rows={3}
-              mono
-              placeholder='{"q": "{{city}}"}'
-            />
-          </McFormItem>
+          <HttpSummary />
         </McFormContent>
       </>
     ),
@@ -629,13 +305,38 @@ export const messageNodeRegistry: FlowNodeRegistry = {
       <>
         <McFormHeader />
         <McFormContent>
-          <McFormItem label="消息内容（输入 {{ 引用上游变量，发送给用户）">
-            <VariableTextarea
-              name="content"
-              rows={3}
-              placeholder="正在为您查询 {{city}} 的天气…"
-            />
-          </McFormItem>
+          <MessageSummary />
+        </McFormContent>
+      </>
+    ),
+    validate: titleValidate,
+  },
+};
+
+export const noteNodeRegistry: FlowNodeRegistry = {
+  type: WorkflowNodeType.Note,
+  meta: {
+    // 无端口：便签不参与连线；executor 子树也不含它（见 service/workflow toCanvasDoc）
+    defaultPorts: [],
+    deleteDisable: false,
+  },
+  formMeta: {
+    render: () => (
+      <>
+        <McFormHeader />
+        <McFormContent>
+          <Field name="content">
+            {({ field: { value, onChange } }) => (
+              <Input.TextArea
+                size="small"
+                rows={4}
+                className="mc-note-input"
+                value={(value as string) ?? ''}
+                onChange={(e) => onChange(e.target.value)}
+                placeholder="写点备注…"
+              />
+            )}
+          </Field>
         </McFormContent>
       </>
     ),
@@ -658,6 +359,7 @@ export const nodeRegistries: FlowNodeRegistry[] = [
   variableAggNodeRegistry,
   httpNodeRegistry,
   messageNodeRegistry,
+  noteNodeRegistry,
 ];
 
 /** 未注册类型节点的兜底表单 */

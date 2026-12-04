@@ -8,6 +8,7 @@ include "./knowledge/knowledge.thrift"
 include "./prompt/prompt.thrift"
 include "./observability/observability.thrift"
 include "./eval/eval.thrift"
+include "./workflow/workflow.thrift"
 
 
 namespace go minicoze
@@ -35,4 +36,7 @@ service PromptService extends prompt.PromptService {
 }
 
 service ObservabilityService extends observability.ObservabilityService {
+}
+
+service WorkflowService extends workflow.WorkflowService {
 }

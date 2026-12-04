@@ -41,6 +41,8 @@ struct EvalDataset {
     9: optional i16 mode                                  // 1 = 对话评测（端到端） / 2 = 检索评测
     10: optional list<string> knowledge_ids (agw.js_conv = "str", api.js_conv = "true") // mode=2 时检索哪几个知识库
     11: optional EvalRetrievalConfig retrieval            // mode=2 的检索参数（随 run 冻结进 RunConfig）
+    12: optional i16 target_type   // 1 = agent（缺省）/ 2 = workflow
+    13: optional i64 workflow_id (agw.js_conv = "str", api.js_conv = "true") // target_type=2 时必填
 }
 
 struct EvalCase {
@@ -80,6 +82,8 @@ struct CreateEvalDatasetRequest {
     5: optional i16 mode                       // 1 对话评测（缺省）/ 2 检索评测；建库即定死，update 不支持改
     6: optional list<string> knowledge_ids (agw.js_conv = "str", api.js_conv = "true")  // mode=2 必填
     7: optional EvalRetrievalConfig retrieval  // mode=2 检索参数；缺省走后端内置（top_k=10 / k=5 / min_rerank=0.3）
+    8: optional i16 target_type   // 1 = agent（缺省）/ 2 = workflow
+    9: optional i64 workflow_id (agw.js_conv = "str", api.js_conv = "true")
 }
 
 struct CreateEvalDatasetResponse {
@@ -248,6 +252,7 @@ struct EvalResult {
     15: optional list<EvalRetrievalHit> retrieved          // top-k 命中（含标注相关度，用于下钻）
     16: optional i32 recall_hits                           // 本用例命中的相关 chunk 数
     17: optional i32 recall_total                          // 本用例标注的相关 chunk 数
+    18: optional i64 workflow_execution_id (agw.js_conv = "str", api.js_conv = "true") // 目标是 workflow 时用于下钻
 }
 
 struct EvalRunDetail {

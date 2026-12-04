@@ -1122,7 +1122,7 @@ const docTemplate = `{
                         "SessionAuth": []
                     }
                 ],
-                "description": "返回指定会话的历史消息,按创建时间升序;不传 limit 时后端兜底为 100 条。",
+                "description": "返回指定会话的历史消息,按创建时间升序;不传 pagination 时后端兜底为 100 条。",
                 "produces": [
                     "application/json"
                 ],
@@ -1141,7 +1141,7 @@ const docTemplate = `{
                     {
                         "type": "integer",
                         "description": "返回条数上限,默认 100",
-                        "name": "limit",
+                        "name": "pagination",
                         "in": "query"
                     }
                 ],
@@ -1174,7 +1174,7 @@ const docTemplate = `{
                         "SessionAuth": []
                     }
                 ],
-                "description": "以 run(一次执行)为单位返回会话的执行记录,含状态、模型信息、首 token / 完成 / 失败时刻、\ntoken 用量与每轮消息;不传 limit 时后端兜底为 50 条。\ncurrent_section_only 用于在「清空历史」后只查看当前 section(默认 false,返回全部历史)。",
+                "description": "以 run(一次执行)为单位返回会话的执行记录,含状态、模型信息、首 token / 完成 / 失败时刻、\ntoken 用量与每轮消息;不传 pagination 时后端兜底为 50 条。\ncurrent_section_only 用于在「清空历史」后只查看当前 section(默认 false,返回全部历史)。",
                 "produces": [
                     "application/json"
                 ],
@@ -1193,7 +1193,7 @@ const docTemplate = `{
                     {
                         "type": "integer",
                         "description": "返回条数上限,默认 50",
-                        "name": "limit",
+                        "name": "pagination",
                         "in": "query"
                     },
                     {

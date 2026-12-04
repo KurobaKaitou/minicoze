@@ -77,6 +77,23 @@
   font-size: 11px;
   font-weight: 600;
   color: var(--mc-text-tertiary);
+  cursor: pointer;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wf-palette-caret {
+  font-size: 9px;
+  color: var(--mc-text-tertiary);
+}
+
+.wf-palette-empty {
+  padding: 16px 6px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
 }
 
 .wf-palette-item {
@@ -103,7 +120,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: 12px;
+  color: #fff;
   flex-shrink: 0;
 }
 
@@ -112,6 +130,8 @@
   width: 320px;
   background: var(--mc-bg-container);
   border: 1px solid var(--mc-border);
+  /* 类型色左描边（颜色由 base-node 按节点类型 inline 写入） */
+  border-left: 3px solid var(--mc-border);
   border-radius: 4px;
   overflow: visible;
   display: flex;
@@ -120,8 +140,8 @@
   transition: border-color 0.15s;
 }
 
-.mc-node.is-wide {
-  width: 360px;
+.mc-node.is-compact {
+  width: 248px;
 }
 
 .mc-node:hover {
@@ -133,6 +153,24 @@
   box-shadow:
     0 0 0 2px var(--mc-primary-bg),
     0 4px 12px rgb(81 71 229 / 18%);
+}
+
+/* 试运行结果高亮（data-run-status 由 base-node 写入，状态值来自 run-status store） */
+.mc-node[data-run-status='running'] {
+  border-color: var(--mc-primary);
+}
+
+.mc-node[data-run-status='success'] {
+  border-color: var(--mc-success);
+}
+
+.mc-node[data-run-status='failed'] {
+  border-color: var(--mc-error);
+}
+
+.mc-node[data-run-status='skipped'] {
+  border-color: var(--mc-border-strong);
+  opacity: 0.6;
 }
 
 .mc-form-header {
@@ -246,22 +284,198 @@
   opacity: 0.7;
 }
 
-/* ---------- 试运行抽屉（常驻右侧面板） ---------- */
-.testrun-panel {
-  width: 340px;
+/* ---------- Dify 风格摘要卡（llm/knowledge/plugin/code/http/intent/database） ---------- */
+.mc-sum {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.mc-sum-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mc-sum-label {
+  font-size: 10px;
+  color: var(--mc-text-tertiary);
+  letter-spacing: 0.02em;
+}
+
+.mc-sum-value {
+  font-size: 12px;
+  color: var(--mc-text);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.mc-sum-empty {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+  font-style: normal;
+}
+
+.mc-sum-preview {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--mc-text-secondary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.mc-sum-preview.mono {
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 11px;
+}
+
+.mc-var-chip {
+  display: inline-block;
+  padding: 0 5px;
+  margin: 0 1px;
+  border-radius: 3px;
+  background: var(--mc-primary-bg);
+  color: var(--mc-primary);
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.mc-sum-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mc-sum-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 6px;
+  border: 1px solid var(--mc-border);
+  border-radius: 3px;
+  background: var(--mc-fill-quaternary);
+  font-size: 11px;
+  color: var(--mc-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-sum-method {
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 6px;
+  margin: 0;
+}
+
+/* 条件分支摘要行 */
+.mc-sum-branch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border: 1px solid var(--mc-border);
+  border-radius: 3px;
+  background: var(--mc-fill-quaternary);
+  font-size: 11px;
+  min-width: 0;
+}
+
+.mc-sum-branch-target {
+  font-weight: 600;
+  color: var(--mc-text);
   flex-shrink: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-sum-branch-cond {
+  color: var(--mc-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 便签节点（editor-only，暖色便签底，亮暗双主题 token） ---------- */
+[data-node-type='note'] {
+  background: var(--mc-warning-bg);
+  border-color: var(--mc-warning);
+}
+
+[data-node-type='note'] .mc-form-header {
+  background: transparent;
+  border-bottom: 1px solid var(--mc-warning);
+}
+
+[data-node-type='note'] .mc-note-input,
+[data-node-type='note'] .mc-note-input textarea {
+  background: transparent;
+}
+
+[data-node-type='note'] .mc-note-input textarea {
+  font-size: 12px;
+  resize: none;
+}
+
+/* ---------- 变量补全浮层：按上游节点分组 + 类型徽标 ---------- */
+.mc-var-group-title {
+  padding: 5px 10px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--mc-text-tertiary);
+  border-top: 1px solid var(--mc-border);
+  margin-top: 2px;
+}
+
+.mc-var-menu > div:first-child > .mc-var-group-title {
+  border-top: none;
+  margin-top: 0;
+}
+
+.mc-var-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.mc-var-type {
+  font-style: normal;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: var(--mc-fill-quaternary);
+  border: 1px solid var(--mc-border);
+  color: var(--mc-text-tertiary);
+  font-size: 10px;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+}
+
+/* ---------- 预览面板（Dify 同款：右侧滑出，预览打开时画布右缩让位） ---------- */
+.testrun-dock {
+  position: fixed;
+  top: 52px;
+  right: 0;
+  bottom: 0;
+  width: 420px;
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--mc-border);
   background: var(--mc-bg-container);
-  z-index: 5;
+  z-index: 100; /* 低于节点配置 Drawer（antd 1000），两者同时打开时 antd push 负责错位 */
 }
 
-.testrun-panel-head {
+.testrun-dock-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 44px;
+  height: 40px;
   padding: 0 8px 0 14px;
   flex-shrink: 0;
   border-bottom: 1px solid var(--mc-border);
@@ -269,11 +483,29 @@
   font-weight: 600;
 }
 
-.testrun-panel-body {
+.testrun-dock-body {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+}
+
+.testrun-dock-columns {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.testrun-dock-left {
+  flex-shrink: 0;
   padding: 14px;
+  border-bottom: 1px solid var(--mc-border);
+}
+
+.testrun-dock-right {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .testrun-node-duration {
@@ -282,6 +514,159 @@
   font-size: 11px;
   color: var(--mc-text-tertiary);
   font-variant-numeric: tabular-nums;
+}
+
+/* LLM 节点流式输出（打字机）：只显示「过程中」的增量，节点终态后由「输出」接替 */
+.testrun-node-delta {
+  margin: 8px 0 0;
+  padding: 8px;
+  border-radius: 4px;
+  border-left: 2px solid var(--mc-primary);
+  background: var(--mc-fill-quaternary);
+  font-size: 11px;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.testrun-node-delta-caret {
+  display: inline-block;
+  width: 6px;
+  height: 11px;
+  margin-left: 1px;
+  vertical-align: text-bottom;
+  background: var(--mc-primary);
+  animation: testrun-delta-blink 1s steps(2, start) infinite;
+}
+
+@keyframes testrun-delta-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* M4：节点耗时条（相对整次执行起止的偏移 + 长度） */
+.testrun-node-timeline {
+  position: relative;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: var(--mc-fill-quaternary);
+  overflow: hidden;
+}
+
+.testrun-node-timeline > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--mc-primary);
+  opacity: 0.5;
+}
+
+.testrun-node.succeeded .testrun-node-timeline > span {
+  background: var(--mc-success);
+  opacity: 0.6;
+}
+
+.testrun-node.failed .testrun-node-timeline > span {
+  background: var(--mc-error);
+  opacity: 0.7;
+}
+
+/* M4：节点轨迹（node span + 子 span，如一次 llm 调用） */
+.testrun-node-spans {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--mc-fill-quaternary);
+}
+
+.testrun-node-span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--mc-text-secondary);
+}
+
+.testrun-node-span.child {
+  padding-left: 14px;
+  color: var(--mc-text-tertiary);
+}
+
+.testrun-node-span-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.testrun-node-span-meta {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 时间线定位按钮 + 输出折叠开关 */
+.testrun-node-locate,
+.testrun-node-output-toggle {
+  color: var(--mc-text-tertiary);
+}
+
+.testrun-node-locate:hover,
+.testrun-node-output-toggle:hover {
+  color: var(--mc-primary);
+}
+
+.testrun-node-output-toggle {
+  margin-top: 4px;
+  padding: 0;
+  height: 20px;
+  font-size: 11px;
+  gap: 2px;
+}
+
+/* 试运行表单模式（按开始节点声明生成的控件） */
+.testrun-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.testrun-form-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.testrun-form-name {
+  width: 96px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+}
+
+.testrun-form-req {
+  color: var(--mc-error);
+  margin-right: 2px;
+}
+
+/* 详情 Drawer 里「仅画布可配」的提示 */
+.mc-drawer-hint {
+  padding: 8px 10px;
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  background: var(--mc-fill-quaternary);
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+  line-height: 1.6;
+  margin-bottom: 12px;
 }
 
 .testrun-node-error {
@@ -300,6 +685,24 @@
 .testrun-node-error .ant-btn {
   margin-left: auto;
   flex-shrink: 0;
+}
+
+/* 节点降级告警（变量未解析 / 检索无命中），保持扁平：1px 边框 + 浅底，无阴影 */
+.testrun-node-warnings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.testrun-node-warning {
+  padding: 1px 6px;
+  border: 1px solid var(--mc-warning);
+  border-radius: 4px;
+  background: var(--mc-warning-bg);
+  font-size: 11px;
+  color: var(--mc-warning);
+  overflow-wrap: break-word;
 }
 
 .testrun-section {
@@ -386,7 +789,7 @@
   overflow-wrap: break-word;
 }
 
-/* ---------- 节点 hover 工具条 ---------- */
+/* ---------- 节点 hover 工具条（hover/选中常显，Dify 同款） ---------- */
 .mc-node-toolbar {
   position: absolute;
   top: -30px;
@@ -398,6 +801,17 @@
   border-radius: 4px;
   padding: 0 2px;
   z-index: 3;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.15s,
+    visibility 0.15s;
+}
+
+.mc-node:hover ~ .mc-node-toolbar,
+.mc-node-toolbar.visible {
+  opacity: 1;
+  visibility: visible;
 }
 
 /* ---------- 添加节点面板（拖线松手弹出） ---------- */
@@ -439,6 +853,7 @@
 .node-add-panel-icon {
   width: 22px;
   height: 22px;
+  color: #fff;
   border-radius: 3px;
   display: flex;
   align-items: center;
@@ -484,6 +899,74 @@
   min-width: 0;
   height: 100%;
   position: relative;
+}
+
+/* 右侧面板打开时的让位（minimap 插件是 fixed 视口右下 inline 定位，!important 覆盖）：
+   从左至右 minimap → 节点配置面板(460) → 预览面板(420) */
+/* 节点面板打开时画布同样右缩（与预览一致）：minimap/缩放条跟随画布右缘让位 */
+.wf-body.panel-open .wf-canvas-wrap {
+  margin-right: 460px;
+}
+
+.wf-body.testrun-open .wf-canvas-wrap {
+  margin-right: 420px;
+}
+
+.wf-body.panel-open.testrun-open .wf-canvas-wrap {
+  margin-right: 880px;
+}
+
+.wf-body.testrun-open .minimap-container {
+  right: 450px !important;
+}
+
+.wf-body.panel-open .minimap-container {
+  right: 490px !important;
+}
+
+.wf-body.panel-open.testrun-open .minimap-container {
+  right: 910px !important;
+}
+
+/* 节点配置面板：与预览面板完全同款的自定义 fixed 面板
+   （替换 antd Drawer：portal + 动画 + z 1000 曾导致层级不平/打开抖动卡顿） */
+.node-config-panel {
+  position: fixed;
+  top: 52px;
+  right: 0;
+  bottom: 0;
+  width: 460px;
+  display: flex;
+  flex-direction: column;
+  background: var(--mc-bg-container);
+  border-left: 1px solid var(--mc-border);
+  border-right: 1px solid var(--mc-border);
+  z-index: 100; /* 与预览面板平级 */
+}
+
+/* 预览面板（420px）同时打开时整体左移让出右缘（从左至右 minimap→节点面板→预览） */
+.node-config-panel.shifted {
+  right: 420px;
+}
+
+.node-config-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 0 8px 0 14px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--mc-border);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.node-config-panel-body {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* ---------- 变量自动补全 ---------- */
@@ -641,10 +1124,54 @@
   color: var(--mc-text-tertiary);
 }
 
-/* ---------- 画布工具条 ---------- */
-.canvas-toolbar {
+/* ---------- 画布悬浮工具条（左上：模式/添加/注释/整理） ---------- */
+.canvas-float-bar {
   position: absolute;
+  top: 50%;
   left: 12px;
+  z-index: 20;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: var(--mc-bg-container);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  box-shadow: var(--mc-shadow);
+}
+
+.canvas-float-bar .float-bar-btn {
+  width: 32px;
+  height: 32px;
+  color: var(--mc-text-secondary);
+}
+
+.canvas-float-bar .float-bar-btn.active {
+  color: var(--mc-primary);
+  background: var(--mc-primary-bg);
+}
+
+.float-bar-note-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* 节点选择弹层（工具条「+」弹出；分组行复用 wf-palette-* 样式） */
+.node-picker {
+  width: 240px;
+}
+
+.node-picker-body {
+  max-height: 320px;
+  margin-top: 8px;
+  overflow: auto;
+}
+
+/* ---------- 画布右下 cluster（撤销重做/缩放/适应） ---------- */
+.canvas-zoom-cluster {
+  position: absolute;
+  right: 12px;
   bottom: 12px;
   z-index: 20;
   display: flex;
@@ -656,12 +1183,15 @@
   padding: 2px 6px;
 }
 
+.canvas-zoom-cluster .ant-btn {
+  padding-inline: 6px;
+}
+
 .canvas-toolbar-zoom {
   min-width: 44px;
   text-align: center;
   font-size: 12px;
   color: var(--mc-text-secondary);
-  cursor: pointer;
   font-variant-numeric: tabular-nums;
 }
 
@@ -671,3 +1201,288 @@
   background: var(--mc-border);
   margin: 0 4px;
 }
+
+/* ---------- 便签放置模式 ---------- */
+.wf-canvas-wrap.note-placing .wf-canvas {
+  cursor: crosshair;
+}
+
+.note-placing-tip {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  z-index: 30;
+  padding: 6px 14px;
+  font-size: 12px;
+  color: var(--mc-primary);
+  background: var(--mc-primary-bg);
+  border: 1px solid var(--mc-primary);
+  border-radius: 4px;
+  transform: translateX(-50%);
+}
+
+/* ---------- 便签色卡（data-note-color 由 base-node 写入） ---------- */
+.mc-node[data-node-type='note'][data-note-color='yellow'] {
+  background: #fffbe6;
+}
+
+.mc-node[data-node-type='note'][data-note-color='green'] {
+  background: #f0faf1;
+}
+
+.mc-node[data-node-type='note'][data-note-color='blue'] {
+  background: #f0f7ff;
+}
+
+.mc-node[data-node-type='note'][data-note-color='pink'] {
+  background: #fff1f3;
+}
+
+.mc-note-colors {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.mc-note-dot {
+  width: 12px;
+  height: 12px;
+  cursor: pointer;
+  border: 1px solid var(--mc-border-strong);
+  border-radius: 50%;
+}
+
+.mc-note-dot.dot-yellow {
+  background: #ffe58f;
+}
+
+.mc-note-dot.dot-green {
+  background: #b7eb8f;
+}
+
+.mc-note-dot.dot-blue {
+  background: #91caff;
+}
+
+.mc-note-dot.dot-pink {
+  background: #ffadd2;
+}
+
+/* ---------- 试运行状态角标（节点右上角） ---------- */
+.mc-run-badge {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  z-index: 5;
+  font-size: 15px;
+  line-height: 1;
+  background: var(--mc-bg-container);
+  border-radius: 50%;
+}
+
+.mc-run-badge.run-success {
+  color: var(--mc-success);
+}
+
+.mc-run-badge.run-failed {
+  color: var(--mc-error);
+}
+
+.mc-run-badge.run-running {
+  color: var(--mc-primary);
+}
+
+.mc-run-badge.run-skipped {
+  color: var(--mc-text-tertiary);
+}
+
+/* ---------- 非执行类型 badge ---------- */
+.mc-exec-badge {
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--mc-text-tertiary);
+  background: var(--mc-fill-quaternary);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+/* ---------- 检查清单 ---------- */
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.checklist-item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--mc-bg-subtle);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+.checklist-item-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.checklist-item-msg {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+}
+
+/* ---------- 条件摘要行（画布摘要卡内） ---------- */
+.mc-sum-branches {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+/* ---------- 面板辅助说明 ---------- */
+.mc-panel-hint {
+  margin: -8px 0 12px;
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+}
+
+/* 工具条「?」快捷操作说明 */
+.canvas-help-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 220px;
+}
+
+.canvas-help-row {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  align-items: baseline;
+}
+
+.canvas-help-row b {
+  color: var(--mc-primary);
+  font-weight: 600;
+  flex-shrink: 0;
+  min-width: 76px;
+}
+
+.canvas-help-row span {
+  color: var(--mc-text-secondary);
+}
+
+/* ---------- 空画布引导（只剩端点时显示；不拦截画布操作） ---------- */
+.canvas-guide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* 靠上放置：种子画布的 start→end 连线在中央，引导卡不与节点/连线重叠 */
+  justify-content: flex-start;
+  padding-top: 96px;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.canvas-guide-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mc-text-secondary);
+}
+
+.canvas-guide-sub {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+  margin-bottom: 8px;
+}
+
+.canvas-guide .ant-btn {
+  pointer-events: auto;
+}
+
+/* ---------- 端口（FlowGram 内置点，这里做主题化与 hover 反馈） ---------- */
+.workflow-port-render {
+  --g-workflow-port-color-primary: var(--mc-primary);
+  --g-workflow-port-color-secondary: #7b73f2;
+  --g-workflow-port-color-background: var(--mc-bg-container);
+}
+
+/* 节点 hover 时端口稍放大提示可连线（端口渲染为节点的兄弟元素） */
+.mc-node:hover ~ .workflow-port-render:not(.hovered) .bg:not(.hasError) {
+  transform: scale(0.6, 0.6);
+}
+
+/* ---------- 条件分支：出边 → 分支行（未配置件的行即 else） ---------- */
+.mc-branch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.mc-branch {
+  padding: 8px;
+  background: var(--mc-fill-quaternary);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+.mc-branch-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.mc-branch-target {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-branch-else-tag {
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+  background: var(--mc-bg-subtle);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+}
+
+.mc-branch-rule {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.mc-branch-hint {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+}
+
+/* 变量节点：名字校验提示 + 模板行（VarInner 在 flex 行里需撑满） */
+.mc-branch-error {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--mc-error);
+}
+
+.mc-var-row {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 4px;
+}
+
+/* touch: 刷新 HMR 时间戳，修复 css 模块 MIME 脏状态 */

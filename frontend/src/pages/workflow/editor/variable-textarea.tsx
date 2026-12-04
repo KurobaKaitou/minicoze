@@ -52,7 +52,11 @@ interface VarInnerProps {
   mono?: boolean;
 }
 
-function VarInner({
+/**
+ * 纯受控变量文本域（画布内联 Field 与右侧配置面板共用）：
+ * 面板用法 <Form.Item name=...><VarInner nodeId=... ctxDoc=... /></Form.Item>。
+ */
+export function VarInner({
   value,
   onChange,
   nodeId,
@@ -117,6 +121,13 @@ function VarInner({
           v.nodeTitle.toLowerCase().includes(menu.filter),
       )
     : [];
+  // 按上游节点分组（BFS 序近似按连线距离排序，近的组在前）
+  const groups: { title: string; items: UpstreamVar[] }[] = [];
+  for (const v of filtered) {
+    const last = groups[groups.length - 1];
+    if (last && last.title === v.nodeTitle) last.items.push(v);
+    else groups.push({ title: v.nodeTitle, items: [v] });
+  }
 
   return (
     <div className="mc-var-wrap">
@@ -129,24 +140,42 @@ function VarInner({
         onChange={handleChange}
         className={mono ? 'mc-code-input' : undefined}
       />
-      {menu && (
-        <div className="mc-var-menu">
-          {filtered.length > 0 ? (
-            filtered.map((v, i) => (
-              <div
-                key={`${v.nodeId}-${v.name}-${i}`}
-                className="mc-var-item"
-                onClick={() => pick(v.name)}
-              >
-                <b>{'{{' + v.name + '}}'}</b>
+      {menu && <VarMenu groups={groups} onPick={pick} />}
+    </div>
+  );
+}
+
+/** 补全浮层：按上游节点分组 + 类型徽标（抽成子组件，避免在渲染闭包里碰 ref） */
+function VarMenu({
+  groups,
+  onPick,
+}: {
+  groups: { title: string; items: UpstreamVar[] }[];
+  onPick: (name: string) => void;
+}) {
+  if (groups.length === 0) {
+    return <div className="mc-var-item mc-var-empty">没有可引用的上游变量</div>;
+  }
+  return (
+    <div className="mc-var-menu">
+      {groups.map((g) => (
+        <div key={g.title}>
+          <div className="mc-var-group-title">{g.title}</div>
+          {g.items.map((v, i) => (
+            <div
+              key={`${v.nodeId}-${v.name}-${i}`}
+              className="mc-var-item"
+              onClick={() => onPick(v.name)}
+            >
+              <b>{'{{' + v.name + '}}'}</b>
+              <span className="mc-var-item-meta">
+                {v.type && <i className="mc-var-type">{v.type}</i>}
                 <span>{v.nodeTitle}</span>
-              </div>
-            ))
-          ) : (
-            <div className="mc-var-item mc-var-empty">没有可引用的上游变量</div>
-          )}
+              </span>
+            </div>
+          ))}
         </div>
-      )}
+      ))}
     </div>
   );
 }

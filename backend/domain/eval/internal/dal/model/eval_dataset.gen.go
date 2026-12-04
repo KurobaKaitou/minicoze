@@ -25,6 +25,8 @@ type EvalDataset struct {
 	Mode         int16                   `gorm:"column:mode;not null;default:1;comment:Dataset Mode: 1 = chat (end-to-end), 2 = retrieval (RAG layer)" json:"mode"`                        // Dataset Mode: 1 = chat (end-to-end), 2 = retrieval (RAG layer)
 	KnowledgeIds []*int64                `gorm:"column:knowledge_ids;comment:Knowledge Base IDs for retrieval mode (JSON array of ids);serializer:json" json:"knowledge_ids"`              // Knowledge Base IDs for retrieval mode (JSON array of ids)
 	Retrieval    *entity.RetrievalConfig `gorm:"column:retrieval;comment:Retrieval Params for retrieval mode: {top_k, k, routes, min_rerank, doc_level};serializer:json" json:"retrieval"` // Retrieval Params for retrieval mode: {top_k, k, routes, min_rerank, doc_level}
+	TargetType   int16                   `gorm:"column:target_type;not null;default:1;comment:Target Type: 1 = agent (default, backward compatible), 2 = workflow" json:"target_type"`     // Target Type: 1 = agent (default, backward compatible), 2 = workflow
+	WorkflowID   int64                   `gorm:"column:workflow_id;not null;comment:Workflow ID when target_type = 2; 0 for agent datasets" json:"workflow_id"`                            // Workflow ID when target_type = 2; 0 for agent datasets
 }
 
 // TableName EvalDataset's table name

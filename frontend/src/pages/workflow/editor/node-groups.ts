@@ -45,6 +45,11 @@ export const NODE_GROUPS: NodeGroup[] = [
       WorkflowNodeType.Message,
     ],
   },
+  {
+    key: 'annotation',
+    title: '注释',
+    types: [WorkflowNodeType.Note],
+  },
 ];
 
 /**

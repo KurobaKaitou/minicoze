@@ -938,6 +938,10 @@ type EvalDataset struct {
 	KnowledgeIds []string `thrift:"knowledge_ids,10,optional,list<string>" form:"knowledge_ids" json:"knowledge_ids,string,omitempty" query:"knowledge_ids"`
 	// mode=2 的检索参数（随 run 冻结进 RunConfig）
 	Retrieval *EvalRetrievalConfig `thrift:"retrieval,11,optional" form:"retrieval" json:"retrieval,omitempty" query:"retrieval"`
+	// 1 = agent（缺省）/ 2 = workflow
+	TargetType *int16 `thrift:"target_type,12,optional" form:"target_type" json:"target_type,omitempty" query:"target_type"`
+	// target_type=2 时必填
+	WorkflowID *int64 `thrift:"workflow_id,13,optional" form:"workflow_id" json:"workflow_id,string,omitempty" query:"workflow_id"`
 }
 
 func NewEvalDataset() *EvalDataset {
@@ -1016,6 +1020,24 @@ func (p *EvalDataset) GetRetrieval() (v *EvalRetrievalConfig) {
 	return p.Retrieval
 }
 
+var EvalDataset_TargetType_DEFAULT int16
+
+func (p *EvalDataset) GetTargetType() (v int16) {
+	if !p.IsSetTargetType() {
+		return EvalDataset_TargetType_DEFAULT
+	}
+	return *p.TargetType
+}
+
+var EvalDataset_WorkflowID_DEFAULT int64
+
+func (p *EvalDataset) GetWorkflowID() (v int64) {
+	if !p.IsSetWorkflowID() {
+		return EvalDataset_WorkflowID_DEFAULT
+	}
+	return *p.WorkflowID
+}
+
 var fieldIDToName_EvalDataset = map[int16]string{
 	1:  "id",
 	2:  "space_id",
@@ -1028,6 +1050,8 @@ var fieldIDToName_EvalDataset = map[int16]string{
 	9:  "mode",
 	10: "knowledge_ids",
 	11: "retrieval",
+	12: "target_type",
+	13: "workflow_id",
 }
 
 func (p *EvalDataset) IsSetDescription() bool {
@@ -1048,6 +1072,14 @@ func (p *EvalDataset) IsSetKnowledgeIds() bool {
 
 func (p *EvalDataset) IsSetRetrieval() bool {
 	return p.Retrieval != nil
+}
+
+func (p *EvalDataset) IsSetTargetType() bool {
+	return p.TargetType != nil
+}
+
+func (p *EvalDataset) IsSetWorkflowID() bool {
+	return p.WorkflowID != nil
 }
 
 func (p *EvalDataset) Read(iprot thrift.TProtocol) (err error) {
@@ -1164,6 +1196,22 @@ func (p *EvalDataset) Read(iprot thrift.TProtocol) (err error) {
 		case 11:
 			if fieldTypeId == thrift.STRUCT {
 				if err = p.ReadField11(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 12:
+			if fieldTypeId == thrift.I16 {
+				if err = p.ReadField12(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 13:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField13(iprot); err != nil {
 					goto ReadFieldError
 				}
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
@@ -1359,6 +1407,28 @@ func (p *EvalDataset) ReadField11(iprot thrift.TProtocol) error {
 	p.Retrieval = _field
 	return nil
 }
+func (p *EvalDataset) ReadField12(iprot thrift.TProtocol) error {
+
+	var _field *int16
+	if v, err := iprot.ReadI16(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.TargetType = _field
+	return nil
+}
+func (p *EvalDataset) ReadField13(iprot thrift.TProtocol) error {
+
+	var _field *int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.WorkflowID = _field
+	return nil
+}
 
 func (p *EvalDataset) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
@@ -1408,6 +1478,14 @@ func (p *EvalDataset) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField11(oprot); err != nil {
 			fieldId = 11
+			goto WriteFieldError
+		}
+		if err = p.writeField12(oprot); err != nil {
+			fieldId = 12
+			goto WriteFieldError
+		}
+		if err = p.writeField13(oprot); err != nil {
+			fieldId = 13
 			goto WriteFieldError
 		}
 	}
@@ -1631,6 +1709,44 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 11 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 11 end error: ", p), err)
+}
+
+func (p *EvalDataset) writeField12(oprot thrift.TProtocol) (err error) {
+	if p.IsSetTargetType() {
+		if err = oprot.WriteFieldBegin("target_type", thrift.I16, 12); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI16(*p.TargetType); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 12 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 12 end error: ", p), err)
+}
+
+func (p *EvalDataset) writeField13(oprot thrift.TProtocol) (err error) {
+	if p.IsSetWorkflowID() {
+		if err = oprot.WriteFieldBegin("workflow_id", thrift.I64, 13); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI64(*p.WorkflowID); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 13 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 13 end error: ", p), err)
 }
 
 func (p *EvalDataset) String() string {
@@ -2932,6 +3048,9 @@ type CreateEvalDatasetRequest struct {
 	KnowledgeIds []string `thrift:"knowledge_ids,6,optional,list<string>" form:"knowledge_ids" json:"knowledge_ids,string,omitempty" query:"knowledge_ids"`
 	// mode=2 检索参数；缺省走后端内置（top_k=10 / k=5 / min_rerank=0.3）
 	Retrieval *EvalRetrievalConfig `thrift:"retrieval,7,optional" form:"retrieval" json:"retrieval,omitempty" query:"retrieval"`
+	// 1 = agent（缺省）/ 2 = workflow
+	TargetType *int16 `thrift:"target_type,8,optional" form:"target_type" json:"target_type,omitempty" query:"target_type"`
+	WorkflowID *int64 `thrift:"workflow_id,9,optional" form:"workflow_id" json:"workflow_id,string,omitempty" query:"workflow_id"`
 }
 
 func NewCreateEvalDatasetRequest() *CreateEvalDatasetRequest {
@@ -2989,6 +3108,24 @@ func (p *CreateEvalDatasetRequest) GetRetrieval() (v *EvalRetrievalConfig) {
 	return p.Retrieval
 }
 
+var CreateEvalDatasetRequest_TargetType_DEFAULT int16
+
+func (p *CreateEvalDatasetRequest) GetTargetType() (v int16) {
+	if !p.IsSetTargetType() {
+		return CreateEvalDatasetRequest_TargetType_DEFAULT
+	}
+	return *p.TargetType
+}
+
+var CreateEvalDatasetRequest_WorkflowID_DEFAULT int64
+
+func (p *CreateEvalDatasetRequest) GetWorkflowID() (v int64) {
+	if !p.IsSetWorkflowID() {
+		return CreateEvalDatasetRequest_WorkflowID_DEFAULT
+	}
+	return *p.WorkflowID
+}
+
 var fieldIDToName_CreateEvalDatasetRequest = map[int16]string{
 	1: "space_id",
 	2: "agent_id",
@@ -2997,6 +3134,8 @@ var fieldIDToName_CreateEvalDatasetRequest = map[int16]string{
 	5: "mode",
 	6: "knowledge_ids",
 	7: "retrieval",
+	8: "target_type",
+	9: "workflow_id",
 }
 
 func (p *CreateEvalDatasetRequest) IsSetDescription() bool {
@@ -3013,6 +3152,14 @@ func (p *CreateEvalDatasetRequest) IsSetKnowledgeIds() bool {
 
 func (p *CreateEvalDatasetRequest) IsSetRetrieval() bool {
 	return p.Retrieval != nil
+}
+
+func (p *CreateEvalDatasetRequest) IsSetTargetType() bool {
+	return p.TargetType != nil
+}
+
+func (p *CreateEvalDatasetRequest) IsSetWorkflowID() bool {
+	return p.WorkflowID != nil
 }
 
 func (p *CreateEvalDatasetRequest) Read(iprot thrift.TProtocol) (err error) {
@@ -3091,6 +3238,22 @@ func (p *CreateEvalDatasetRequest) Read(iprot thrift.TProtocol) (err error) {
 		case 7:
 			if fieldTypeId == thrift.STRUCT {
 				if err = p.ReadField7(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 8:
+			if fieldTypeId == thrift.I16 {
+				if err = p.ReadField8(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 9:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField9(iprot); err != nil {
 					goto ReadFieldError
 				}
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
@@ -3227,6 +3390,28 @@ func (p *CreateEvalDatasetRequest) ReadField7(iprot thrift.TProtocol) error {
 	p.Retrieval = _field
 	return nil
 }
+func (p *CreateEvalDatasetRequest) ReadField8(iprot thrift.TProtocol) error {
+
+	var _field *int16
+	if v, err := iprot.ReadI16(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.TargetType = _field
+	return nil
+}
+func (p *CreateEvalDatasetRequest) ReadField9(iprot thrift.TProtocol) error {
+
+	var _field *int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.WorkflowID = _field
+	return nil
+}
 
 func (p *CreateEvalDatasetRequest) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
@@ -3260,6 +3445,14 @@ func (p *CreateEvalDatasetRequest) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField7(oprot); err != nil {
 			fieldId = 7
+			goto WriteFieldError
+		}
+		if err = p.writeField8(oprot); err != nil {
+			fieldId = 8
+			goto WriteFieldError
+		}
+		if err = p.writeField9(oprot); err != nil {
+			fieldId = 9
 			goto WriteFieldError
 		}
 	}
@@ -3413,6 +3606,44 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 7 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 7 end error: ", p), err)
+}
+
+func (p *CreateEvalDatasetRequest) writeField8(oprot thrift.TProtocol) (err error) {
+	if p.IsSetTargetType() {
+		if err = oprot.WriteFieldBegin("target_type", thrift.I16, 8); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI16(*p.TargetType); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 8 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 8 end error: ", p), err)
+}
+
+func (p *CreateEvalDatasetRequest) writeField9(oprot thrift.TProtocol) (err error) {
+	if p.IsSetWorkflowID() {
+		if err = oprot.WriteFieldBegin("workflow_id", thrift.I64, 9); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI64(*p.WorkflowID); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 9 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 9 end error: ", p), err)
 }
 
 func (p *CreateEvalDatasetRequest) String() string {
@@ -8725,6 +8956,8 @@ type EvalResult struct {
 	RecallHits *int32 `thrift:"recall_hits,16,optional" form:"recall_hits" json:"recall_hits,omitempty" query:"recall_hits"`
 	// 本用例标注的相关 chunk 数
 	RecallTotal *int32 `thrift:"recall_total,17,optional" form:"recall_total" json:"recall_total,omitempty" query:"recall_total"`
+	// 目标是 workflow 时用于下钻
+	WorkflowExecutionID *int64 `thrift:"workflow_execution_id,18,optional" form:"workflow_execution_id" json:"workflow_execution_id,string,omitempty" query:"workflow_execution_id"`
 }
 
 func NewEvalResult() *EvalResult {
@@ -8857,6 +9090,15 @@ func (p *EvalResult) GetRecallTotal() (v int32) {
 	return *p.RecallTotal
 }
 
+var EvalResult_WorkflowExecutionID_DEFAULT int64
+
+func (p *EvalResult) GetWorkflowExecutionID() (v int64) {
+	if !p.IsSetWorkflowExecutionID() {
+		return EvalResult_WorkflowExecutionID_DEFAULT
+	}
+	return *p.WorkflowExecutionID
+}
+
 var fieldIDToName_EvalResult = map[int16]string{
 	1:  "id",
 	2:  "run_id",
@@ -8875,6 +9117,7 @@ var fieldIDToName_EvalResult = map[int16]string{
 	15: "retrieved",
 	16: "recall_hits",
 	17: "recall_total",
+	18: "workflow_execution_id",
 }
 
 func (p *EvalResult) IsSetCaseInput() bool {
@@ -8919,6 +9162,10 @@ func (p *EvalResult) IsSetRecallHits() bool {
 
 func (p *EvalResult) IsSetRecallTotal() bool {
 	return p.RecallTotal != nil
+}
+
+func (p *EvalResult) IsSetWorkflowExecutionID() bool {
+	return p.WorkflowExecutionID != nil
 }
 
 func (p *EvalResult) Read(iprot thrift.TProtocol) (err error) {
@@ -9083,6 +9330,14 @@ func (p *EvalResult) Read(iprot thrift.TProtocol) (err error) {
 		case 17:
 			if fieldTypeId == thrift.I32 {
 				if err = p.ReadField17(iprot); err != nil {
+					goto ReadFieldError
+				}
+			} else if err = iprot.Skip(fieldTypeId); err != nil {
+				goto SkipFieldError
+			}
+		case 18:
+			if fieldTypeId == thrift.I64 {
+				if err = p.ReadField18(iprot); err != nil {
 					goto ReadFieldError
 				}
 			} else if err = iprot.Skip(fieldTypeId); err != nil {
@@ -9347,6 +9602,17 @@ func (p *EvalResult) ReadField17(iprot thrift.TProtocol) error {
 	p.RecallTotal = _field
 	return nil
 }
+func (p *EvalResult) ReadField18(iprot thrift.TProtocol) error {
+
+	var _field *int64
+	if v, err := iprot.ReadI64(); err != nil {
+		return err
+	} else {
+		_field = &v
+	}
+	p.WorkflowExecutionID = _field
+	return nil
+}
 
 func (p *EvalResult) Write(oprot thrift.TProtocol) (err error) {
 	var fieldId int16
@@ -9420,6 +9686,10 @@ func (p *EvalResult) Write(oprot thrift.TProtocol) (err error) {
 		}
 		if err = p.writeField17(oprot); err != nil {
 			fieldId = 17
+			goto WriteFieldError
+		}
+		if err = p.writeField18(oprot); err != nil {
+			fieldId = 18
 			goto WriteFieldError
 		}
 	}
@@ -9757,6 +10027,25 @@ WriteFieldBeginError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 17 begin error: ", p), err)
 WriteFieldEndError:
 	return thrift.PrependError(fmt.Sprintf("%T write field 17 end error: ", p), err)
+}
+
+func (p *EvalResult) writeField18(oprot thrift.TProtocol) (err error) {
+	if p.IsSetWorkflowExecutionID() {
+		if err = oprot.WriteFieldBegin("workflow_execution_id", thrift.I64, 18); err != nil {
+			goto WriteFieldBeginError
+		}
+		if err := oprot.WriteI64(*p.WorkflowExecutionID); err != nil {
+			return err
+		}
+		if err = oprot.WriteFieldEnd(); err != nil {
+			goto WriteFieldEndError
+		}
+	}
+	return nil
+WriteFieldBeginError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 18 begin error: ", p), err)
+WriteFieldEndError:
+	return thrift.PrependError(fmt.Sprintf("%T write field 18 end error: ", p), err)
 }
 
 func (p *EvalResult) String() string {

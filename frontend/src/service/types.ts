@@ -78,7 +78,8 @@ export interface BotConfig {
   context_rounds: number; // 携带的历史消息轮数
   max_tokens: number; // 最大回复长度
   plugin_ids: number[];
-  workflow_ids: number[];
+  /** M1a 起工作流 id 字符串化（idl/workflow js_conv），与 plugin/knowledge 的 IDENTITY number 不同 */
+  workflow_ids: string[];
   knowledge_ids: number[];
   database_ids: number[];
   opening_statement: string; // 开场白
@@ -297,6 +298,11 @@ export interface ToolCallExt {
   cost_ms?: number;
   /** success / fail —— 后端按「有没有报错」判定，比 HTTP status 更语义化 */
   plugin_status?: string;
+  /**
+   * 外部执行 id：workflow 作为工具时是「工作流执行 id」，
+   * 前端据此下钻看这次工具调用内部跑的画布节点（其它工具缺省）。
+   */
+  execution_id?: string;
 }
 
 /**
@@ -413,9 +419,9 @@ export interface DebugSession {
   conversation_id: string;
   messages: DebugMessage[];
 }
-/** 技能资源（插件/工作流/知识库/数据库）。P0 为静态 mock，后续替换为各域真实接口 */
+/** 技能资源（插件/工作流/知识库/数据库）。工作流 id M1a 起是字符串，其余为 IDENTITY number */
 export interface SkillResource {
-  id: number;
+  id: number | string;
   name: string;
   description: string;
   meta?: string;
@@ -429,8 +435,8 @@ export interface SkillResources {
 }
 
 // ---------- 工作流 ----------
-
-export type WorkflowStatus = 'draft' | 'published';
+// 元信息 / 草稿 / 版本 / 快照四类契约类型已随阶段 9 M1a 迁到 service/workflow.ts
+// （对齐 idl/workflow/workflow.thrift）；这里只留画布 JSON 与试运行状态。
 
 /** FlowGram 自由布局文档 JSON 中的节点 */
 export interface WorkflowNodeJSON {
@@ -445,28 +451,6 @@ export interface WorkflowNodeJSON {
 export interface WorkflowGraphJSON {
   nodes: WorkflowNodeJSON[];
   edges: { sourceNodeID: string; targetNodeID: string }[];
-}
-
-export interface Workflow {
-  workflow_id: number;
-  space_id: number;
-  name: string;
-  description: string;
-  status: WorkflowStatus;
-  /** 画布文档（FlowGram JSON） */
-  graph: WorkflowGraphJSON;
-  created_at: number;
-  updated_at: number;
-}
-
-/** 工作流发布记录 */
-export interface WorkflowPublishRecord {
-  record_id: number;
-  workflow_id: number;
-  version: string;
-  operator: string;
-  remark: string;
-  published_at: number;
 }
 
 /** 工作流试运行中单个节点的执行状态 */
@@ -748,7 +732,8 @@ export interface App {
   space_id: number;
   name: string;
   description: string;
-  workflow_ids: number[];
+  /** mock 期字段（阶段 11 未开始）；工作流 id 已字符串化，兼容两种 */
+  workflow_ids: Array<number | string>;
   status: 'draft' | 'published';
   created_at: number;
   updated_at: number;

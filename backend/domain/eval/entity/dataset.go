@@ -7,10 +7,19 @@ const (
 	DatasetModeRetrieval DatasetMode = 2
 )
 
+type DatasetTargetType int16
+
+const (
+	DatasetTargetAgent    DatasetTargetType = 1
+	DatasetTargetWorkflow DatasetTargetType = 2
+)
+
 type Dataset struct {
 	ID           int64
 	SpaceID      int64
 	AgentID      int64
+	WorkflowID   int64
+	TargetType   DatasetTargetType
 	Name         string
 	Description  string
 	Mode         DatasetMode

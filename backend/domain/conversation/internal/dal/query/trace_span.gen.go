@@ -42,6 +42,7 @@ func newTraceSpan(db *gorm.DB, opts ...gen.DOOption) traceSpan {
 	_traceSpan.CompletionTokens = field.NewInt64(tableName, "completion_tokens")
 	_traceSpan.Meta = field.NewString(tableName, "meta")
 	_traceSpan.CreatedAt = field.NewInt64(tableName, "created_at")
+	_traceSpan.ExecutionID = field.NewInt64(tableName, "execution_id")
 
 	_traceSpan.fillFieldMap()
 
@@ -56,7 +57,7 @@ type traceSpan struct {
 	RunID            field.Int64  // Owner Run ID (run_record.id)
 	SpaceID          field.Int64  // Space ID (redundant, for observability queries)
 	ParentSpanID     field.Int64  // Parent Span ID; 0 = root span of this run
-	SpanType         field.String // Span Type: llm / tool / retrieval / node (reserved for stage 9)
+	SpanType         field.String // Span Type: llm / tool / retrieval / run / node (node = workflow canvas node, stage 9 M4)
 	Name             field.String // Span Name: model name / tool call name / retrieval round
 	Status           field.String // Status: ok / error / degraded
 	StartAt          field.Int64  // Start Time (Milliseconds)
@@ -66,6 +67,7 @@ type traceSpan struct {
 	CompletionTokens field.Int64  // Completion Tokens of This Segment
 	Meta             field.String // Extra JSON: arguments / timings / overlap / rerank score ...
 	CreatedAt        field.Int64  // Creation Time (Milliseconds)
+	ExecutionID      field.Int64  // Owner Workflow Execution ID (workflow_execution.id); mutually exclusive with run_id: exactly one of run_id / execution_id is non-zero
 
 	fieldMap map[string]field.Expr
 }
@@ -96,6 +98,7 @@ func (t *traceSpan) updateTableName(table string) *traceSpan {
 	t.CompletionTokens = field.NewInt64(table, "completion_tokens")
 	t.Meta = field.NewString(table, "meta")
 	t.CreatedAt = field.NewInt64(table, "created_at")
+	t.ExecutionID = field.NewInt64(table, "execution_id")
 
 	t.fillFieldMap()
 
@@ -112,7 +115,7 @@ func (t *traceSpan) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (t *traceSpan) fillFieldMap() {
-	t.fieldMap = make(map[string]field.Expr, 14)
+	t.fieldMap = make(map[string]field.Expr, 15)
 	t.fieldMap["id"] = t.ID
 	t.fieldMap["run_id"] = t.RunID
 	t.fieldMap["space_id"] = t.SpaceID
@@ -127,6 +130,7 @@ func (t *traceSpan) fillFieldMap() {
 	t.fieldMap["completion_tokens"] = t.CompletionTokens
 	t.fieldMap["meta"] = t.Meta
 	t.fieldMap["created_at"] = t.CreatedAt
+	t.fieldMap["execution_id"] = t.ExecutionID
 }
 
 func (t traceSpan) clone(db *gorm.DB) traceSpan {

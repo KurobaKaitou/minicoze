@@ -2,6 +2,9 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/KurobaKaitou/minicoze/backend/api/model/agent"
@@ -9,15 +12,21 @@ import (
 	"github.com/KurobaKaitou/minicoze/backend/domain/agent/single/entity"
 	singleagent "github.com/KurobaKaitou/minicoze/backend/domain/agent/single/service"
 	user "github.com/KurobaKaitou/minicoze/backend/domain/user/service"
+	workflowService "github.com/KurobaKaitou/minicoze/backend/domain/workflow/service"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/conv"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/errorx"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/lang/slices"
+	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/ptr"
+	"github.com/KurobaKaitou/minicoze/backend/types/errno"
 )
 
 var ApplicationSVC = &ApplicationService{}
 
 type ApplicationService struct {
-	DomainSVC singleagent.SingleAgentService
-	UserSVC   user.UserService
+	DomainSVC   singleagent.SingleAgentService
+	WorkflowSVC workflowService.WorkflowService
+	UserSVC     user.UserService
 }
 
 func (s *ApplicationService) CreateDraft(ctx context.Context, req *agent.CreateAgentDraftRequest) (resp *agent.CreateAgentDraftResponse, err error) {
@@ -90,6 +99,9 @@ func (s *ApplicationService) UpdateDraft(ctx context.Context, req *agent.UpdateA
 	if err != nil {
 		return nil, err
 	}
+	if err := s.syncWorkflowRefs(ctx, req.GetAgentID(), req.Workflow); err != nil {
+		return nil, err
+	}
 	return &agent.UpdateAgentDraftResponse{
 		Data: draftDo2To(draftDO),
 		Code: 0,
@@ -101,6 +113,11 @@ func (s *ApplicationService) DeleteDraft(ctx context.Context, req *agent.DeleteA
 	err = s.DomainSVC.DeleteDraft(ctx, req.GetAgentID(), uid)
 	if err != nil {
 		return nil, err
+	}
+	if s.WorkflowSVC != nil {
+		if clearErr := s.WorkflowSVC.ClearAgentWorkflowRefs(context.WithoutCancel(ctx), req.GetAgentID()); clearErr != nil {
+			logs.CtxErrorf(ctx, "[agent] clear workflow refs %d failed: %v", req.GetAgentID(), clearErr)
+		}
 	}
 	return &agent.DeleteAgentDraftResponse{
 		Code: 0,
@@ -114,6 +131,9 @@ func (s *ApplicationService) Publish(ctx context.Context, req *agent.PublishAgen
 	connectors := req.GetConnectors()
 	if len(connectors) == 0 {
 		connectors = []string{string(entity.ConnectorAPI)}
+	}
+	if err := s.checkWorkflowRefs(ctx, req.GetAgentID(), uid); err != nil {
+		return nil, err
 	}
 	version, err := s.DomainSVC.PublishDraft(ctx, singleagent.PublishVersionParams{
 		AgentID:     req.GetAgentID(),
@@ -144,6 +164,74 @@ func (s *ApplicationService) ListPublishHistory(ctx context.Context, req *agent.
 		Data: publishInfos,
 		Code: 0,
 	}, nil
+}
+
+// syncWorkflowRefs 把 agent.workflow（jsonb 文本）映射成 workflow_reference 行。
+func (s *ApplicationService) syncWorkflowRefs(ctx context.Context, agentID int64, agentWorkflowJSON *string) error {
+	if s.WorkflowSVC == nil || agentWorkflowJSON == nil {
+		return nil
+	}
+	if err := s.WorkflowSVC.SyncAgentWorkflowRefs(ctx, agentID, parseWorkflowIDs(*agentWorkflowJSON)); err != nil {
+		logs.CtxErrorf(ctx, "[agent] sync workflow refs %d failed: %v", agentID, err)
+		return err
+	}
+	return nil
+}
+
+func (s *ApplicationService) checkWorkflowRefs(ctx context.Context, agentID, userID int64) error {
+	if s.WorkflowSVC == nil {
+		return nil
+	}
+	draftDO, err := s.DomainSVC.GetDraft(ctx, agentID, userID)
+	if err != nil {
+		return err
+	}
+	for _, workflowID := range parseWorkflowIDs(draftDO.Workflow) {
+		metaDO, versionDO, err := s.WorkflowSVC.GetPublishedVersion(ctx, workflowID)
+		if err != nil {
+			return err
+		}
+		name := fmt.Sprintf("#%d", workflowID)
+		if metaDO != nil && metaDO.Name != "" {
+			name = metaDO.Name
+		}
+		if versionDO == nil {
+			return errorx.New(errno.ErrAgentInvalidParamCode, errorx.KVf("msg", "workflow %s has no published version, publish it before publishing the agent", name))
+		}
+	}
+	return nil
+}
+
+func parseWorkflowIDs(raw string) []int64 {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "null" || raw == "{}" || raw == "[]" {
+		return nil
+	}
+	var wrapper struct {
+		WorkflowIDs []any `json:"workflow_ids"`
+	}
+	if err := json.Unmarshal([]byte(raw), &wrapper); err == nil && len(wrapper.WorkflowIDs) > 0 {
+		return workflowIDsOf(wrapper.WorkflowIDs)
+	}
+	var list []any
+	if err := json.Unmarshal([]byte(raw), &list); err == nil {
+		return workflowIDsOf(list)
+	}
+	return nil
+}
+
+func workflowIDsOf(items []any) []int64 {
+	out := make([]int64, 0, len(items))
+	seen := make(map[int64]bool, len(items))
+	for _, item := range items {
+		id, ok := conv.ToInt64(item)
+		if !ok || id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out
 }
 
 func draftDo2To(draftDO *entity.AgentDraft) *agent.AgentDraftInfo {

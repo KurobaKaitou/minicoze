@@ -46,13 +46,13 @@ func ClearHistory(ctx context.Context, c *app.RequestContext) {
 // ListTrajectory 查询会话的执行轨迹
 // @Summary 执行轨迹
 // @Description 以 run(一次执行)为单位返回会话的执行记录,含状态、模型信息、首 token / 完成 / 失败时刻、
-// @Description token 用量与每轮消息;不传 limit 时后端兜底为 50 条。
+// @Description token 用量与每轮消息;不传 pagination 时后端兜底为 50 条。
 // @Description current_section_only 用于在「清空历史」后只查看当前 section(默认 false,返回全部历史)。
 // @Tags 对话
 // @Produce json
 // @Security SessionAuth
 // @Param conversation_id query integer true "会话 ID"
-// @Param limit query integer false "返回条数上限,默认 50"
+// @Param pagination query integer false "返回条数上限,默认 50"
 // @Param current_section_only query boolean false "true=仅当前 section;默认 false=全部历史"
 // @Success 200 {object} conversation.ListTrajectoryResponse "执行轨迹(业务错误时 code != 0)"
 // @Failure 400 {string} string "参数校验失败(code != 0)"

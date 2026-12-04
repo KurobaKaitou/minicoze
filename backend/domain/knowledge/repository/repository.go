@@ -53,7 +53,7 @@ type DocumentRepository interface {
 
 	GetByID(ctx context.Context, documentID int64) (*entity.Document, error)
 
-	// ListByKnowledge 返回 (本页数据, 总数)；offset/limit 由 service 从 page/size 换算
+	// ListByKnowledge 返回 (本页数据, 总数)；offset/pagination 由 service 从 page/size 换算
 	ListByKnowledge(ctx context.Context, knowledgeID int64, keyword string, offset, limit int) ([]*entity.Document, int64, error)
 
 	// UpdateName 只改 name

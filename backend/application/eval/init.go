@@ -11,6 +11,7 @@ import (
 	knowledgeService "github.com/KurobaKaitou/minicoze/backend/domain/knowledge/service"
 	modelmgrService "github.com/KurobaKaitou/minicoze/backend/domain/modelmgr/service"
 	userService "github.com/KurobaKaitou/minicoze/backend/domain/user/service"
+	workflowService "github.com/KurobaKaitou/minicoze/backend/domain/workflow/service"
 	"github.com/KurobaKaitou/minicoze/backend/pkg/logs"
 	"gorm.io/gorm"
 )
@@ -22,6 +23,7 @@ func InitService(ctx context.Context, db *gorm.DB,
 	agentSVC agentService.SingleAgentService,
 	chatSVC *chatApp.ApplicationService,
 	knowledgeSVC knowledgeService.KnowledgeService,
+	workflowSVC workflowService.WorkflowService,
 ) *ApplicationService {
 	ApplicationSVC.DomainSVC = evalService.NewEvalDomain(ctx, &evalService.Components{
 		DatasetRepo: evalRepository.NewDatasetRepo(db),
@@ -36,7 +38,7 @@ func InitService(ctx context.Context, db *gorm.DB,
 	ApplicationSVC.AgentSVC = agentSVC
 	ApplicationSVC.ChatSVC = chatSVC
 	ApplicationSVC.KnowledgeSVC = knowledgeSVC
-	// 崩溃恢复：把上次进程遗留的 pending/running 标 failed
+	ApplicationSVC.WorkflowSVC = workflowSVC
 	if n, err := ApplicationSVC.DomainSVC.MarkInterruptedRuns(ctx); err != nil {
 		logs.CtxErrorf(ctx, "[eval] mark interrupted runs failed: %v", err)
 	} else if n > 0 {

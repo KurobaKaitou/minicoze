@@ -26,7 +26,7 @@ var ApplicationSVC = &ApplicationService{}
 const (
 	pwdResetCodeKey  = "passport:pwd_reset_code:%s" // 参数是 email,小写
 	pwdResetCodeTTL  = 10 * time.Minute
-	pwdResetLimitKey = "passport:pwd_reset_code:limit:%s"
+	pwdResetLimitKey = "passport:pwd_reset_code:pagination:%s"
 	pwdResetLimitTTL = 1 * time.Minute
 )
 
@@ -179,7 +179,7 @@ func (u *ApplicationService) RequestPasswordReset(ctx context.Context, req *pass
 		return nil, errorx.New(errno.ErrUserPermissionCode, errorx.KV("msg", "email mismatch"))
 	}
 	email := strings.ToLower(req.GetEmail())
-	// limit
+	// pagination
 	limitKey := fmt.Sprintf(pwdResetLimitKey, email)
 	n, err := u.CacheCli.Incr(ctx, limitKey).Result()
 	if err != nil {

@@ -33,7 +33,7 @@ var takesValue = map[string]bool{
 	"-o": true, "--output": true,
 	"-x": true, "--proxy": true,
 	"-m": true, "--max-time": true, "--connect-timeout": true,
-	"--retry": true, "--max-redirs": true, "--limit-rate": true,
+	"--retry": true, "--max-redirs": true, "--pagination-rate": true,
 	"--cacert": true, "--cert": true, "--key": true,
 	"--resolve": true, "--interface": true, "--oauth2-bearer": true,
 }

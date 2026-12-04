@@ -21,14 +21,19 @@ type Binding struct {
 	ToolInfo   *schema.ToolInfo
 	CallName   string
 
-	exec oparser.Executor
+	exec   oparser.Executor
+	custom InvokeFunc
 }
+
+type InvokeFunc func(ctx context.Context, argumentsJSON string) *InvokeResult
 
 type InvokeResult struct {
 	Text   string
 	Status int
 	CostMS int64
 	ErrMsg string
+
+	RefID string
 }
 
 func BuildBindings(pluginDO *pluginEntity.Plugin, exec oparser.Executor) (bindings []*Binding) {
@@ -36,21 +41,42 @@ func BuildBindings(pluginDO *pluginEntity.Plugin, exec oparser.Executor) (bindin
 		return nil
 	}
 	bindings = make([]*Binding, 0, len(pluginDO.Tool))
-	for _, tool := range pluginDO.Tool {
-		if tool == nil || tool.Name == "" {
+	for _, bindTool := range pluginDO.Tool {
+		if bindTool == nil || bindTool.Name == "" {
 			continue
 		}
 		binding := &Binding{
 			PluginName: pluginDO.Name,
 			PluginDO:   pluginDO,
-			ToolDO:     tool,
+			ToolDO:     bindTool,
 			exec:       exec,
 		}
-		binding.CallName = buildCallName(pluginDO.ID, tool.Name)
+		binding.CallName = buildCallName(pluginDO.ID, bindTool.Name)
 		binding.ToolInfo = buildToolInfo(binding)
 		bindings = append(bindings, binding)
 	}
 	return bindings
+}
+
+func NewWorkflowBinding(callName, displayName, description string, params map[string]*schema.ParameterInfo, custom InvokeFunc) *Binding {
+	toolInfo := &schema.ToolInfo{
+		Name: callName,
+		Desc: description,
+		Extra: map[string]any{
+			"kind":         "workflow",
+			"display_name": displayName,
+		},
+	}
+	if len(params) > 0 {
+		toolInfo.ParamsOneOf = schema.NewParamsOneOfByParams(params)
+	}
+	return &Binding{
+		PluginName: "",
+		CallName:   callName,
+		ToolInfo:   toolInfo,
+		custom:     custom,
+	}
+
 }
 
 func ToolInfos(bindings []*Binding) []*schema.ToolInfo {
@@ -75,6 +101,9 @@ func Names(bindings []*Binding) string {
 }
 
 func (b *Binding) Invoke(ctx context.Context, argumentsInJson string) *InvokeResult {
+	if b.custom != nil {
+		return b.custom(ctx, argumentsInJson)
+	}
 	res, err := b.exec.Do(ctx, b.PluginDO, b.ToolDO, argumentsInJson)
 	if err != nil {
 		return &InvokeResult{
@@ -111,6 +140,9 @@ func buildCallName(pluginID int64, toolName string) string {
 }
 
 func buildToolInfo(binding *Binding) *schema.ToolInfo {
+	if binding.PluginDO == nil || binding.ToolDO == nil {
+		return binding.ToolInfo
+	}
 	info := &schema.ToolInfo{
 		Name: binding.CallName,
 		Desc: buildDesc(binding),
@@ -164,9 +196,9 @@ func toDataType(t string) schema.DataType {
 func formatResult(res *oparser.Result) string {
 	var b strings.Builder
 	if res.Status == 0 {
-		fmt.Fprintf(&b, "请求未送达 (%dms)", res.CostMS)
+		_, _ = fmt.Fprintf(&b, "请求未送达 (%dms)", res.CostMS)
 	} else {
-		fmt.Fprintf(&b, "HTTP %d (%dms)", res.Status, res.CostMS)
+		_, _ = fmt.Fprintf(&b, "HTTP %d (%dms)", res.Status, res.CostMS)
 	}
 	if res.ErrMsg != "" {
 		b.WriteString(" | " + res.ErrMsg)

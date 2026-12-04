@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusTag } from '@/components/StatusTag';
 import { botApi } from '@/service/bot';
-import { evalApi, evalRunApi } from '@/service/eval';
+import { EVAL_TARGET, evalApi, evalRunApi } from '@/service/eval';
 import type {
   EvalDataset,
   EvalDatasetMode,
@@ -14,6 +14,7 @@ import type {
   EvalRun,
 } from '@/service/eval';
 import { knowledgeApi } from '@/service/knowledge';
+import { workflowApi } from '@/service/workflow';
 import { useSpaceStore } from '@/stores/space';
 import { formatTime } from '@/utils/format';
 import { CaseDetailDrawer } from './CaseDetailDrawer';
@@ -34,7 +35,13 @@ interface CaseDetail {
  * KPI 带：最新完成实验的指标 + 一行注脚。
  * 只认 status=3 的实验 —— 失败/取消的半截数不冒充指标（评测纪律）。
  */
-function DatasetKpi({ mode, runs }: { mode: EvalDatasetMode; runs: EvalRun[] }) {
+function DatasetKpi({
+  mode,
+  runs,
+}: {
+  mode: EvalDatasetMode;
+  runs: EvalRun[];
+}) {
   const completed = runs.filter((run) => run.status === 3);
   const latest =
     completed.length > 0
@@ -141,6 +148,13 @@ export default function EvalPage() {
     enabled: !!spaceId,
   });
 
+  /** 建库时可选「评测哪个工作流」；未发布的也能选，启动评测时后端会拦 */
+  const workflowsQuery = useQuery({
+    queryKey: ['eval-workflow-options', spaceId],
+    queryFn: () => workflowApi.list(spaceId),
+    enabled: !!spaceId,
+  });
+
   const currentDataset = useMemo(
     () => datasets.find((item) => item.id === datasetId) ?? null,
     [datasets, datasetId],
@@ -179,13 +193,17 @@ export default function EvalPage() {
           knowledge_ids: values.knowledge_ids,
         });
       }
+      const isWorkflow = values.target_type === EVAL_TARGET.WORKFLOW;
       return evalApi.createDataset({
         space_id: spaceId,
-        agent_id: effectiveAgentId,
+        // 目标是工作流时没有智能体：agent_id 留空（两者语义互斥）
+        agent_id: isWorkflow ? '' : effectiveAgentId,
         name: values.name,
         description: values.description,
         mode: values.mode,
         knowledge_ids: values.knowledge_ids,
+        target_type: values.target_type,
+        workflow_id: isWorkflow ? values.workflow_id : undefined,
       });
     },
     onSuccess: (data, { editing }) => {
@@ -273,6 +291,12 @@ export default function EvalPage() {
               value: String(item.knowledge_id),
               label: item.name,
             }))}
+            workflows={(workflowsQuery.data?.items ?? []).map((w) => ({
+              id: w.id,
+              name: w.latest_version
+                ? `${w.name}（${w.latest_version}）`
+                : `${w.name}（未发布）`,
+            }))}
             onSelect={setDatasetId}
             onCreate={(values) =>
               saveDatasetMutation.mutateAsync({ values, editing: null })
@@ -306,9 +330,7 @@ export default function EvalPage() {
                     {MODE_META[mode].label}
                   </StatusTag>
                   <span className="eval-context-meta">{boundLabel}</span>
-                  <span className="eval-context-meta">
-                    {caseCount} 个用例
-                  </span>
+                  <span className="eval-context-meta">{caseCount} 个用例</span>
                 </div>
                 {currentDataset.description && (
                   <div className="eval-context-desc">
@@ -346,6 +368,7 @@ export default function EvalPage() {
                   key={`${currentDataset.id}-cases`}
                   datasetId={currentDataset.id}
                   mode={mode}
+                  target={currentDataset.target_type}
                 />
               )}
             </>

@@ -123,7 +123,10 @@ function toolSummary(p: {
   pluginName?: string;
   state: 'running' | 'done' | 'failed';
 }): string {
-  const parts = [p.toolName || p.callName || '工具'];
+  const rawName = p.toolName || p.callName || '工具';
+  // 工作流工具的 call name 是 workflow{id}：显示成「工作流 #id」，避免台账里一串裸 ID
+  const workflowMatch = /^workflow(\d+)$/.exec(rawName);
+  const parts = [workflowMatch ? `工作流 #${workflowMatch[1]}` : rawName];
   parts.push(
     p.state === 'running' ? '调用中…' : p.state === 'failed' ? '失败' : '完成',
   );
@@ -613,6 +616,8 @@ export function DebugChat({
           // 轨迹收口：补上终点时刻与结果分页
           traj.closeRecord(turnNumber, cardId, {
             status: failed ? 'error' : 'complete',
+            // workflow 工具：执行 id 让「检查器」里能下钻看内部画布节点
+            executionId: r.ref_id,
             summary: toolSummary({
               toolName: r.tool_name,
               callName: r.call_name,
@@ -644,6 +649,7 @@ export function DebugChat({
                     plugin: r.plugin_name,
                     http_status: r.status,
                     cost_ms: r.cost_ms,
+                    execution_id: r.ref_id,
                   },
                   null,
                   2,

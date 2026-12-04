@@ -75,9 +75,9 @@ export function useTrajectory() {
   const liveSeqRef = useRef(0);
 
   /** 当前进行中的记录 id → 记录（用于流式累加与收口） */
-  const openRecordsRef = useRef<Map<string, { turn: number; startedAt: number }>>(
-    new Map(),
-  );
+  const openRecordsRef = useRef<
+    Map<string, { turn: number; startedAt: number }>
+  >(new Map());
 
   /** 拉取服务端轨迹；传入会话 id 并记住它，供流结束后刷新 */
   const load = useCallback(async (conversationId: string | null) => {
@@ -256,7 +256,10 @@ export function useTrajectory() {
         t.turn === turnNumber && t.request.ttftMs === undefined
           ? {
               ...t,
-              request: { ...t.request, ttftMs: Date.now() - t.request.startedAt },
+              request: {
+                ...t.request,
+                ttftMs: Date.now() - t.request.startedAt,
+              },
             }
           : t,
       );
@@ -330,6 +333,8 @@ export function useTrajectory() {
         status?: TrajectoryStatus;
         /** 覆盖摘要：工具调用这类记录「跑完」后摘要要变（补上状态与耗时） */
         summary?: string;
+        /** 外部执行 id（workflow 工具）：流式过程中只有 tool.result 事件带得到 */
+        executionId?: string;
         extraTabs?: TrajectoryTab[];
       },
     ) => {
@@ -346,6 +351,7 @@ export function useTrajectory() {
                       endedAt: Date.now(),
                       status: patch?.status ?? 'complete',
                       summary: patch?.summary ?? r.summary,
+                      executionId: patch?.executionId ?? r.executionId,
                       tabs: patch?.extraTabs
                         ? [...r.tabs, ...patch.extraTabs]
                         : r.tabs,
@@ -368,7 +374,11 @@ export function useTrajectory() {
       record: Omit<TrajectoryRecord, 'startedAt'> & { startedAt?: number },
     ) => {
       const now = Date.now();
-      const full = { startedAt: now, endedAt: now, ...record } as TrajectoryRecord;
+      const full = {
+        startedAt: now,
+        endedAt: now,
+        ...record,
+      } as TrajectoryRecord;
       patchLive((t) =>
         t.turn === turnNumber ? { ...t, records: [...t.records, full] } : t,
       );

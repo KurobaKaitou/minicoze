@@ -55,4 +55,8 @@ type RunRepository interface {
 type SpanRepository interface {
 	CreateBatch(ctx context.Context, spans []*entity.Span) error
 	ListByRun(ctx context.Context, runID int64, limit int) ([]*entity.Span, error)
+
+	CreateNodeSpan(ctx context.Context, span *entity.Span) (int64, error)
+	FinishSpan(ctx context.Context, spanID int64, startAt, endAt int64, status entity.SpanStatus, promptTokens, completionTokens int64, meta string) error
+	ListByExecution(ctx context.Context, executionID int64) ([]*entity.Span, error)
 }

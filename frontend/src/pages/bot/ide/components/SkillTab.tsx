@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import { Button, Empty, Flex, Spin, Typography } from 'antd';
+import { Button, Empty, Flex, Spin, Tag, Typography } from 'antd';
 import { CloseOutlined, PlusOutlined } from '@ant-design/icons';
-import { workflowApi } from '@/service/workflow';
+import { wfStatusOf, workflowApi } from '@/service/workflow';
 import { knowledgeApi } from '@/service/knowledge';
 import { pluginApi } from '@/service/plugin';
 import { databaseApi } from '@/service/database';
@@ -82,9 +82,14 @@ export function SkillTab({ config, onChange }: Props) {
     ],
   });
   const isLoading = results.some((r) => r.isLoading);
+  // M1a 契约：workflow list 是 { items, total } 分页壳，status 由 latest_version 派生
+  // 只有**已发布**的工作流能当技能：草稿挂上去后端在对话里会跳过（loadWorkflowBindings 只认 latest version）
+  const workflows = (results[1].data?.items ?? [])
+    .map((w) => ({ ...w, status: wfStatusOf(w) }))
+    .filter((w) => w.status === 'published');
   const resources = mapResources(
     results[0].data,
-    results[1].data,
+    workflows,
     results[2].data,
     results[3].data,
   );
@@ -94,7 +99,7 @@ export function SkillTab({ config, onChange }: Props) {
     openedAt: number;
   } | null>(null);
 
-  const nameOf = (section: SectionKey, id: number) =>
+  const nameOf = (section: SectionKey, id: number | string) =>
     resources?.[section].find((r) => r.id === id)?.name ?? `#${id}`;
 
   if (isLoading) {
@@ -142,35 +147,46 @@ export function SkillTab({ config, onChange }: Props) {
               </Typography.Text>
             ) : (
               <Flex vertical gap={6}>
-                {ids.map((id) => (
-                  <div
-                    key={id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '8px 12px',
-                      border: '1px solid var(--mc-border)',
-                      borderRadius: 4,
-                      background: 'var(--mc-bg-container)',
-                    }}
-                  >
-                    <span style={{ fontSize: 14 }}>
-                      {nameOf(section.key, id)}
-                    </span>
-                    <Button
-                      size="small"
-                      type="text"
-                      danger
-                      icon={<CloseOutlined />}
-                      onClick={() =>
-                        onChange({
-                          [section.field]: ids.filter((x) => x !== id),
-                        } as Partial<BotConfig>)
-                      }
-                    />
-                  </div>
-                ))}
+                {ids.map((id) => {
+                  // 已挂载但当前不可用（工作流已不再发布 / 资源被删）：发布前就该看见
+                  const stale =
+                    section.key === 'workflow' &&
+                    !resources.workflow.some((r) => String(r.id) === String(id));
+                  return (
+                    <div
+                      key={id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '8px 12px',
+                        border: '1px solid var(--mc-border)',
+                        borderRadius: 4,
+                        background: 'var(--mc-bg-container)',
+                      }}
+                    >
+                      <span style={{ fontSize: 14 }}>
+                        {nameOf(section.key, id)}
+                        {stale && (
+                          <Tag color="warning" style={{ marginLeft: 8 }}>
+                            未发布，对话里不会生效
+                          </Tag>
+                        )}
+                      </span>
+                      <Button
+                        size="small"
+                        type="text"
+                        danger
+                        icon={<CloseOutlined />}
+                        onClick={() =>
+                          onChange({
+                            [section.field]: ids.filter((x) => x !== id),
+                          } as Partial<BotConfig>)
+                        }
+                      />
+                    </div>
+                  );
+                })}
               </Flex>
             )}
           </section>
@@ -206,10 +222,12 @@ function mapResources(
     | undefined,
   workflows:
     | {
-        workflow_id: number;
+        id: string;
         name: string;
-        description: string;
+        description?: string;
         status: string;
+        /** '' = 从未发布；已发布的才有值（只有已发布的工作流能当技能） */
+        latest_version?: string;
       }[]
     | undefined,
   knowledges:
@@ -237,10 +255,10 @@ function mapResources(
       meta: `${p.tools.length} 个工具`,
     })),
     workflow: (workflows ?? []).map((w) => ({
-      id: w.workflow_id,
+      id: w.id,
       name: w.name,
-      description: w.description,
-      meta: w.status === 'published' ? '已发布' : '草稿',
+      description: w.description ?? '',
+      meta: w.latest_version ? `已发布 · ${w.latest_version}` : '草稿',
     })),
     knowledge: (knowledges ?? []).map((k) => ({
       id: k.knowledge_id,
